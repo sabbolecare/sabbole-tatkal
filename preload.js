@@ -11,10 +11,25 @@ contextBridge.exposeInMainWorld('sabboleUpdate', {
 
     install: () => ipcRenderer.invoke('sabbole:update:install'),
 
-    onStatus: (callback) => {
-        ipcRenderer.on('sabbole:update:status', (_event, data) => {
-            callback(data);
-        });
+    downloadAndInstall: () =>
+        ipcRenderer.invoke('sabbole:update:download-and-install'),
+
+    onStatus: callback => {
+        const listener = (_event, data) => callback(data);
+        ipcRenderer.on('sabbole:update:status', listener);
+
+        return () => {
+            ipcRenderer.removeListener('sabbole:update:status', listener);
+        };
+    },
+
+    onPromptInfo: callback => {
+        const listener = (_event, data) => callback(data);
+        ipcRenderer.on('sabbole:update:prompt-info', listener);
+
+        return () => {
+            ipcRenderer.removeListener('sabbole:update:prompt-info', listener);
+        };
     }
 });
 contextBridge.exposeInMainWorld('sabbole', {

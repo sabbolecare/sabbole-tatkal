@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SABBOLE Update</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 25px;
+    background: #10131c;
+    color: #ffffff;
+    font-family: Arial, sans-serif;
+}
+
+.container {
+    text-align: center;
+}
+
+.logo {
+    font-size: 25px;
+    font-weight: bold;
+    color: #ff4545;
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+}
+
+h2 {
+    margin: 10px 0;
+    font-size: 21px;
+}
+
+.description {
+    color: #aeb5c5;
+    font-size: 13px;
+    line-height: 1.5;
+    margin-bottom: 18px;
+}
+
+.version {
+    background: #1b2030;
+    border: 1px solid #30394e;
+    border-radius: 9px;
+    padding: 12px;
+    margin-bottom: 18px;
+    font-size: 13px;
+    color: #cbd3e4;
+}
+
+.version strong {
+    color: #ffffff;
+}
+
+.buttons {
+    display: flex;
+    gap: 10px;
+}
+
+button {
+    flex: 1;
+    padding: 12px 8px;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: bold;
+}
+
+#updateNow {
+    background: #e53945;
+    color: white;
+}
+
+#updateLater {
+    background: #293144;
+    color: white;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#status {
+    min-height: 20px;
+    margin-top: 17px;
+    color: #aeb5c5;
+    font-size: 12px;
+}
+
+.progress-container {
+    display: none;
+    width: 100%;
+    height: 7px;
+    background: #293144;
+    border-radius: 10px;
+    margin-top: 10px;
+    overflow: hidden;
+}
+
+#progressBar {
+    width: 0%;
+    height: 100%;
+    background: #e53945;
+    transition: width 0.2s;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+    <div class="logo">SABBOLE</div>
+
+    <h2>New Update Available!</h2>
+
+    <div class="description">
+        A new version of SABBOLE is available.<br>
+        Update now to get the latest improvements.
+    </div>
+
+    <div class="version">
+        Current Version: <strong id="currentVersion">--</strong>
+        <br><br>
+        New Version: <strong id="newVersion">Checking...</strong>
+    </div>
+
+    <div class="buttons">
+        <button id="updateNow">Update Now</button>
+        <button id="updateLater">Update Later</button>
+    </div>
+
+    <div id="status">Ready to update.</div>
+
+    <div class="progress-container" id="progressContainer">
+        <div id="progressBar"></div>
+    </div>
+
+</div>
+
+<script>
+const updateNow = document.getElementById('updateNow');
+const updateLater = document.getElementById('updateLater');
+const statusText = document.getElementById('status');
+const progressContainer = document.getElementById('progressContainer');
+const progressBar = document.getElementById('progressBar');
+
+window.sabboleUpdate.onPromptInfo((data) => {
+    document.getElementById('currentVersion').textContent =
+        data.currentVersion || '--';
+
+    document.getElementById('newVersion').textContent =
+        data.version || '--';
+});
+
+updateNow.addEventListener('click', async () => {
+    updateNow.disabled = true;
+    updateLater.disabled = true;
+
+    statusText.textContent = 'Starting update download...';
+    progressContainer.style.display = 'block';
+
+    try {
+        await window.sabboleUpdate.downloadAndInstall();
+    } catch (error) {
+        statusText.textContent = 'Update failed: ' + error.message;
+        updateNow.disabled = false;
+        updateLater.disabled = false;
+    }
+});
+
+updateLater.addEventListener('click', () => {
+    window.close();
+});
+
+window.sabboleUpdate.onStatus((data) => {
+    if (data.status === 'progress') {
+        const percent = Math.max(0, Math.min(100, data.percent || 0));
+
+        progressBar.style.width = percent + '%';
+        statusText.textContent = 'Downloading update: ' + percent + '%';
+    }
+
+    if (data.status === 'downloaded') {
+        progressBar.style.width = '100%';
+        statusText.textContent = 'Update downloaded. Restarting SABBOLE...';
+    }
+
+    if (data.status === 'error') {
+        statusText.textContent = 'Update failed: ' + data.message;
+        updateNow.disabled = false;
+        updateLater.disabled = false;
+    }
+});
+</script>
+
+</body>
+</html>

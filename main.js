@@ -12,6 +12,8 @@ let ticketListWindow;
 let proxyWindow;
 let paymentWindow;
 let settingsWindow;
+let updateWindow = null;
+let updatePromptDismissedVersion = null;
 
 const dataPath = (name) => path.join(app.getPath('userData'), name);
 const idsFile = () => dataPath('irctc-ids.json');
@@ -658,12 +660,16 @@ ipcMain.handle('sabbole:autostart:set', (_event, enabled) => {
 
     return app.getLoginItemSettings(options).openAtLogin;
 });
+
 // ===============================
 // SABBOLE AUTO UPDATE SYSTEM
 // ===============================
 
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
+
+let showPromptOnAvailable = false;
+let installAfterDownload = false;
 
 // सभी खुली Windows को Update की जानकारी भेजना
 function sendUpdateStatus(status, data = {}) {
@@ -677,15 +683,86 @@ function sendUpdateStatus(status, data = {}) {
     });
 }
 
+// नया Update Popup
+function openUpdatePrompt(info) {
+    if (updateWindow && !updateWindow.isDestroyed()) {
+        updateWindow.focus();
+        return;
+    }
+
+    if (updatePromptDismissedVersion === info.version) {
+        return;
+    }
+
+    updateWindow = new BrowserWindow({
+        width: 460,
+        height: 310,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        autoHideMenuBar: true,
+        title: 'SABBOLE Update Available',
+        parent: mainWindow && !mainWindow.isDestroyed()
+            ? mainWindow
+            : undefined,
+        modal: Boolean(mainWindow && !mainWindow.isDestroyed()),
+        show: false,
+        webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true
+        }
+    });
+
+    const currentUpdateWindow = updateWindow;
+
+    currentUpdateWindow.loadFile(
+        path.join(__dirname, 'update-dialog.html')
+    );
+
+    currentUpdateWindow.once('ready-to-show', () => {
+        if (!currentUpdateWindow.isDestroyed()) {
+            currentUpdateWindow.show();
+        }
+    });
+
+    currentUpdateWindow.on('closed', () => {
+        updatePromptDismissedVersion = info.version;
+
+        if (updateWindow === currentUpdateWindow) {
+            updateWindow = null;
+        }
+    });
+
+    currentUpdateWindow.webContents.once('did-finish-load', () => {
+        currentUpdateWindow.webContents.send(
+            'sabbole:update:prompt-info',
+            {
+                version: info.version,
+                currentVersion: app.getVersion()
+            }
+        );
+    });
+}
+
 // Update उपलब्ध है
 autoUpdater.on('update-available', (info) => {
     sendUpdateStatus('available', {
         version: info.version
     });
+
+    if (showPromptOnAvailable) {
+        openUpdatePrompt(info);
+    }
+
+    showPromptOnAvailable = false;
 });
 
 // कोई नया Update नहीं है
 autoUpdater.on('update-not-available', (info) => {
+    showPromptOnAvailable = false;
+
     sendUpdateStatus('not-available', {
         version: info.version
     });
@@ -703,10 +780,21 @@ autoUpdater.on('update-downloaded', (info) => {
     sendUpdateStatus('downloaded', {
         version: info.version
     });
+
+    if (installAfterDownload) {
+        installAfterDownload = false;
+
+        setImmediate(() => {
+            autoUpdater.quitAndInstall();
+        });
+    }
 });
 
 // Update Error
 autoUpdater.on('error', (error) => {
+    showPromptOnAvailable = false;
+    installAfterDownload = false;
+
     sendUpdateStatus('error', {
         message: error.message
     });
@@ -715,13 +803,17 @@ autoUpdater.on('error', (error) => {
 // Update Check
 ipcMain.handle('sabbole:update:check', async () => {
     if (!app.isPackaged) {
-        throw new Error('Auto Update केवल installed application में काम करेगा।');
+        throw new Error(
+            'Auto Update केवल installed application में काम करेगा।'
+        );
     }
+
+    showPromptOnAvailable = false;
 
     return await autoUpdater.checkForUpdates();
 });
 
-// Update Download
+// पुराना Download API
 ipcMain.handle('sabbole:update:download', async () => {
     if (!app.isPackaged) {
         throw new Error('पहले SABBOLE का installed version चलाएँ।');
@@ -730,7 +822,23 @@ ipcMain.handle('sabbole:update:download', async () => {
     return await autoUpdater.downloadUpdate();
 });
 
-// Install Update
+// नया Download + Automatic Install API
+ipcMain.handle('sabbole:update:download-and-install', async () => {
+    if (!app.isPackaged) {
+        throw new Error('Installed application required.');
+    }
+
+    installAfterDownload = true;
+
+    try {
+        return await autoUpdater.downloadUpdate();
+    } catch (error) {
+        installAfterDownload = false;
+        throw error;
+    }
+});
+
+// पुराना Install API
 ipcMain.handle('sabbole:update:install', () => {
     if (!app.isPackaged) {
         throw new Error('Installed application required.');
@@ -739,13 +847,32 @@ ipcMain.handle('sabbole:update:install', () => {
     autoUpdater.quitAndInstall();
     return true;
 });
+
+
 app.whenReady().then(() => {
     createTray();
     createMainWindow();
+
+    // App खुलने के बाद अपने आप Update Check
+    if (app.isPackaged) {
+        setTimeout(async () => {
+            try {
+                showPromptOnAvailable = true;
+                await autoUpdater.checkForUpdates();
+            } catch (error) {
+                showPromptOnAvailable = false;
+                console.error('Startup update check failed:', error);
+            }
+        }, 2500);
+    }
+
     app.on('activate', () => {
-        if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+        if (BrowserWindow.getAllWindows().length === 0) {
+            createMainWindow();
+        }
     });
 });
+
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

@@ -52,27 +52,20 @@ select,button{font:inherit;border-radius:9px;padding:10px 13px}select{background
 <div class="status" id="backupStatus" role="status"></div>
 </section>
 <section class="section">
-    <h2>Software Updates</h2>
-    <p class="desc">
-        Check for the latest SABBOLE Tatkal version and install updates.
-    </p>
+    <div class="settings-section">
+        <h3>Software Updates</h3>
 
-    <div class="actions">
-        <button class="primary" id="checkUpdate">
-            Check for Updates
-        </button>
+        <p id="currentVersion">Current Version: --</p>
 
-        <button id="downloadUpdate" disabled>
-            Download Update
-        </button>
+        <div class="settings-actions">
+            <button id="checkUpdate">Check Update</button>
 
-        <button id="installUpdate" disabled>
-            Install & Restart
-        </button>
-    </div>
+            <button id="updateAndInstall" disabled>
+                Update &amp; Install
+            </button>
+        </div>
 
-    <div class="status" id="updateStatus" role="status">
-        Current Version: <span id="currentVersion">Loading...</span>
+        <p id="updateStatus">Ready to check for updates.</p>
     </div>
 </section>
 <section class="section">
@@ -109,71 +102,68 @@ $('autoStart').addEventListener('change', async () => {
     }
 });
 // ===============================
-// SABBOLE UPDATE CONTROLS
+// SABBOLE UPDATE SETTINGS
 // ===============================
 
-$('checkUpdate').addEventListener('click', async () => {
-    $('updateStatus').textContent = 'Checking for updates...';
+const checkUpdateBtn = document.getElementById('checkUpdate');
+const updateAndInstallBtn = document.getElementById('updateAndInstall');
+const updateStatus = document.getElementById('updateStatus');
+
+checkUpdateBtn.addEventListener('click', async () => {
+    checkUpdateBtn.disabled = true;
+    updateStatus.textContent = 'Checking for updates...';
 
     try {
         await window.sabboleUpdate.check();
     } catch (error) {
-        $('updateStatus').textContent =
-            error.message || 'Update check failed.';
+        updateStatus.textContent = 'Update check failed: ' + error.message;
+    } finally {
+        checkUpdateBtn.disabled = false;
     }
 });
 
-$('downloadUpdate').addEventListener('click', async () => {
+updateAndInstallBtn.addEventListener('click', async () => {
+    updateAndInstallBtn.disabled = true;
+    checkUpdateBtn.disabled = true;
+
+    updateStatus.textContent = 'Starting update download...';
+
     try {
-        $('downloadUpdate').disabled = true;
-        $('updateStatus').textContent = 'Starting download...';
-
-        await window.sabboleUpdate.download();
+        await window.sabboleUpdate.downloadAndInstall();
     } catch (error) {
-        $('downloadUpdate').disabled = false;
-        $('updateStatus').textContent =
-            error.message || 'Download failed.';
+        updateStatus.textContent = 'Update failed: ' + error.message;
+        updateAndInstallBtn.disabled = false;
+        checkUpdateBtn.disabled = false;
     }
 });
 
-$('installUpdate').addEventListener('click', async () => {
-    try {
-        await window.sabboleUpdate.install();
-    } catch (error) {
-        $('updateStatus').textContent =
-            error.message || 'Installation failed.';
-    }
-});
-
-// Receive Update Status
 window.sabboleUpdate.onStatus((data) => {
-    if (data.status === 'available') {
-        $('updateStatus').textContent =
-            'New version available: ' + data.version;
 
-        $('downloadUpdate').disabled = false;
+    if (data.status === 'available') {
+        updateAndInstallBtn.disabled = false;
+        updateStatus.textContent =
+            'New version ' + data.version + ' is available.';
     }
 
     if (data.status === 'not-available') {
-        $('updateStatus').textContent =
-            'You are using the latest version.';
+        updateAndInstallBtn.disabled = true;
+        updateStatus.textContent = 'You are using the latest version.';
     }
 
     if (data.status === 'progress') {
-        $('updateStatus').textContent =
-            'Downloading Update: ' + data.percent + '%';
+        updateStatus.textContent =
+            'Downloading update: ' + data.percent + '%';
     }
 
     if (data.status === 'downloaded') {
-        $('updateStatus').textContent =
-            'Update downloaded: ' + data.version;
-
-        $('installUpdate').disabled = false;
+        updateStatus.textContent =
+            'Update downloaded. Installing and restarting SABBOLE...';
     }
 
     if (data.status === 'error') {
-        $('updateStatus').textContent =
-            'Update Error: ' + data.message;
+        updateStatus.textContent = 'Update error: ' + data.message;
+        updateAndInstallBtn.disabled = false;
+        checkUpdateBtn.disabled = false;
     }
 });
 async function init(){
