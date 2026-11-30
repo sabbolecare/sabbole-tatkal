@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<title>Saved Tickets - SABBOLE Tatkal</title>
+<style>
+
+:root {
+    color-scheme: dark;
+    --bg: #0b0e14;
+    --panel: #121722;
+    --line: #283244;
+    --text: #edf2fa;
+    --muted: #8994a7;
+    --red: #ef4444;
+    --input-bg: #0c111a;
+    --input-line: #344055;
+    --input-text: #ffffff;
+    --label-text: #b9c3d2;
+    --button-bg: #263144;
+    --button-text: #e6edf8;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f5f9;
+    --panel: #ffffff;
+    --line: #dce2eb;
+    --text: #202938;
+    --muted: #667085;
+    --red: #dc2626;
+    --input-bg: #ffffff;
+    --input-line: #cbd5e1;
+    --input-text: #202938;
+    --label-text: #475467;
+    --button-bg: #e8edf5;
+    --button-text: #344054;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+}
+
+.panel {
+    background: var(--panel);
+    border-color: var(--line);
+}
+
+label {
+    color: var(--label-text);
+}
+
+input, select, textarea {
+    background: var(--input-bg);
+    border-color: var(--input-line);
+    color: var(--input-text);
+}
+
+.secondary {
+    background: var(--button-bg);
+    color: var(--button-text);
+}
+
+*{box-sizing:border-box}body{margin:0;padding:25px;background:var(--bg);color:var(--text);font:14px 'Segoe UI',Arial,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;gap:12px}h1{font-size:23px;margin:0 0 5px}.muted{color:var(--muted);font-size:12px}
+button{border:0;border-radius:8px;padding:9px 12px;font-weight:700;cursor:pointer}.primary{background:var(--red);color:white}.secondary{background:#263144;color:#e6edf8}.danger{background:#3a2027;color:#ff9da5}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:650px}th,td{text-align:left;padding:13px 9px;border-bottom:1px solid #273143;vertical-align:middle}th{color:var(--muted);font-weight:600}
+.actions{display:flex;gap:6px}.empty{text-align:center;padding:45px 10px;color:var(--muted)}.count{font-size:12px;color:var(--muted)}
+</style></head><body>
+<header><div><h1>Ticket Save List</h1><div class="muted">Your locally saved journey details</div></div><div><span class="count" id="count">0 tickets</span> <button class="primary" id="newBtn">+ New Ticket</button></div></header>
+<section class="panel"><div id="tableWrap"><div class="empty">Loading saved tickets...</div></div></section>
+<script>
+const wrap=document.getElementById('tableWrap');
+const count=document.getElementById('count');
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function load(){
+ try{
+  const tickets=await window.sabboleTickets.list();
+  count.textContent=`${tickets.length} ticket${tickets.length===1?'':'s'}`;
+  if(!tickets.length){wrap.innerHTML='<div class="empty">No tickets saved yet.<br>Click “New Ticket” to add your first journey.</div>';return;}
+  wrap.innerHTML=`<table><thead><tr><th>Train</th><th>Journey</th><th>Date</th><th>Passenger</th><th>Class / Quota</th><th>Actions</th></tr></thead><tbody>${
+   tickets.map(t=>`<tr>
+    <td><b>${esc(t.trainNumber)}</b><br>${esc(t.trainName)}</td>
+    <td>${esc(t.fromStation)} → ${esc(t.toStation)}</td>
+    <td>${esc(t.journeyDate)}</td>
+    <td>${esc(t.passengerName)}</td>
+    <td>${esc(t.travelClass)} / ${esc(t.quota)}</td>
+    <td><div class="actions"><button class="secondary" data-edit="${esc(t.id)}">Edit</button><button class="danger" data-delete="${esc(t.id)}">Delete</button></div></td>
+   </tr>`).join('')
+  }</tbody></table>`;
+  wrap.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>window.sabbole.openNewTicket(b.dataset.edit)));
+  wrap.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{
+   if(!confirm('Delete this saved ticket?'))return;
+   try{await window.sabboleTickets.delete(b.dataset.delete);await load();}catch(e){alert(e.message);}
+  }));
+ }catch(e){wrap.innerHTML='<div class="empty">Could not load saved tickets.</div>';}
+}
+document.getElementById('newBtn').addEventListener('click',()=>window.sabbole.openNewTicket());
+// Apply saved theme
+async function applyNewTicketTheme() {
+    try {
+        const settings = await window.sabboleTheme.get();
+
+        document.documentElement.setAttribute(
+            'data-theme',
+            settings.theme || 'dark'
+        );
+    } catch (error) {
+        console.error('Theme load error:', error);
+    }
+}
+
+// Listen for live theme changes
+window.sabboleTheme.onChanged((theme) => {
+    document.documentElement.setAttribute(
+        'data-theme',
+        theme || 'dark'
+    );
+});
+
+// Load theme
+applyNewTicketTheme();
+load();
+</script></body></html>

@@ -1,0 +1,81 @@
+
+const { contextBridge, ipcRenderer } = require('electron');
+// ===============================
+// SABBOLE AUTO UPDATE API
+// ===============================
+
+contextBridge.exposeInMainWorld('sabboleUpdate', {
+    check: () => ipcRenderer.invoke('sabbole:update:check'),
+
+    download: () => ipcRenderer.invoke('sabbole:update:download'),
+
+    install: () => ipcRenderer.invoke('sabbole:update:install'),
+
+    onStatus: (callback) => {
+        ipcRenderer.on('sabbole:update:status', (_event, data) => {
+            callback(data);
+        });
+    }
+});
+contextBridge.exposeInMainWorld('sabbole', {
+    openIdManager: () => ipcRenderer.invoke('sabbole:open-id-manager'),
+    openNewTicket: (ticketId) => ipcRenderer.invoke('sabbole:open-new-ticket', ticketId),
+    openTicketList: () => ipcRenderer.invoke('sabbole:open-ticket-list'),
+    openProxyManager: () => ipcRenderer.invoke('sabbole:open-proxy-manager'),
+    openPaymentManager: () => ipcRenderer.invoke('sabbole:open-payment-manager'),
+    openSettings: () => ipcRenderer.invoke('sabbole:open-settings')
+});
+
+contextBridge.exposeInMainWorld('sabboleIds', {
+    list: () => ipcRenderer.invoke('sabbole:ids:list'),
+    add: data => ipcRenderer.invoke('sabbole:ids:add', data),
+    update: data => ipcRenderer.invoke('sabbole:ids:update', data),
+    delete: id => ipcRenderer.invoke('sabbole:ids:delete', id)
+});
+
+contextBridge.exposeInMainWorld('sabboleProxies', {
+    list: () => ipcRenderer.invoke('sabbole:proxies:list'),
+    add: data => ipcRenderer.invoke('sabbole:proxies:add', data),
+    update: data => ipcRenderer.invoke('sabbole:proxies:update', data),
+    delete: id => ipcRenderer.invoke('sabbole:proxies:delete', id)
+});
+
+contextBridge.exposeInMainWorld('sabboleTickets', {
+    list: () => ipcRenderer.invoke('sabbole:tickets:list'),
+    get: id => ipcRenderer.invoke('sabbole:tickets:get', id),
+    save: data => ipcRenderer.invoke('sabbole:tickets:save', data),
+    update: data => ipcRenderer.invoke('sabbole:tickets:update', data),
+    delete: id => ipcRenderer.invoke('sabbole:tickets:delete', id),
+    onLoadForEdit: callback => {
+        const listener = (_event, id) => callback(id);
+        ipcRenderer.on('sabbole:ticket:load-for-edit', listener);
+        return () => ipcRenderer.removeListener('sabbole:ticket:load-for-edit', listener);
+    }
+});
+
+contextBridge.exposeInMainWorld('sabbolePayments', {
+    list: () => ipcRenderer.invoke('sabbole:payments:list'),
+    add: data => ipcRenderer.invoke('sabbole:payments:add', data),
+    update: data => ipcRenderer.invoke('sabbole:payments:update', data),
+    setDefault: id => ipcRenderer.invoke('sabbole:payments:set-default', id),
+    delete: id => ipcRenderer.invoke('sabbole:payments:delete', id)
+});
+contextBridge.exposeInMainWorld('sabboleSettings', {
+    get: () => ipcRenderer.invoke('sabbole:settings:get'),
+    save: data => ipcRenderer.invoke('sabbole:settings:save', data),
+    reset: () => ipcRenderer.invoke('sabbole:settings:reset'),
+    backup: () => ipcRenderer.invoke('sabbole:settings:backup'),
+    restore: () => ipcRenderer.invoke('sabbole:settings:restore'),
+
+    getAutoStart: () => ipcRenderer.invoke('sabbole:autostart:get'),
+    setAutoStart: enabled => ipcRenderer.invoke('sabbole:autostart:set', enabled)
+});
+contextBridge.exposeInMainWorld('sabboleTheme', {
+    get: () => ipcRenderer.invoke('sabbole:settings:get'),
+
+    onChanged: (callback) => {
+        ipcRenderer.on('sabbole:theme-changed', (_event, theme) => {
+            callback(theme);
+        });
+    }
+});

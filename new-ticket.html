@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<title>New Ticket - SABBOLE Tatkal</title>
+<style>
+
+:root {
+    color-scheme: dark;
+    --bg: #0b0e14;
+    --panel: #121722;
+    --line: #283244;
+    --text: #edf2fa;
+    --muted: #8994a7;
+    --red: #ef4444;
+    --input-bg: #0c111a;
+    --input-line: #344055;
+    --input-text: #ffffff;
+    --label-text: #b9c3d2;
+    --button-bg: #263144;
+    --button-text: #e6edf8;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f5f9;
+    --panel: #ffffff;
+    --line: #dce2eb;
+    --text: #202938;
+    --muted: #667085;
+    --red: #dc2626;
+    --input-bg: #ffffff;
+    --input-line: #cbd5e1;
+    --input-text: #202938;
+    --label-text: #475467;
+    --button-bg: #e8edf5;
+    --button-text: #344054;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+}
+
+.panel {
+    background: var(--panel);
+    border-color: var(--line);
+}
+
+label {
+    color: var(--label-text);
+}
+
+input, select, textarea {
+    background: var(--input-bg);
+    border-color: var(--input-line);
+    color: var(--input-text);
+}
+
+.secondary {
+    background: var(--button-bg);
+    color: var(--button-text);
+}
+
+*{box-sizing:border-box}body{margin:0;padding:25px;background:var(--bg);color:var(--text);font:14px 'Segoe UI',Arial,sans-serif}
+h1{font-size:23px;margin:0 0 5px}.muted{color:var(--muted);font-size:12px}.head{margin-bottom:22px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+h2{font-size:15px;margin:0 0 16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 15px}
+label{display:block;color:#b9c3d2;font-size:12px;margin:12px 0 7px}
+input,select,textarea{width:100%;background:#0c111a;border:1px solid #344055;border-radius:8px;padding:11px;color:white;outline:none;font:13px 'Segoe UI',Arial,sans-serif}
+input:focus,select:focus,textarea:focus{border-color:#e0525d}textarea{resize:vertical;min-height:70px}
+.actions{display:flex;gap:10px;justify-content:flex-end;align-items:center}
+button{border:0;border-radius:8px;padding:11px 17px;font-weight:700;cursor:pointer}.primary{background:var(--red);color:white}.secondary{background:#263144;color:#e6edf8}
+.status{margin-right:auto;color:#9fe0b0;font-size:12px;min-height:18px}
+@media(max-width:650px){body{padding:15px}.grid{grid-template-columns:1fr}.actions{flex-wrap:wrap}}
+</style></head>
+<body>
+<div class="head"><h1 id="pageTitle">New Ticket</h1><div class="muted">Save journey and passenger details locally on this PC</div></div>
+<form id="ticketForm">
+<section class="panel"><h2>Journey Details</h2><div class="grid">
+<div><label for="trainNumber">Train Number *</label><input id="trainNumber" required maxlength="12" placeholder="e.g. 12301"></div>
+<div><label for="trainName">Train Name</label><input id="trainName" maxlength="100" placeholder="Train name"></div>
+<div><label for="fromStation">From Station *</label><input id="fromStation" required maxlength="80" placeholder="Station code or name"></div>
+<div><label for="toStation">To Station *</label><input id="toStation" required maxlength="80" placeholder="Station code or name"></div>
+<div><label for="journeyDate">Journey Date *</label><input id="journeyDate" type="date" required></div>
+<div><label for="travelClass">Travel Class</label><select id="travelClass"><option value="">Select class</option><option>1A</option><option>2A</option><option>3A</option><option>3E</option><option>CC</option><option>EC</option><option>SL</option><option>2S</option></select></div>
+<div><label for="quota">Quota</label><select id="quota"><option value="">Select quota</option><option>General</option><option>Tatkal</option><option>Premium Tatkal</option><option>Ladies</option><option>Senior Citizen</option></select></div>
+<div><label for="irctcProfileId">Saved IRCTC ID (optional)</label><select id="irctcProfileId"><option value="">Do not link an ID</option></select></div>
+</div></section>
+<section class="panel"><h2>Passenger Details</h2><div class="grid">
+<div><label for="passengerName">Passenger Name *</label><input id="passengerName" required maxlength="100" placeholder="Full name"></div>
+<div><label for="passengerAge">Age</label><input id="passengerAge" type="number" min="0" max="120" placeholder="Age"></div>
+<div><label for="passengerGender">Gender</label><select id="passengerGender"><option value="">Select gender</option><option>Male</option><option>Female</option><option>Transgender</option></select></div>
+</div><label for="notes">Notes (optional)</label><textarea id="notes" maxlength="1000" placeholder="Any reminder for this journey"></textarea></section>
+<div class="actions"><div class="status" id="status" role="status"></div><button type="button" class="secondary" id="resetBtn">Clear Form</button><button type="submit" class="primary" id="saveBtn">Save Ticket</button></div>
+</form>
+<script>
+const $ = id => document.getElementById(id);
+let editingTicketId = null;
+const fields = ['trainNumber','trainName','fromStation','toStation','journeyDate','travelClass','quota','irctcProfileId','passengerName','passengerAge','passengerGender','notes'];
+function setStatus(message, error=false){$('status').textContent=message;$('status').style.color=error?'#ff9da5':'#9fe0b0';}
+function formData(){const data={};fields.forEach(id=>data[id]=$(id).value);return data;}
+function fillForm(ticket){fields.forEach(id=>$(id).value=ticket[id]??'');}
+async function loadProfiles(){
+ try{
+  const profiles=await window.sabboleIds.list();
+  const select=$('irctcProfileId');
+  profiles.forEach(p=>{const option=document.createElement('option');option.value=p.id;option.textContent=(p.label||'My ID')+' — '+p.username;select.appendChild(option);});
+ }catch(e){setStatus('Saved ID list load nahi hui: '+e.message,true);}
+}
+async function loadTicket(id){
+ try{const ticket=await window.sabboleTickets.get(id);editingTicketId=id;fillForm(ticket);$('pageTitle').textContent='Edit Ticket';$('saveBtn').textContent='Update Ticket';}
+ catch(e){setStatus(e.message||'Ticket load nahi hua.',true);}
+}
+$('ticketForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ try{
+  if(editingTicketId) await window.sabboleTickets.update({...formData(),id:editingTicketId});
+  else await window.sabboleTickets.save(formData());
+  setStatus(editingTicketId?'Ticket updated successfully.':'Ticket saved successfully.');
+  if(!editingTicketId){$('ticketForm').reset();}
+ }catch(error){setStatus(error.message||'Ticket save nahi hua.',true);}
+});
+$('resetBtn').addEventListener('click',()=>{if(editingTicketId){loadTicket(editingTicketId);}else{$('ticketForm').reset();setStatus('Form cleared.');}});
+window.sabboleTickets.onLoadForEdit(id=>loadTicket(id));
+// Apply saved theme
+async function applyNewTicketTheme() {
+    try {
+        const settings = await window.sabboleTheme.get();
+
+        document.documentElement.setAttribute(
+            'data-theme',
+            settings.theme || 'dark'
+        );
+    } catch (error) {
+        console.error('Theme load error:', error);
+    }
+}
+
+// Listen for live theme changes
+window.sabboleTheme.onChanged((theme) => {
+    document.documentElement.setAttribute(
+        'data-theme',
+        theme || 'dark'
+    );
+});
+
+// Load theme
+applyNewTicketTheme();
+loadProfiles();
+</script></body></html>

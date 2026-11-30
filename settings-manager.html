@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<title>SABBOLE Tatkal - Settings</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0e14;--panel:#121722;--line:#252e3d;--text:#edf2fa;--muted:#8994a7;--red:#ef4444}
+:root.light{color-scheme:light;--bg:#f3f5f9;--panel:#fff;--line:#dce1ea;--text:#18202c;--muted:#667085;--red:#d93636}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px 'Segoe UI',Arial,sans-serif;padding:26px}
+header{margin-bottom:22px}.eyebrow{color:var(--red);font-size:11px;letter-spacing:2px;font-weight:800;margin-bottom:7px}h1{font-size:25px;margin:0}header p{color:var(--muted);margin:8px 0 0}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:14px 0}.section h2{font-size:15px;margin:0 0 7px}.desc{color:var(--muted);font-size:12px;line-height:1.5;margin:0 0 16px}
+.field{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:12px 0;border-top:1px solid var(--line)}.field:first-of-type{border-top:0}.field b{display:block;font-size:13px}.field small{display:block;color:var(--muted);margin-top:4px}
+select,button{font:inherit;border-radius:9px;padding:10px 13px}select{background:var(--bg);color:var(--text);border:1px solid var(--line);min-width:150px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}button{border:1px solid var(--line);background:#202a38;color:#fff;cursor:pointer;font-weight:600}button.primary{background:#a72c36;border-color:#a72c36}button.danger{background:#52232a;border-color:#71313a}button:hover{filter:brightness(1.12)}.status{font-size:12px;color:var(--muted);min-height:18px;margin-top:12px}.detail{color:var(--muted);font-size:12px}.footer{color:var(--muted);font-size:11px;text-align:center;margin-top:20px}
+@media(max-width:600px){body{padding:16px}.field{align-items:flex-start;flex-direction:column}select{width:100%}}
+</style>
+</head>
+<body>
+<header><div class="eyebrow">SABBOLE TATKAL / PREFERENCES</div><h1>Settings</h1><p>Manage application preferences and protect your local data.</p></header>
+<section class="section">
+<h2>Appearance</h2><p class="desc">Choose the appearance for the Settings window.</p>
+<div class="field"><div><b>Theme</b><small>Dark or light appearance</small></div><select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+</section>
+<section class="section">
+<h2>Windows Startup</h2>
+<p class="desc">Choose whether SABBOLE Tatkal should start automatically when Windows starts.</p>
+
+<div class="field">
+    <div>
+        <b>Launch at Windows Startup</b>
+        <small>Automatically open SABBOLE when you turn on your computer.</small>
+    </div>
+    <select id="autoStart">
+        <option value="false">OFF</option>
+        <option value="true">ON</option>
+    </select>
+</div>
+
+<div class="status" id="autoStartStatus" role="status"></div>
+</section>
+<section class="section">
+<h2>Application Information</h2><p class="desc">Basic details about this installation.</p>
+<div class="field"><div><b>Application</b><small>SABBOLE Tatkal</small></div><span class="detail">Desktop application</span></div>
+<div class="field"><div><b>Version</b><small id="version">Loading…</small></div><span class="detail">Installed build</span></div>
+<div class="field"><div><b>Storage</b><small>Local files on this computer</small></div><span class="detail">Private local storage</span></div>
+</section>
+<section class="section">
+<h2>Backup & Restore</h2><p class="desc">Export or restore app data files (IDs, tickets, proxy profiles, payment preferences and settings). Keep backup files somewhere secure because they may contain personal account information.</p>
+<div class="actions"><button class="primary" id="backup">Create Backup</button><button id="restore">Restore Backup</button></div>
+<div class="status" id="backupStatus" role="status"></div>
+</section>
+<section class="section">
+    <h2>Software Updates</h2>
+    <p class="desc">
+        Check for the latest SABBOLE Tatkal version and install updates.
+    </p>
+
+    <div class="actions">
+        <button class="primary" id="checkUpdate">
+            Check for Updates
+        </button>
+
+        <button id="downloadUpdate" disabled>
+            Download Update
+        </button>
+
+        <button id="installUpdate" disabled>
+            Install & Restart
+        </button>
+    </div>
+
+    <div class="status" id="updateStatus" role="status">
+        Current Version: <span id="currentVersion">Loading...</span>
+    </div>
+</section>
+<section class="section">
+<h2>Reset Preferences</h2><p class="desc">Reset only application preferences. Your saved IDs, tickets, proxy profiles and payment preferences will not be deleted.</p>
+<button class="danger" id="reset">Reset Settings</button>
+<div class="status" id="resetStatus" role="status"></div>
+</section>
+<div class="footer">SABBOLE TATKAL DESKTOP · LOCAL SETTINGS</div>
+<script>
+const $=id=>document.getElementById(id);
+function applyTheme(theme){document.documentElement.classList.toggle('light',theme==='light');$('theme').value=theme;}
+async function loadAutoStart(){
+    try {
+        const enabled = await window.sabboleSettings.getAutoStart();
+        $('autoStart').value = String(enabled);
+    } catch(e) {
+        $('autoStartStatus').textContent =
+            e.message || 'Could not load startup setting.';
+    }
+}
+
+$('autoStart').addEventListener('change', async () => {
+    try {
+        const enabled = $('autoStart').value === 'true';
+
+        await window.sabboleSettings.setAutoStart(enabled);
+
+        $('autoStartStatus').textContent = enabled
+            ? 'SABBOLE will start with Windows.'
+            : 'SABBOLE will not start with Windows.';
+    } catch(e) {
+        $('autoStartStatus').textContent =
+            e.message || 'Could not update startup setting.';
+    }
+});
+// ===============================
+// SABBOLE UPDATE CONTROLS
+// ===============================
+
+$('checkUpdate').addEventListener('click', async () => {
+    $('updateStatus').textContent = 'Checking for updates...';
+
+    try {
+        await window.sabboleUpdate.check();
+    } catch (error) {
+        $('updateStatus').textContent =
+            error.message || 'Update check failed.';
+    }
+});
+
+$('downloadUpdate').addEventListener('click', async () => {
+    try {
+        $('downloadUpdate').disabled = true;
+        $('updateStatus').textContent = 'Starting download...';
+
+        await window.sabboleUpdate.download();
+    } catch (error) {
+        $('downloadUpdate').disabled = false;
+        $('updateStatus').textContent =
+            error.message || 'Download failed.';
+    }
+});
+
+$('installUpdate').addEventListener('click', async () => {
+    try {
+        await window.sabboleUpdate.install();
+    } catch (error) {
+        $('updateStatus').textContent =
+            error.message || 'Installation failed.';
+    }
+});
+
+// Receive Update Status
+window.sabboleUpdate.onStatus((data) => {
+    if (data.status === 'available') {
+        $('updateStatus').textContent =
+            'New version available: ' + data.version;
+
+        $('downloadUpdate').disabled = false;
+    }
+
+    if (data.status === 'not-available') {
+        $('updateStatus').textContent =
+            'You are using the latest version.';
+    }
+
+    if (data.status === 'progress') {
+        $('updateStatus').textContent =
+            'Downloading Update: ' + data.percent + '%';
+    }
+
+    if (data.status === 'downloaded') {
+        $('updateStatus').textContent =
+            'Update downloaded: ' + data.version;
+
+        $('installUpdate').disabled = false;
+    }
+
+    if (data.status === 'error') {
+        $('updateStatus').textContent =
+            'Update Error: ' + data.message;
+    }
+});
+async function init(){
+ try{const s=await window.sabboleSettings.get();applyTheme(s.theme||'dark');
+ $('version').textContent=s.version||'1.0.0';
+ $('currentVersion').textContent = s.version || '1.0.0';
+}
+ catch(e){$('backupStatus').textContent=e.message||'Could not load settings.';}
+}
+$('theme').addEventListener('change',async()=>{try{const s=await window.sabboleSettings.save({theme:$('theme').value});applyTheme(s.theme); }catch(e){$('backupStatus').textContent=e.message||'Could not save theme.';}});
+$('backup').addEventListener('click',async()=>{try{const r=await window.sabboleSettings.backup();$('backupStatus').textContent=r.cancelled?'Backup cancelled.':('Backup saved: '+r.filePath);}catch(e){$('backupStatus').textContent=e.message||'Backup failed.';}});
+$('restore').addEventListener('click',async()=>{if(!confirm('Restore backup? Current app data files will be replaced. Create a backup first.'))return;try{const r=await window.sabboleSettings.restore();$('backupStatus').textContent=r.cancelled?'Restore cancelled.':(r.message||'Backup restored. Restart the app to refresh all windows.');}catch(e){$('backupStatus').textContent=e.message||'Restore failed.';}});
+$('reset').addEventListener('click',async()=>{if(!confirm('Reset app preferences to defaults? Saved IDs, tickets, proxy profiles and payment preferences will remain unchanged.'))return;try{const s=await window.sabboleSettings.reset();applyTheme(s.theme);$('resetStatus').textContent='Settings reset to defaults.';}catch(e){$('resetStatus').textContent=e.message||'Reset failed.';}});
+init();
+loadAutoStart();
+</script>
+</body></html>

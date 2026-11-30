@@ -1,0 +1,128 @@
+SABBOLE TATKAL - SETTINGS INTEGRATION
+=====================================
+
+1) main.js: make these additions.
+
+A. Change the first line to include dialog:
+const { app, BrowserWindow, ipcMain, safeStorage, dialog } = require('electron');
+
+B. Add this window variable beside your other window variables:
+let settingsWindow;
+
+C. Add this function beside openPaymentWindow():
+function openSettingsWindow() {
+    settingsWindow = openSingleton(settingsWindow, value => { settingsWindow = value; }, {
+        width: 820, height: 760, minWidth: 600, minHeight: 600,
+        title: 'SABBOLE Tatkal - Settings'
+    }, 'settings-manager.html');
+}
+
+D. Add this IPC handler beside your other "sabbole:open-..." handlers:
+ipcMain.handle('sabbole:open-settings', () => { openSettingsWindow(); return true; });
+
+E. Add this block BEFORE app.whenReady().then(...):
+// Application preferences and local data backup/restore.
+const settingsFile = () => dataPath('app-settings.json');
+function readAppSettings() {
+    const value = readJson(settingsFile(), {});
+    return { theme: value.theme === 'light' ? 'light' : 'dark', version: app.getVersion() };
+}
+function saveAppSettings(input) {
+    const current = readJson(settingsFile(), {});
+    const theme = input && input.theme === 'light' ? 'light' : 'dark';
+    const next = { ...current, theme, updatedAt: new Date().toISOString() };
+    writeJson(settingsFile(), next);
+    return readAppSettings();
+}
+ipcMain.handle('sabbole:settings:get', () => readAppSettings());
+ipcMain.handle('sabbole:settings:save', (_event, input) => saveAppSettings(input));
+ipcMain.handle('sabbole:settings:reset', () => {
+    writeJson(settingsFile(), { theme: 'dark', updatedAt: new Date().toISOString() });
+    return readAppSettings();
+});
+ipcMain.handle('sabbole:settings:backup', async () => {
+    const result = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save SABBOLE Tatkal Backup',
+        defaultPath: 'SABBOLE-Tatkal-Backup.json',
+        filters: [{ name: 'JSON Backup', extensions: ['json'] }]
+    });
+    if (result.canceled || !result.filePath) return { cancelled: true };
+    const backup = {
+        format: 'sabbole-tatkal-backup',
+        version: 1,
+        createdAt: new Date().toISOString(),
+        data: {
+            ids: readJson(idsFile(), []),
+            tickets: readJson(ticketsFile(), []),
+            proxies: readJson(proxiesFile(), []),
+            payments: readJson(paymentMethodsFile(), []),
+            settings: readJson(settingsFile(), { theme: 'dark' })
+        }
+    };
+    writeJson(result.filePath, backup);
+    return { cancelled: false, filePath: result.filePath };
+});
+ipcMain.handle('sabbole:settings:restore', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+        title: 'Select SABBOLE Tatkal Backup',
+        properties: ['openFile'],
+        filters: [{ name: 'JSON Backup', extensions: ['json'] }]
+    });
+    if (result.canceled || !result.filePaths.length) return { cancelled: true };
+    const backup = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf8'));
+    if (!backup || backup.format !== 'sabbole-tatkal-backup' || !backup.data ||
+        !Array.isArray(backup.data.ids) || !Array.isArray(backup.data.tickets) ||
+        !Array.isArray(backup.data.proxies) || !Array.isArray(backup.data.payments)) {
+        throw new Error('This is not a valid SABBOLE Tatkal backup file.');
+    }
+    // Validate all files before writing any of them.
+    const targets = [
+        [idsFile(), backup.data.ids],
+        [ticketsFile(), backup.data.tickets],
+        [proxiesFile(), backup.data.proxies],
+        [paymentMethodsFile(), backup.data.payments],
+        [settingsFile(), backup.data.settings && typeof backup.data.settings === 'object'
+            ? backup.data.settings : { theme: 'dark' }]
+    ];
+    for (const [file, value] of targets) writeJson(file, value);
+    return { cancelled: false, message: 'Backup restored. Close and reopen the app to refresh its data.' };
+});
+
+2) preload.js: add this property INSIDE the existing contextBridge.exposeInMainWorld('sabbole', { ... })
+(open-window methods object):
+openSettings: () => ipcRenderer.invoke('sabbole:open-settings')
+
+Remember to add a comma after the previous property if needed.
+
+Then add this new bridge at the bottom of preload.js:
+contextBridge.exposeInMainWorld('sabboleSettings', {
+    get: () => ipcRenderer.invoke('sabbole:settings:get'),
+    save: data => ipcRenderer.invoke('sabbole:settings:save', data),
+    reset: () => ipcRenderer.invoke('sabbole:settings:reset'),
+    backup: () => ipcRenderer.invoke('sabbole:settings:backup'),
+    restore: () => ipcRenderer.invoke('sabbole:settings:restore')
+});
+
+3) dashboard.html: find the click handler branch:
+else if(page==='payment') await window.sabbole.openPaymentManager();
+else {showToast('Settings window next step mein banayenge.');}
+
+Replace the second line with:
+else if(page==='payment') await window.sabbole.openPaymentManager();
+else if(page==='settings') await window.sabbole.openSettings();
+
+4) Copy settings-manager.html from this ZIP into:
+C:\Users\SABBOLE\Desktop\MySoftware
+
+5) Close the app, then in PowerShell:
+cd "C:\Users\SABBOLE\Desktop\MySoftware"
+node --check .\main.js
+node --check .\preload.js
+npm.cmd start
+
+IMPORTANT:
+- Back up main.js and preload.js before editing.
+- Do not delete or replace your existing ID, ticket, proxy or payment HTML files.
+- Backup JSON may contain encrypted account secrets and personal records. Store it securely.
+- Restore replaces the current local data files. Make a backup first.
+- This first Settings version stores theme preference for the Settings window; dashboard-wide theme switching can be added as a separate next improvement.

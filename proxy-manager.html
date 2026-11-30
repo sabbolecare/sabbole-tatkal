@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<title>Proxy Manager - SABBOLE Tatkal</title>
+<style>
+
+:root {
+    color-scheme: dark;
+    --bg: #0b0e14;
+    --panel: #121722;
+    --line: #283244;
+    --text: #edf2fa;
+    --muted: #8994a7;
+    --red: #ef4444;
+    --input-bg: #0c111a;
+    --input-line: #344055;
+    --input-text: #ffffff;
+    --label-text: #b9c3d2;
+    --button-bg: #263144;
+    --button-text: #e6edf8;
+    --danger-bg: #3a2027;
+    --danger-text: #ff9da5;
+    --table-line: #273143;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f5f9;
+    --panel: #ffffff;
+    --line: #dce2eb;
+    --text: #202938;
+    --muted: #667085;
+    --red: #dc2626;
+    --input-bg: #ffffff;
+    --input-line: #cbd5e1;
+    --input-text: #202938;
+    --label-text: #475467;
+    --button-bg: #e8edf5;
+    --button-text: #344054;
+    --danger-bg: #fee2e2;
+    --danger-text: #b91c1c;
+    --table-line: #e5e9f0;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+}
+
+.panel {
+    background: var(--panel);
+    border-color: var(--line);
+}
+
+label {
+    color: var(--label-text);
+}
+
+input {
+    background: var(--input-bg);
+    border-color: var(--input-line);
+    color: var(--input-text);
+}
+
+.secondary {
+    background: var(--button-bg);
+    color: var(--button-text);
+}
+
+.danger {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+th, td {
+    border-bottom-color: var(--table-line);
+}
+
+.status {
+    color: #16a34a;
+}
+
+*{box-sizing:border-box}body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px 'Segoe UI',Arial,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}
+h1{font-size:23px;margin:0 0 5px}.muted{font-size:12px;color:var(--muted)}
+.layout{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+h2{font-size:15px;margin:0 0 15px}
+label{display:block;color:#b9c3d2;font-size:12px;margin:12px 0 7px}
+input,select{width:100%;background:#0c111a;border:1px solid #344055;border-radius:8px;padding:11px;color:white;outline:none}
+input:focus,select:focus{border-color:#e0525d}
+button{border:0;border-radius:8px;padding:9px 12px;font-weight:700;cursor:pointer}
+.primary{background:var(--red);color:white;width:100%;margin-top:15px}
+.secondary{background:#263144;color:#e6edf8}.danger{background:#3a2027;color:#ff9da5}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #273143;vertical-align:middle}
+th{color:var(--muted);font-weight:600}
+.empty{text-align:center;padding:35px 10px;color:var(--muted)}
+.status{min-height:18px;margin-top:12px;font-size:12px;color:#9fe0b0}
+.note{font-size:11px;line-height:1.5;color:var(--muted);margin-top:13px}
+@media(max-width:760px){body{padding:14px}.layout{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body>
+<header><div><h1>Proxy Manager</h1><div class="muted">Save connection profiles for networks you are authorized to use</div></div><div class="muted" id="count">0 saved profiles</div></header>
+<div class="layout">
+<section class="panel">
+<h2 id="formTitle">Add Proxy Profile</h2>
+<form id="proxyForm">
+<label for="name">Profile Name *</label><input id="name" required maxlength="60" placeholder="Example: Office Proxy">
+<label for="protocol">Proxy Type *</label><select id="protocol"><option>HTTP</option><option>HTTPS</option><option>SOCKS5</option></select>
+<label for="host">Host / IP Address *</label><input id="host" required maxlength="255" placeholder="proxy.example.com">
+<label for="port">Port *</label><input id="port" required inputmode="numeric" maxlength="5" placeholder="8080">
+<label for="username">Username (optional)</label><input id="username" autocomplete="off" placeholder="Proxy username">
+<label for="password">Password (optional)</label><input id="password" type="password" autocomplete="new-password" placeholder="Proxy password">
+<button class="primary" id="saveBtn" type="submit">Save Proxy</button>
+<button class="secondary" id="cancelBtn" type="button" style="display:none;width:100%;margin-top:8px">Cancel Edit</button>
+<div class="status" id="status" role="status"></div>
+</form>
+<div class="note">Proxy credentials are encrypted using Windows secure storage. During edit, leave the password blank to keep the existing password. This screen only stores profiles; it does not route traffic or change your IP address.</div>
+</section>
+<section class="panel"><h2>Saved Proxy Profiles</h2><div id="tableWrap"><div class="empty">Loading profiles...</div></div></section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let editingId=null;
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function status(msg,error=false){$('status').textContent=msg;$('status').style.color=error?'#ff9da5':'#9fe0b0';}
+function resetForm(){editingId=null;$('proxyForm').reset();$('formTitle').textContent='Add Proxy Profile';$('saveBtn').textContent='Save Proxy';$('cancelBtn').style.display='none';$('password').placeholder='Proxy password';status('');}
+async function load(){
+ try{
+  const profiles=await window.sabboleProxies.list();
+  $('count').textContent=`${profiles.length} saved profile${profiles.length===1?'':'s'}`;
+  if(!profiles.length){$('tableWrap').innerHTML='<div class="empty">No proxy profiles saved yet.</div>';return;}
+  $('tableWrap').innerHTML=`<table><thead><tr><th>Name</th><th>Type</th><th>Server</th><th>Username</th><th>Actions</th></tr></thead><tbody>${
+   profiles.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.protocol)}</td><td>${esc(p.host)}:${esc(p.port)}</td><td>${esc(p.username||'—')}</td><td><div class="actions"><button class="secondary" data-edit="${esc(p.id)}">Edit</button><button class="danger" data-delete="${esc(p.id)}">Delete</button></div></td></tr>`).join('')
+  }</tbody></table>`;
+  $('tableWrap').querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>edit(b.dataset.edit,profiles)));
+  $('tableWrap').querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>remove(b.dataset.delete)));
+ }catch(e){$('tableWrap').innerHTML='<div class="empty">Could not load proxy profiles.</div>';status(e.message||'Could not load profiles.',true);}
+}
+function edit(id,profiles){
+ const p=profiles.find(x=>x.id===id);if(!p)return;
+ editingId=id;$('name').value=p.name;$('protocol').value=p.protocol;$('host').value=p.host;$('port').value=p.port;$('username').value=p.username||'';$('password').value='';
+ $('password').placeholder='Leave blank to keep current password';$('formTitle').textContent='Edit Proxy Profile';$('saveBtn').textContent='Update Proxy';$('cancelBtn').style.display='block';status('Enter a new password only if you want to change it.');
+}
+async function remove(id){
+ if(!confirm('Delete this proxy profile?'))return;
+ try{await window.sabboleProxies.delete(id);if(editingId===id)resetForm();status('Proxy profile deleted.');await load();}
+ catch(e){status(e.message||'Could not delete profile.',true);}
+}
+$('proxyForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const data={name:$('name').value.trim(),protocol:$('protocol').value,host:$('host').value.trim(),port:$('port').value.trim(),username:$('username').value,password:$('password').value};
+ try{
+  const wasEditing=Boolean(editingId);
+  if(wasEditing)await window.sabboleProxies.update({...data,id:editingId});
+  else await window.sabboleProxies.add(data);
+  resetForm();status(wasEditing?'Proxy profile updated.':'Proxy profile saved.');await load();
+ }catch(error){status(error.message||'Could not save profile.',true);}
+});
+$('cancelBtn').addEventListener('click',resetForm);
+// Apply saved theme
+async function applyIdManagerTheme() {
+    try {
+        const settings = await window.sabboleTheme.get();
+
+        document.documentElement.setAttribute(
+            'data-theme',
+            settings.theme || 'dark'
+        );
+    } catch (error) {
+        console.error('Theme load error:', error);
+    }
+}
+
+// Listen for live theme changes
+window.sabboleTheme.onChanged((theme) => {
+    document.documentElement.setAttribute(
+        'data-theme',
+        theme || 'dark'
+    );
+});
+
+// Load theme
+applyIdManagerTheme();
+load();
+</script></body></html>

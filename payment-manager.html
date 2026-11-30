@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<title>Payment Preferences - SABBOLE Tatkal</title>
+<style>
+
+:root {
+    color-scheme: dark;
+    --bg: #0b0e14;
+    --panel: #121722;
+    --line: #283244;
+    --text: #edf2fa;
+    --muted: #8994a7;
+    --red: #ef4444;
+    --input-bg: #0c111a;
+    --input-line: #344055;
+    --input-text: #ffffff;
+    --label-text: #b9c3d2;
+    --button-bg: #263144;
+    --button-text: #e6edf8;
+    --danger-bg: #3a2027;
+    --danger-text: #ff9da5;
+    --table-line: #273143;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f5f9;
+    --panel: #ffffff;
+    --line: #dce2eb;
+    --text: #202938;
+    --muted: #667085;
+    --red: #dc2626;
+    --input-bg: #ffffff;
+    --input-line: #cbd5e1;
+    --input-text: #202938;
+    --label-text: #475467;
+    --button-bg: #e8edf5;
+    --button-text: #344054;
+    --danger-bg: #fee2e2;
+    --danger-text: #b91c1c;
+    --table-line: #e5e9f0;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+}
+
+.panel {
+    background: var(--panel);
+    border-color: var(--line);
+}
+
+label {
+    color: var(--label-text);
+}
+
+input {
+    background: var(--input-bg);
+    border-color: var(--input-line);
+    color: var(--input-text);
+}
+
+.secondary {
+    background: var(--button-bg);
+    color: var(--button-text);
+}
+
+.danger {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+th, td {
+    border-bottom-color: var(--table-line);
+}
+
+.status {
+    color: #16a34a;
+}
+
+*{box-sizing:border-box}body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px 'Segoe UI',Arial,sans-serif}header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}h1{font-size:23px;margin:0 0 5px}.muted{font-size:12px;color:var(--muted)}.layout{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}h2{font-size:15px;margin:0 0 15px}label{display:block;color:#b9c3d2;font-size:12px;margin:12px 0 7px}input,select,textarea{width:100%;background:#0c111a;border:1px solid #344055;border-radius:8px;padding:11px;color:white;outline:none;font:inherit}textarea{min-height:85px;resize:vertical}input:focus,select:focus,textarea:focus{border-color:#e0525d}.check{display:flex;align-items:center;gap:8px}.check input{width:auto}button{border:0;border-radius:8px;padding:9px 12px;font-weight:700;cursor:pointer}.primary{background:var(--red);color:white;width:100%;margin-top:15px}.secondary{background:#263144;color:#e6edf8}.danger{background:#3a2027;color:#ff9da5}.actions{display:flex;gap:6px;flex-wrap:wrap}.status{min-height:18px;margin-top:12px;font-size:12px;color:#9fe0b0}.empty{text-align:center;padding:35px 10px;color:var(--muted)}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #273143;vertical-align:middle}th{color:var(--muted);font-weight:600}.pill{display:inline-block;border-radius:20px;background:#183329;color:#9fe0b0;padding:4px 8px;font-size:10px}.note{font-size:11px;line-height:1.55;color:var(--muted);margin-top:13px}@media(max-width:760px){body{padding:14px}.layout{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}}
+</style></head><body>
+<header><div><h1>Payment Preferences</h1><div class="muted">Save payment method labels and preferences only</div></div><div class="muted" id="count">0 saved preferences</div></header>
+<div class="layout"><section class="panel"><h2 id="formTitle">Add Payment Preference</h2><form id="paymentForm">
+<label for="name">Profile Name *</label><input id="name" required maxlength="60" placeholder="Example: Personal UPI">
+<label for="method">Payment Method *</label><select id="method"><option value="UPI">UPI</option><option value="CARD">Debit / Credit Card</option><option value="NETBANKING">Net Banking</option><option value="WALLET">Wallet</option></select>
+<label for="provider">Provider / Bank Label (optional)</label><input id="provider" maxlength="80" placeholder="Example: SBI / Google Pay">
+<label for="notes">Notes (optional)</label><textarea id="notes" maxlength="500" placeholder="Non-sensitive reminder only"></textarea>
+<label class="check"><input id="isDefault" type="checkbox"> Set as default preference</label>
+<button class="primary" id="saveBtn" type="submit">Save Preference</button><button class="secondary" id="cancelBtn" type="button" style="display:none;width:100%;margin-top:8px">Cancel Edit</button><div class="status" id="status" role="status"></div></form>
+<div class="note">Security: This module does not ask for or store card numbers, CVV, expiry, UPI PIN, net-banking passwords, OTPs, or full payment credentials. Use the official payment page/app to enter payment details yourself.</div></section>
+<section class="panel"><h2>Saved Preferences</h2><div id="tableWrap"><div class="empty">Loading preferences...</div></div></section></div>
+<script>
+const $=id=>document.getElementById(id);let editingId=null;
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function status(msg,error=false){$('status').textContent=msg;$('status').style.color=error?'#ff9da5':'#9fe0b0';}
+function resetForm(){$('paymentForm').reset();editingId=null;$('formTitle').textContent='Add Payment Preference';$('saveBtn').textContent='Save Preference';$('cancelBtn').style.display='none';status('');}
+async function load(){try{const items=await window.sabbolePayments.list();$('count').textContent=`${items.length} saved preference${items.length===1?'':'s'}`;if(!items.length){$('tableWrap').innerHTML='<div class="empty">No payment preferences saved yet.</div>';return;}
+$('tableWrap').innerHTML=`<table><thead><tr><th>Profile</th><th>Method</th><th>Provider</th><th>Default</th><th>Actions</th></tr></thead><tbody>${items.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.method)}</td><td>${esc(x.provider||'—')}</td><td>${x.isDefault?'<span class="pill">DEFAULT</span>':'—'}</td><td><div class="actions"><button class="secondary" data-edit="${esc(x.id)}">Edit</button>${!x.isDefault?`<button class="secondary" data-default="${esc(x.id)}">Set default</button>`:''}<button class="danger" data-delete="${esc(x.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table>`;
+$('tableWrap').querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>edit(b.dataset.edit,items)));$('tableWrap').querySelectorAll('[data-default]').forEach(b=>b.addEventListener('click',()=>makeDefault(b.dataset.default)));$('tableWrap').querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>remove(b.dataset.delete)));
+}catch(e){$('tableWrap').innerHTML='<div class="empty">Could not load preferences.</div>';status(e.message||'Could not load preferences.',true);}}
+function edit(id,items){const x=items.find(v=>v.id===id);if(!x)return;editingId=id;$('name').value=x.name;$('method').value=x.method;$('provider').value=x.provider||'';$('notes').value=x.notes||'';$('isDefault').checked=Boolean(x.isDefault);$('formTitle').textContent='Edit Payment Preference';$('saveBtn').textContent='Update Preference';$('cancelBtn').style.display='block';status('');}
+async function makeDefault(id){try{await window.sabbolePayments.setDefault(id);status('Default preference updated.');await load();}catch(e){status(e.message||'Could not update default.',true);}}
+async function remove(id){if(!confirm('Delete this payment preference?'))return;try{await window.sabbolePayments.delete(id);if(editingId===id)resetForm();status('Preference deleted.');await load();}catch(e){status(e.message||'Could not delete preference.',true);}}
+$('paymentForm').addEventListener('submit',async e=>{e.preventDefault();const data={name:$('name').value.trim(),method:$('method').value,provider:$('provider').value.trim(),notes:$('notes').value.trim(),isDefault:$('isDefault').checked};try{const wasEditing=Boolean(editingId);if(wasEditing)await window.sabbolePayments.update({...data,id:editingId});else await window.sabbolePayments.add(data);resetForm();status(wasEditing?'Preference updated.':'Preference saved.');await load();}catch(err){status(err.message||'Could not save preference.',true);}});
+$('cancelBtn').addEventListener('click',resetForm);
+// Apply saved theme
+async function applyIdManagerTheme() {
+    try {
+        const settings = await window.sabboleTheme.get();
+
+        document.documentElement.setAttribute(
+            'data-theme',
+            settings.theme || 'dark'
+        );
+    } catch (error) {
+        console.error('Theme load error:', error);
+    }
+}
+
+// Listen for live theme changes
+window.sabboleTheme.onChanged((theme) => {
+    document.documentElement.setAttribute(
+        'data-theme',
+        theme || 'dark'
+    );
+});
+
+// Load theme
+applyIdManagerTheme();load();
+</script></body></html>

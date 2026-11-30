@@ -1,0 +1,752 @@
+const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { autoUpdater } = require('electron-updater');
+let mainWindow;
+let tray = null;
+let isQuitting = false;
+let idWindow;
+let ticketWindow;
+let ticketListWindow;
+let proxyWindow;
+let paymentWindow;
+let settingsWindow;
+
+const dataPath = (name) => path.join(app.getPath('userData'), name);
+const idsFile = () => dataPath('irctc-ids.json');
+const ticketsFile = () => dataPath('saved-tickets.json');
+const proxiesFile = () => dataPath('proxy-profiles.json');
+const paymentMethodsFile = () => dataPath('payment-methods.json');
+
+function readJson(file, fallback = []) {
+    try {
+        if (!fs.existsSync(file)) return fallback;
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        return parsed;
+    } catch (error) {
+        console.error('Could not read data file:', error);
+        return fallback;
+    }
+}
+
+function writeJson(file, value) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tempFile = file + '.tmp';
+    fs.writeFileSync(tempFile, JSON.stringify(value, null, 2), 'utf8');
+    fs.renameSync(tempFile, file);
+}
+
+function readProfiles() {
+    const data = readJson(idsFile(), []);
+    return Array.isArray(data) ? data : [];
+}
+
+function encryptSecret(value) {
+    if (!safeStorage.isEncryptionAvailable()) {
+        throw new Error('Windows secure storage is not available. Password was not saved.');
+    }
+    return safeStorage.encryptString(String(value)).toString('base64');
+}
+
+function decryptSecret(value) {
+    if (!value) return '';
+    if (!safeStorage.isEncryptionAvailable()) {
+        throw new Error('Windows secure storage is not available.');
+    }
+    return safeStorage.decryptString(Buffer.from(value, 'base64'));
+}
+
+function publicProfile(profile) {
+    return {
+        id: profile.id,
+        label: profile.label,
+        username: decryptSecret(profile.usernameEncrypted),
+        createdAt: profile.createdAt,
+        updatedAt: profile.updatedAt || null
+    };
+}
+
+function createWindow(options, file) {
+    const win = new BrowserWindow({
+        ...options,
+        autoHideMenuBar: true,
+        webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true
+        }
+    });
+    win.loadFile(path.join(__dirname, file));
+    return win;
+}
+
+function createMainWindow() {
+    mainWindow = createWindow({
+        width: 1024,
+        height: 900,
+        minWidth: 600,
+        minHeight: 700,
+        title: 'SABBOLE Tatkal'
+    }, 'dashboard.html');
+
+    // Close button: Hide app instead of quitting
+    mainWindow.on('close', (event) => {
+        if (!isQuitting) {
+            event.preventDefault();
+            mainWindow.hide();
+        }
+    });
+
+    mainWindow.on('closed', () => {
+        mainWindow = null;
+    });
+}
+// ===============================
+// SABBOLE SYSTEM TRAY
+// ===============================
+
+function createTray() {
+    if (tray) return;
+
+    const iconPath = path.join(__dirname, 'icons', 'sabbole-rounded.png');
+
+    tray = new Tray(iconPath);
+    tray.setToolTip('SABBOLE Tatkal');
+
+    const trayMenu = Menu.buildFromTemplate([
+        {
+            label: 'Open SABBOLE',
+            click: () => {
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.show();
+                    mainWindow.focus();
+                } else {
+                    createMainWindow();
+                }
+            }
+        },
+        { type: 'separator' },
+        {
+            label: 'Exit',
+            click: () => {
+                isQuitting = true;
+                app.quit();
+            }
+        }
+    ]);
+
+    tray.setContextMenu(trayMenu);
+
+    tray.on('double-click', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.show();
+            mainWindow.focus();
+        } else {
+            createMainWindow();
+        }
+    });
+}
+function openSingleton(current, setter, options, file) {
+    if (current && !current.isDestroyed()) {
+        current.focus();
+        return current;
+    }
+    const win = createWindow({ ...options, parent: mainWindow || undefined }, file);
+    win.on('closed', () => setter(null));
+    setter(win);
+    return win;
+}
+
+function openIdWindow() {
+    idWindow = openSingleton(idWindow, value => { idWindow = value; }, {
+        width: 820, height: 650, minWidth: 650, minHeight: 520,
+        title: 'SABBOLE Tatkal - ID Manager'
+    }, 'id-manager.html');
+}
+
+function openNewTicketWindow(ticketId = null) {
+    const win = createWindow({
+        width: 900, height: 780, minWidth: 680, minHeight: 600,
+        parent: mainWindow || undefined,
+        title: ticketId ? 'SABBOLE Tatkal - Edit Ticket' : 'SABBOLE Tatkal - New Ticket'
+    }, 'new-ticket.html');
+    ticketWindow = win;
+    win.webContents.once('did-finish-load', () => {
+        if (ticketId) win.webContents.send('sabbole:ticket:load-for-edit', ticketId);
+    });
+    win.on('closed', () => { if (ticketWindow === win) ticketWindow = null; });
+}
+
+function openTicketListWindow() {
+    ticketListWindow = openSingleton(ticketListWindow, value => { ticketListWindow = value; }, {
+        width: 950, height: 680, minWidth: 680, minHeight: 520,
+        title: 'SABBOLE Tatkal - Saved Tickets'
+    }, 'ticket-list.html');
+}
+
+function openProxyWindow() {
+    proxyWindow = openSingleton(proxyWindow, value => { proxyWindow = value; }, {
+        width: 850, height: 680, minWidth: 650, minHeight: 540,
+        title: 'SABBOLE Tatkal - Proxy Manager'
+    }, 'proxy-manager.html');
+}
+
+function openPaymentWindow() {
+    paymentWindow = openSingleton(paymentWindow, value => { paymentWindow = value; }, {
+        width: 900, height: 700, minWidth: 680, minHeight: 560,
+        title: 'SABBOLE Tatkal - Payment Preferences'
+    }, 'payment-manager.html');
+}
+function openSettingsWindow() {
+    settingsWindow = openSingleton(settingsWindow, value => {
+        settingsWindow = value;
+    }, {
+        width: 820,
+        height: 760,
+        minWidth: 600,
+        minHeight: 600,
+        title: 'SABBOLE Tatkal - Settings'
+    }, 'settings-manager.html');
+}
+ipcMain.handle('sabbole:open-id-manager', () => { openIdWindow(); return true; });
+ipcMain.handle('sabbole:open-new-ticket', (_event, ticketId) => { openNewTicketWindow(typeof ticketId === 'string' ? ticketId : null); return true; });
+ipcMain.handle('sabbole:open-ticket-list', () => { openTicketListWindow(); return true; });
+ipcMain.handle('sabbole:open-proxy-manager', () => { openProxyWindow(); return true; });
+ipcMain.handle('sabbole:open-payment-manager', () => { openPaymentWindow(); return true; });
+ipcMain.handle('sabbole:open-settings', () => {
+    openSettingsWindow();
+    return true;
+});
+
+ipcMain.handle('sabbole:ids:list', () => readProfiles().map(publicProfile));
+
+ipcMain.handle('sabbole:ids:add', (_event, input) => {
+    if (!input || typeof input.username !== 'string' || !input.username.trim()) throw new Error('IRCTC User ID is required.');
+    if (typeof input.password !== 'string' || !input.password) throw new Error('Password is required.');
+    const profiles = readProfiles();
+    const profile = {
+        id: crypto.randomUUID(),
+        label: String(input.label || '').trim().slice(0, 60),
+        usernameEncrypted: encryptSecret(input.username.trim()),
+        passwordEncrypted: encryptSecret(input.password),
+        createdAt: new Date().toISOString()
+    };
+    profiles.push(profile);
+    writeJson(idsFile(), profiles);
+    return publicProfile(profile);
+});
+
+ipcMain.handle('sabbole:ids:update', (_event, input) => {
+    if (!input || typeof input.id !== 'string') throw new Error('Invalid profile.');
+    if (typeof input.username !== 'string' || !input.username.trim()) throw new Error('IRCTC User ID is required.');
+    const profiles = readProfiles();
+    const index = profiles.findIndex(item => item.id === input.id);
+    if (index < 0) throw new Error('ID profile not found.');
+    profiles[index].label = String(input.label || '').trim().slice(0, 60);
+    profiles[index].usernameEncrypted = encryptSecret(input.username.trim());
+    if (typeof input.password === 'string' && input.password.length > 0) {
+        profiles[index].passwordEncrypted = encryptSecret(input.password);
+    }
+    profiles[index].updatedAt = new Date().toISOString();
+    writeJson(idsFile(), profiles);
+    return publicProfile(profiles[index]);
+});
+
+ipcMain.handle('sabbole:ids:delete', (_event, id) => {
+    if (typeof id !== 'string') throw new Error('Invalid profile ID.');
+    const profiles = readProfiles();
+    const updated = profiles.filter(item => item.id !== id);
+    if (updated.length === profiles.length) throw new Error('ID profile not found.');
+    writeJson(idsFile(), updated);
+    return true;
+});
+
+function readTickets() {
+    const data = readJson(ticketsFile(), []);
+    return Array.isArray(data) ? data : [];
+}
+
+function cleanTicket(input) {
+    if (!input || typeof input !== 'object') throw new Error('Invalid ticket data.');
+    const required = ['trainNumber', 'fromStation', 'toStation', 'journeyDate', 'passengerName'];
+    for (const field of required) {
+        if (typeof input[field] !== 'string' || !input[field].trim()) {
+            throw new Error('Please fill all required fields.');
+        }
+    }
+    return {
+        trainNumber: String(input.trainNumber).trim().slice(0, 12),
+        trainName: String(input.trainName || '').trim().slice(0, 100),
+        fromStation: String(input.fromStation).trim().slice(0, 80),
+        toStation: String(input.toStation).trim().slice(0, 80),
+        journeyDate: String(input.journeyDate).slice(0, 10),
+        travelClass: String(input.travelClass || '').slice(0, 30),
+        quota: String(input.quota || '').slice(0, 30),
+        passengerName: String(input.passengerName).trim().slice(0, 100),
+        passengerAge: String(input.passengerAge || '').slice(0, 3),
+        passengerGender: String(input.passengerGender || '').slice(0, 20),
+        irctcProfileId: String(input.irctcProfileId || '').slice(0, 80),
+        notes: String(input.notes || '').trim().slice(0, 1000)
+    };
+}
+
+ipcMain.handle('sabbole:tickets:list', () => {
+    return readTickets().sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
+});
+
+ipcMain.handle('sabbole:tickets:get', (_event, id) => {
+    const ticket = readTickets().find(item => item.id === id);
+    if (!ticket) throw new Error('Ticket not found.');
+    return ticket;
+});
+
+ipcMain.handle('sabbole:tickets:save', (_event, input) => {
+    const ticketData = cleanTicket(input);
+    const tickets = readTickets();
+    const now = new Date().toISOString();
+    const ticket = { id: crypto.randomUUID(), ...ticketData, createdAt: now, updatedAt: now };
+    tickets.push(ticket);
+    writeJson(ticketsFile(), tickets);
+    return ticket;
+});
+
+ipcMain.handle('sabbole:tickets:update', (_event, input) => {
+    if (!input || typeof input.id !== 'string') throw new Error('Invalid ticket.');
+    const tickets = readTickets();
+    const index = tickets.findIndex(item => item.id === input.id);
+    if (index < 0) throw new Error('Ticket not found.');
+    tickets[index] = {
+        ...tickets[index],
+        ...cleanTicket(input),
+        updatedAt: new Date().toISOString()
+    };
+    writeJson(ticketsFile(), tickets);
+    return tickets[index];
+});
+
+ipcMain.handle('sabbole:tickets:delete', (_event, id) => {
+    const tickets = readTickets();
+    const updated = tickets.filter(item => item.id !== id);
+    if (updated.length === tickets.length) throw new Error('Ticket not found.');
+    writeJson(ticketsFile(), updated);
+    return true;
+});
+
+
+function readProxies() {
+    const data = readJson(proxiesFile(), []);
+    return Array.isArray(data) ? data : [];
+}
+
+function publicProxy(profile) {
+    return {
+        id: profile.id,
+        name: profile.name,
+        protocol: profile.protocol,
+        host: profile.host,
+        port: profile.port,
+        username: profile.usernameEncrypted ? decryptSecret(profile.usernameEncrypted) : '',
+        createdAt: profile.createdAt,
+        updatedAt: profile.updatedAt || null
+    };
+}
+
+function cleanProxy(input) {
+    if (!input || typeof input !== 'object') throw new Error('Invalid proxy profile.');
+    const name = String(input.name || '').trim();
+    const host = String(input.host || '').trim();
+    const port = String(input.port || '').trim();
+    const protocol = String(input.protocol || 'HTTP').toUpperCase();
+    if (!name || !host || !port) throw new Error('Name, Host and Port are required.');
+    if (!/^[a-zA-Z0-9.-]+$/.test(host)) throw new Error('Enter a valid hostname or IP address.');
+    if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error('Port must be between 1 and 65535.');
+    if (!['HTTP', 'HTTPS', 'SOCKS5'].includes(protocol)) throw new Error('Unsupported proxy type.');
+    return { name: name.slice(0, 60), host: host.slice(0, 255), port, protocol };
+}
+
+ipcMain.handle('sabbole:proxies:list', () => readProxies().map(publicProxy));
+
+ipcMain.handle('sabbole:proxies:add', (_event, input) => {
+    const clean = cleanProxy(input);
+    const profiles = readProxies();
+    const profile = {
+        id: crypto.randomUUID(),
+        ...clean,
+        usernameEncrypted: input.username ? encryptSecret(String(input.username)) : '',
+        passwordEncrypted: input.password ? encryptSecret(String(input.password)) : '',
+        createdAt: new Date().toISOString()
+    };
+    profiles.push(profile);
+    writeJson(proxiesFile(), profiles);
+    return publicProxy(profile);
+});
+
+ipcMain.handle('sabbole:proxies:update', (_event, input) => {
+    if (!input || typeof input.id !== 'string') throw new Error('Invalid proxy profile.');
+    const clean = cleanProxy(input);
+    const profiles = readProxies();
+    const index = profiles.findIndex(item => item.id === input.id);
+    if (index < 0) throw new Error('Proxy profile not found.');
+    profiles[index] = { ...profiles[index], ...clean };
+    if (typeof input.username === 'string') {
+        profiles[index].usernameEncrypted = input.username ? encryptSecret(input.username) : '';
+    }
+    if (typeof input.password === 'string' && input.password.length > 0) {
+        profiles[index].passwordEncrypted = encryptSecret(input.password);
+    }
+    profiles[index].updatedAt = new Date().toISOString();
+    writeJson(proxiesFile(), profiles);
+    return publicProxy(profiles[index]);
+});
+
+ipcMain.handle('sabbole:proxies:delete', (_event, id) => {
+    if (typeof id !== 'string') throw new Error('Invalid proxy profile ID.');
+    const profiles = readProxies();
+    const updated = profiles.filter(item => item.id !== id);
+    if (updated.length === profiles.length) throw new Error('Proxy profile not found.');
+    writeJson(proxiesFile(), updated);
+    return true;
+});
+
+
+// Payment preferences only: no card numbers, CVV, passwords, UPI PINs or bank credentials.
+function readPaymentMethods() {
+    const data = readJson(paymentMethodsFile(), []);
+    return Array.isArray(data) ? data : [];
+}
+
+function cleanPaymentMethod(input) {
+    if (!input || typeof input !== 'object') throw new Error('Invalid payment preference.');
+    const name = String(input.name || '').trim();
+    const method = String(input.method || '').toUpperCase();
+    const provider = String(input.provider || '').trim();
+    const notes = String(input.notes || '').trim();
+    if (!name) throw new Error('Please enter a profile name.');
+    if (!['UPI', 'CARD', 'NETBANKING', 'WALLET'].includes(method)) throw new Error('Select a valid payment method.');
+    return { name: name.slice(0, 60), method, provider: provider.slice(0, 80), notes: notes.slice(0, 500) };
+}
+
+function normalizeDefault(items, selectedId) {
+    return items.map(item => ({ ...item, isDefault: item.id === selectedId }));
+}
+
+ipcMain.handle('sabbole:payments:list', () => readPaymentMethods());
+ipcMain.handle('sabbole:payments:add', (_event, input) => {
+    const clean = cleanPaymentMethod(input);
+    let items = readPaymentMethods();
+    const item = { id: crypto.randomUUID(), ...clean, isDefault: Boolean(input.isDefault) || items.length === 0, createdAt: new Date().toISOString() };
+    items = item.isDefault ? normalizeDefault([...items, item], item.id) : [...items, item];
+    writeJson(paymentMethodsFile(), items);
+    return item;
+});
+ipcMain.handle('sabbole:payments:update', (_event, input) => {
+    if (!input || typeof input.id !== 'string') throw new Error('Invalid payment preference.');
+    const clean = cleanPaymentMethod(input);
+    let items = readPaymentMethods();
+    const index = items.findIndex(item => item.id === input.id);
+    if (index < 0) throw new Error('Payment preference not found.');
+    const updated = { ...items[index], ...clean, updatedAt: new Date().toISOString() };
+    items[index] = updated;
+    if (Boolean(input.isDefault)) items = normalizeDefault(items, updated.id);
+    writeJson(paymentMethodsFile(), items);
+    return items.find(item => item.id === updated.id);
+});
+ipcMain.handle('sabbole:payments:set-default', (_event, id) => {
+    if (typeof id !== 'string') throw new Error('Invalid payment preference ID.');
+    const items = readPaymentMethods();
+    if (!items.some(item => item.id === id)) throw new Error('Payment preference not found.');
+    writeJson(paymentMethodsFile(), normalizeDefault(items, id));
+    return true;
+});
+ipcMain.handle('sabbole:payments:delete', (_event, id) => {
+    const items = readPaymentMethods();
+    const updated = items.filter(item => item.id !== id);
+    if (updated.length === items.length) throw new Error('Payment preference not found.');
+    if (!updated.some(item => item.isDefault) && updated.length) updated[0].isDefault = true;
+    writeJson(paymentMethodsFile(), updated);
+    return true;
+});
+// SABBOLE App Settings
+
+const settingsFile = () => dataPath('app-settings.json');
+
+function readAppSettings() {
+    const value = readJson(settingsFile(), {});
+
+    return {
+        theme: value.theme === 'light' ? 'light' : 'dark',
+        version: app.getVersion()
+    };
+}
+
+function saveAppSettings(input) {
+    const current = readJson(settingsFile(), {});
+    const theme = input && input.theme === 'light' ? 'light' : 'dark';
+
+    const next = {
+        ...current,
+        theme,
+        updatedAt: new Date().toISOString()
+    };
+
+    writeJson(settingsFile(), next);
+
+    return readAppSettings();
+}
+
+// Get Settings
+ipcMain.handle('sabbole:settings:get', () => {
+    return readAppSettings();
+});
+
+// Save Settings and Apply Theme Everywhere
+ipcMain.handle('sabbole:settings:save', (_event, input) => {
+    const settings = saveAppSettings(input);
+
+    BrowserWindow.getAllWindows().forEach(win => {
+        win.webContents.send('sabbole:theme-changed', settings.theme);
+    });
+
+    return settings;
+});
+
+// Reset Settings and Apply Default Theme Everywhere
+ipcMain.handle('sabbole:settings:reset', () => {
+    writeJson(settingsFile(), {
+        theme: 'dark',
+        updatedAt: new Date().toISOString()
+    });
+
+    const settings = readAppSettings();
+
+    BrowserWindow.getAllWindows().forEach(win => {
+        win.webContents.send('sabbole:theme-changed', settings.theme);
+    });
+
+    return settings;
+});
+
+// Create Backup
+ipcMain.handle('sabbole:settings:backup', async () => {
+    const result = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save SABBOLE Tatkal Backup',
+        defaultPath: 'SABBOLE-Tatkal-Backup.json',
+        filters: [
+            { name: 'JSON Backup', extensions: ['json'] }
+        ]
+    });
+
+    if (result.canceled || !result.filePath) {
+        return { cancelled: true };
+    }
+
+    const backup = {
+        format: 'sabbole-tatkal-backup',
+        version: 1,
+        createdAt: new Date().toISOString(),
+        data: {
+            ids: readJson(idsFile(), []),
+            tickets: readJson(ticketsFile(), []),
+            proxies: readJson(proxiesFile(), []),
+            payments: readJson(paymentMethodsFile(), []),
+            settings: readJson(settingsFile(), { theme: 'dark' })
+        }
+    };
+
+    writeJson(result.filePath, backup);
+
+    return {
+        cancelled: false,
+        filePath: result.filePath
+    };
+});
+
+// Restore Backup
+ipcMain.handle('sabbole:settings:restore', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+        title: 'Select SABBOLE Tatkal Backup',
+        properties: ['openFile'],
+        filters: [
+            { name: 'JSON Backup', extensions: ['json'] }
+        ]
+    });
+
+    if (result.canceled || !result.filePaths.length) {
+        return { cancelled: true };
+    }
+
+    const backup = JSON.parse(
+        fs.readFileSync(result.filePaths[0], 'utf8')
+    );
+
+    if (
+        !backup ||
+        backup.format !== 'sabbole-tatkal-backup' ||
+        !backup.data ||
+        !Array.isArray(backup.data.ids) ||
+        !Array.isArray(backup.data.tickets) ||
+        !Array.isArray(backup.data.proxies) ||
+        !Array.isArray(backup.data.payments)
+    ) {
+        throw new Error('Invalid SABBOLE Tatkal backup file.');
+    }
+
+    const targets = [
+        [idsFile(), backup.data.ids],
+        [ticketsFile(), backup.data.tickets],
+        [proxiesFile(), backup.data.proxies],
+        [paymentMethodsFile(), backup.data.payments],
+        [
+            settingsFile(),
+            backup.data.settings &&
+            typeof backup.data.settings === 'object'
+                ? backup.data.settings
+                : { theme: 'dark' }
+        ]
+    ];
+
+    for (const [file, value] of targets) {
+        writeJson(file, value);
+    }
+
+    return {
+        cancelled: false,
+        message: 'Backup restored. Close and reopen the app to refresh its data.'
+    };
+});
+// ===============================
+// SABBOLE WINDOWS AUTO START
+// ===============================
+
+function getAutoStartOptions() {
+    return {
+        path: process.execPath,
+        args: app.isPackaged ? [] : [app.getAppPath()]
+    };
+}
+
+// Get Auto Start Status
+ipcMain.handle('sabbole:autostart:get', () => {
+    if (process.platform !== 'win32') {
+        return false;
+    }
+
+    const options = getAutoStartOptions();
+
+    return app.getLoginItemSettings(options).openAtLogin;
+});
+
+// Enable / Disable Auto Start
+ipcMain.handle('sabbole:autostart:set', (_event, enabled) => {
+    if (process.platform !== 'win32') {
+        throw new Error('Auto Start is supported only on Windows.');
+    }
+
+    if (typeof enabled !== 'boolean') {
+        throw new Error('Invalid Auto Start value.');
+    }
+
+    const options = getAutoStartOptions();
+
+    app.setLoginItemSettings({
+        ...options,
+        openAtLogin: enabled,
+        enabled: true
+    });
+
+    return app.getLoginItemSettings(options).openAtLogin;
+});
+// ===============================
+// SABBOLE AUTO UPDATE SYSTEM
+// ===============================
+
+autoUpdater.autoDownload = false;
+autoUpdater.autoInstallOnAppQuit = true;
+
+// सभी खुली Windows को Update की जानकारी भेजना
+function sendUpdateStatus(status, data = {}) {
+    BrowserWindow.getAllWindows().forEach(win => {
+        if (!win.isDestroyed()) {
+            win.webContents.send('sabbole:update:status', {
+                status,
+                ...data
+            });
+        }
+    });
+}
+
+// Update उपलब्ध है
+autoUpdater.on('update-available', (info) => {
+    sendUpdateStatus('available', {
+        version: info.version
+    });
+});
+
+// कोई नया Update नहीं है
+autoUpdater.on('update-not-available', (info) => {
+    sendUpdateStatus('not-available', {
+        version: info.version
+    });
+});
+
+// Download Progress
+autoUpdater.on('download-progress', (progress) => {
+    sendUpdateStatus('progress', {
+        percent: Math.round(progress.percent)
+    });
+});
+
+// Update Download पूरा हुआ
+autoUpdater.on('update-downloaded', (info) => {
+    sendUpdateStatus('downloaded', {
+        version: info.version
+    });
+});
+
+// Update Error
+autoUpdater.on('error', (error) => {
+    sendUpdateStatus('error', {
+        message: error.message
+    });
+});
+
+// Update Check
+ipcMain.handle('sabbole:update:check', async () => {
+    if (!app.isPackaged) {
+        throw new Error('Auto Update केवल installed application में काम करेगा।');
+    }
+
+    return await autoUpdater.checkForUpdates();
+});
+
+// Update Download
+ipcMain.handle('sabbole:update:download', async () => {
+    if (!app.isPackaged) {
+        throw new Error('पहले SABBOLE का installed version चलाएँ।');
+    }
+
+    return await autoUpdater.downloadUpdate();
+});
+
+// Install Update
+ipcMain.handle('sabbole:update:install', () => {
+    if (!app.isPackaged) {
+        throw new Error('Installed application required.');
+    }
+
+    autoUpdater.quitAndInstall();
+    return true;
+});
+app.whenReady().then(() => {
+    createTray();
+    createMainWindow();
+    app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+    });
+});
+
+app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+});

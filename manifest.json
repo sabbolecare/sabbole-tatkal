@@ -1,0 +1,137 @@
+{
+  "name": "SABBOLE",
+  "description": "SABBOLE Railway Ticket Booking Extension.",
+  "version": "3.2.3",
+  "manifest_version": 3,
+  "action": {
+    "default_popup": "index.html",
+    "default_title": "SABBOLE",
+    "default_state": "enabled"
+  },
+  "icons": {
+    "16": "rail_128.png",
+    "32": "rail_128.png",
+    "48": "rail_128.png",
+    "128": "rail_128.png"
+  },
+  "background": {"service_worker": "./background.js"},
+  "permissions": [
+    "webRequest",
+    "webRequestAuthProvider",
+    "declarativeNetRequest",
+    "webRequestBlocking",
+    "nativeMessaging",
+    "scripting",
+    "activeTab",
+    "storage",
+    "tabs",
+    "proxy",
+    "windows",
+    "system.display",
+
+    "downloads",
+    "cookies",
+    "browsingData",
+    "webNavigation",
+    "declarativeNetRequestWithHostAccess",
+    "debugger",
+    "history",
+    "alarms"
+  ],
+  "externally_connectable": {"matches": ["*://*/*"]},
+  "host_permissions": [
+    "chrome-extension://mamhpfjnlignkphilcoidghddelieafc/",
+    "https://www.irctc.co.in/*",
+    "https://*.irctc.co.in/*",
+    "https://www.irctc.co.in/nget/*",
+    "https://services.irctc.co.in/*",
+    "https://secure.irctc.co.in/*",
+    "https://secure.paytmpayments.com/*",
+    "https://script.google.com/",
+    "https://script.googleusercontent.com/",
+    "*://*.google-analytics.com/*",
+    "*://*.googletagmanager.com/*",
+    "http://127.0.0.1:5000/*",
+    "https://raw.githubusercontent.com/",
+    "https://m.etrain.info/*",
+    "https://api.captchasolver.com/*",
+    "http://2captcha.com/*",
+    "https://2captcha.com/*",
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "js": ["payments/irctc_upi.js"],
+      "matches": ["https://www.irctcipay.com/pgui/jsp/*"],
+      "run_at": "document_end"
+     },
+    {
+      "js": ["payments/phonepe_upi.js"],
+      "matches": ["https://mercury-t2.phonepe.com/*"],
+      "run_at": "document_end"
+    },
+    {
+      "js": ["payments/paytmvpa_upi.js"],
+      "matches": ["https://secure.paytmpayments.com/oltp-web/*"],
+      "run_at": "document_end"
+    },
+    {
+      "js": ["payments/paytm_upi.js"],
+      "matches": ["https://secure.paytmpayments.com/theia/*"],
+      "run_at": "document_end"
+    },
+    {
+      "js": ["payments/payu_upi.js"],
+      "matches": ["https://api.payu.in/*"],
+      "run_at": "document_end"
+    },
+    {
+      "js": ["payments/sbi_netbanking.js"],
+      "matches": ["https://retail.onlinesbi.sbi/*", "https://corp.onlinesbi.sbi/*", "https://merchant.onlinesbi.sbi/*"],
+      "run_at": "document_end"
+    },
+    {
+      "js": ["payments/hdfc_pay.js"],
+      "matches": ["https://hdfcbankpayments.hdfcbank.com/*"],
+      "run_at": "document_end"
+    },
+    {
+      "js": ["payments/secure_hdfc.js"],
+      "matches": [
+        "https://securehdfc-acs2ui-b1-indmum-mumsif.hdfcbank.com/*",
+        "*://*.hdfcbank.com/*",
+        "https://centinelapi.cardinalcommerce.com/*",
+        "https://www.cashfree.com/*"
+      ],
+      "run_at": "document_end"
+    },
+    {
+      "js": ["payments/kotak_dc.js"],
+      "matches": ["https://allpaypg.kotak.com/*", "https://allpaypg.kotak.com/ISGPay-Genius/request.action/*"],
+      "run_at": "document_end"
+    },
+    {
+      "js": ["payments/amazon_login.js"],
+      "matches": ["https://amazonpay.amazon.in/*"],
+      "run_at": "document_end"
+    },
+    {
+      "js": ["payments/amazon_pay.js"],
+      "matches": ["https://www.amazon.in/pay-checkout/payment-selection/*", "https://www.amazon.in/*", "https://www.amazon.in/pay-checkout/*"],
+      "run_at": "document_end"
+    }
+	],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "animation.js",
+        "animation.css"
+      ],
+      "matches": ["<all_urls>"]
+    },
+    {
+      "resources": ["sevice_worker.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
