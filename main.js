@@ -69,6 +69,7 @@ function publicProfile(profile) {
     };
 }
 
+
 function createWindow(options, file) {
     const win = new BrowserWindow({
         ...options,
@@ -80,20 +81,46 @@ function createWindow(options, file) {
             sandbox: true
         }
     });
+
+    // जिन विंडो की position तय नहीं है, उन्हें center में खोलें
+    if (options.x === undefined && options.y === undefined) {
+        win.center();
+    }
+
     win.loadFile(path.join(__dirname, file));
     return win;
 }
 
+
 function createMainWindow() {
+    const { screen } = require('electron');
+
+    const display = screen.getPrimaryDisplay();
+    const workArea = display.workArea;
+
+    const windowWidth = 768;
+    const windowHeight = 100;
+
     mainWindow = createWindow({
-        width: 1024,
-        height: 900,
-        minWidth: 600,
-        minHeight: 700,
+        width: windowWidth,
+        height: windowHeight,
+
+        minWidth: windowWidth,
+        maxWidth: windowWidth,
+
+        minHeight: windowHeight,
+        maxHeight: windowHeight,
+
+        resizable: false,
+        maximizable: false,
+        minimizable: true,
+
+        x: workArea.x + workArea.width - windowWidth,
+        y: workArea.y + workArea.height - windowHeight,
+
         title: 'SABBOLE Tatkal'
     }, 'dashboard.html');
 
-    // Close button: Hide app instead of quitting
     mainWindow.on('close', (event) => {
         if (!isQuitting) {
             event.preventDefault();
@@ -105,6 +132,7 @@ function createMainWindow() {
         mainWindow = null;
     });
 }
+
 // ===============================
 // SABBOLE SYSTEM TRAY
 // ===============================
@@ -112,7 +140,7 @@ function createMainWindow() {
 function createTray() {
     if (tray) return;
 
-    const iconPath = path.join(__dirname, 'icons', 'sabbole-rounded.png');
+    const iconPath = path.join(__dirname, 'icons', 'sabbole.ico');
 
     tray = new Tray(iconPath);
     tray.setToolTip('SABBOLE Tatkal');
@@ -163,7 +191,7 @@ function openSingleton(current, setter, options, file) {
 
 function openIdWindow() {
     idWindow = openSingleton(idWindow, value => { idWindow = value; }, {
-        width: 820, height: 650, minWidth: 650, minHeight: 520,
+        width: 820, height: 650, minWidth: 250, minHeight: 500,
         title: 'SABBOLE Tatkal - ID Manager'
     }, 'id-manager.html');
 }
@@ -695,8 +723,8 @@ function openUpdatePrompt(info) {
     }
 
     updateWindow = new BrowserWindow({
-        width: 460,
-        height: 310,
+        width: 450,
+        height: 500,
         resizable: false,
         minimizable: false,
         maximizable: false,
@@ -863,7 +891,7 @@ app.whenReady().then(() => {
                 showPromptOnAvailable = false;
                 console.error('Startup update check failed:', error);
             }
-        }, 2500);
+        }, 1000);
     }
 
     app.on('activate', () => {

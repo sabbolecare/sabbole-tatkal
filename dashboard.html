@@ -1,29 +1,22 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
 <title>SABBOLE Tatkal</title>
-<style>
 
+<style>
 :root {
     color-scheme: dark;
     --bg: #0b0e14;
     --panel: #121722;
     --line: #252e3d;
-    --muted: #8994a7;
     --text: #edf2fa;
+    --muted: #8994a7;
     --red: #ef4444;
-    --sidebar: #0e131c;
-    --hover: #1a2230;
-    --welcome: linear-gradient(110deg,#28151c,#171b27 65%,#151d2a);
-    --license: #171e2b;
-    --card-hover: #171c28;
-    --card-icon: #2c1b22;
-    --card-icon-text: #ff8d8d;
-    --empty-text: #d7deea;
-    --row-line: #222b38;
-    --toast: #202a38;
+    --hover: #202a38;
 }
 
 :root[data-theme="light"] {
@@ -31,124 +24,276 @@
     --bg: #f3f5f9;
     --panel: #ffffff;
     --line: #dce2eb;
-    --muted: #667085;
     --text: #202938;
+    --muted: #667085;
     --red: #dc2626;
-    --sidebar: #ffffff;
     --hover: #edf1f7;
-    --welcome: linear-gradient(110deg,#fff0f0,#f2f4fa 65%,#eaf0f8);
-    --license: #f3f5f9;
-    --card-hover: #f8fafc;
-    --card-icon: #fee2e2;
-    --card-icon-text: #b91c1c;
-    --empty-text: #344054;
-    --row-line: #e5e9f0;
-    --toast: #ffffff;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
 }
 
 body {
     background: var(--bg);
     color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
 }
 
-.sidebar {
-    background: var(--sidebar);
+.toolbar {
+    width: 100%;
+    height: 100%;
+    min-height: 65px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+    padding-right: 8px;
+}
+
+.logo {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: linear-gradient(135deg,#ef4444,#991b1b);
+    font-size: 17px;
+    font-weight: 900;
+}
+
+.brand-name {
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 1px;
+}
+
+.brand-sub {
+    font-size: 8px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    margin-top: 2px;
+}
+
+.nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    justify-content: center;
+    min-width: 0;
 }
 
 .nav button {
+    height: 43px;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
     color: var(--muted);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    white-space: nowrap;
+    font: 600 10px 'Segoe UI', Arial, sans-serif;
+    transition: .15s;
 }
 
 .nav button:hover {
     background: var(--hover);
     color: var(--text);
-}
-
-.nav button.active {
-    background: #3a1b22;
-    color: white;
-    border-color: #6f2832;
-}
-
-.license {
-    background: var(--license);
-}
-
-.welcome {
-    background: var(--welcome);
-}
-
-.welcome p {
-    color: var(--muted);
-}
-
-.card:hover {
-    background: var(--card-hover);
-}
-
-.card i {
-    background: var(--card-icon);
-    color: var(--card-icon-text);
-}
-
-.empty b {
-    color: var(--empty-text);
-}
-
-.row {
-    border-color: var(--row-line);
-}
-
-.toast {
-    background: var(--toast);
-    color: var(--text);
     border-color: var(--line);
 }
 
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px 'Segoe UI',Arial,sans-serif}.app{display:flex;min-height:100vh}
-.sidebar{width:245px;background:#0e131c;border-right:1px solid var(--line);padding:24px 16px;display:flex;flex-direction:column;flex-shrink:0}
-.brand{display:flex;align-items:center;gap:12px;padding:0 10px 28px}.mark{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#ef4444,#991b1b);display:grid;place-items:center;font-weight:900;font-size:18px}.brand b{font-size:18px;letter-spacing:1px}.sub{font-size:10px;color:var(--muted);letter-spacing:2px;margin-top:3px}
-.label{font-size:10px;color:#667085;letter-spacing:1.5px;font-weight:700;padding:13px 12px 9px}.nav{display:grid;gap:6px}.nav button{border:1px solid transparent;background:transparent;color:#aab4c4;text-align:left;padding:12px;border-radius:10px;display:flex;gap:12px;cursor:pointer;font:600 13px 'Segoe UI',sans-serif}.nav button:hover{background:#1a2230;color:white}.nav button.active{background:#3a1b22;color:white;border-color:#6f2832}.icon{width:20px;text-align:center}.license{margin-top:auto;background:#171e2b;border:1px solid var(--line);border-radius:13px;padding:14px}.license small{color:var(--muted)}.license strong{display:block;margin-top:9px;font-size:12px}.license p{font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:0}
-main{flex:1;min-width:0;max-width:1500px;margin:auto;padding:28px 32px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px}.eyebrow{font-size:11px;color:var(--red);letter-spacing:2px;font-weight:800;margin-bottom:7px}h1{font-size:26px;margin:0}.clock{background:var(--panel);border:1px solid var(--line);padding:10px 14px;border-radius:10px;text-align:right}.clock b{font-variant-numeric:tabular-nums}.clock small{display:block;color:var(--muted);margin-top:4px}
-.welcome{background:linear-gradient(110deg,#28151c,#171b27 65%,#151d2a);border:1px solid #4a2931;border-radius:18px;padding:26px;margin-bottom:25px}.welcome h2{margin:0 0 8px;font-size:21px}.welcome p{margin:0;color:#aeb8c8;line-height:1.6}.section{display:flex;justify-content:space-between;align-items:center;margin:25px 0 14px}.section h3{font-size:15px;margin:0}.section span{font-size:11px;color:var(--muted)}
-.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:19px;text-align:left;color:var(--text);cursor:pointer;min-height:130px;transition:.18s}.card:hover{transform:translateY(-2px);border-color:#74323b;background:#171c28}.card i{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#2c1b22;color:#ff8d8d;font-style:normal;font-size:18px;margin-bottom:14px}.card b{display:block;margin-bottom:6px}.card small{color:var(--muted);line-height:1.5}
-.bottom{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:19px}.panel h3{font-size:14px;margin:0 0 15px}.empty{border:1px dashed #303b4c;border-radius:10px;padding:22px;text-align:center;color:var(--muted);font-size:12px}.empty b{display:block;color:#d7deea;margin-bottom:5px}.row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #222b38;font-size:12px}.row:last-child{border:0}.row span{color:var(--muted)}.footer{text-align:center;color:#5f6b7d;font-size:10px;margin-top:25px}
-.toast{position:fixed;right:24px;bottom:24px;background:#202a38;border:1px solid #3b485b;padding:13px 17px;border-radius:10px;opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none}.toast.show{opacity:1;transform:none}
-@media(max-width:900px){.sidebar{width:210px}main{padding:22px}.cards{grid-template-columns:repeat(2,1fr)}}@media(max-width:650px){.app{display:block}.sidebar{width:100%;padding:14px}.brand{padding:0 8px 12px}.label,.license{display:none}.nav{grid-template-columns:repeat(3,1fr)}.nav button{justify-content:center;padding:10px 4px;font-size:11px}.nav .icon{display:none}main{padding:20px 14px}.cards,.bottom{grid-template-columns:1fr}.welcome{padding:20px}}
-</style></head>
-<body><div class="app">
-<aside class="sidebar">
-<div class="brand"><div class="mark">S</div><div><b>SABBOLE</b><div class="sub">TATKAL DESKTOP</div></div></div>
-<div class="label">WORKSPACE</div>
-<nav class="nav"><button class="active" data-page="dashboard"><span class="icon">▦</span>Dashboard</button><button data-page="new-ticket"><span class="icon">＋</span>New Ticket</button><button data-page="ticket-list"><span class="icon">▤</span>Ticket Save List</button></nav>
-<div class="label">MANAGE PROFILES</div>
-<nav class="nav"><button data-page="id-add"><span class="icon">♙</span>ID Add</button><button data-page="proxy-add"><span class="icon">⌘</span>Proxy Add</button><button data-page="payment"><span class="icon">▣</span>Payment Method</button></nav>
-<div class="label">PREFERENCES</div><nav class="nav"><button data-page="settings"><span class="icon">⚙</span>Settings</button></nav>
-<div class="license"><small>SOFTWARE VALIDITY</small><strong>● License not configured</strong><p>Activation and expiry details will appear here after the license system is connected.</p></div>
-</aside>
-<main>
-<header class="top"><div><div class="eyebrow">SABBOLE TATKAL / WORKSPACE</div><h1>Dashboard</h1></div><div class="clock"><b id="clockTime">--:--:--</b><small id="clockDate">Loading date...</small></div></header>
-<section class="welcome"><h2>Welcome to SABBOLE Tatkal</h2><p>Manage your ticket profiles and saved journey details from one place.</p></section>
-<div class="section"><h3>Quick Access</h3><span>Choose an action to continue</span></div>
-<section class="cards">
-<button class="card" data-page="new-ticket"><i>＋</i><b>New Ticket</b><small>Create and save a new journey profile</small></button>
-<button class="card" data-page="ticket-list"><i>▤</i><b>Ticket Save List</b><small>View and manage saved tickets</small></button>
-<button class="card" data-page="id-add"><i>♙</i><b>ID Add</b><small>Manage your account profiles</small></button>
-<button class="card" data-page="proxy-add"><i>⌘</i><b>Proxy Add</b><small>Manage network profile settings</small></button>
-<button class="card" data-page="payment"><i>▣</i><b>Payment Method</b><small>Manage saved payment preferences</small></button>
-<button class="card" data-page="settings"><i>⚙</i><b>Settings</b><small>Configure your local application</small></button>
-</section>
-<div class="section"><h3>Workspace Overview</h3><span>Local data summary</span></div>
-<section class="bottom"><div class="panel"><h3>Recent Tickets</h3><div class="empty"><b>Ticket list is available</b>Open Ticket Save List to view your saved journeys.</div></div>
-<div class="panel"><h3>Application Details</h3><div class="row"><span>Application</span><b>SABBOLE Tatkal</b></div><div class="row"><span>Storage</span><b>Local on this PC</b></div><div class="row"><span>License</span><b>Not configured</b></div><div class="row"><span>Version</span><b>1.0.0</b></div></div></section>
-<div class="footer">SABBOLE TATKAL DESKTOP · YOUR LOCAL WORKSPACE</div>
-</main></div><div class="toast" id="toast" role="status"></div>
+.nav button .icon {
+    font-size: 15px;
+    line-height: 16px;
+}
+
+.right-info {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--line);
+    padding-left: 9px;
+}
+
+.info {
+    text-align: center;
+    min-width: 65px;
+}
+
+.info small {
+    display: block;
+    color: var(--muted);
+    font-size: 8px;
+    letter-spacing: .7px;
+    margin-bottom: 4px;
+}
+
+.info strong {
+    display: block;
+    font-size: 10px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.validity {
+    color: var(--red);
+}
+
+.toast {
+    position: fixed;
+    right: 10px;
+    bottom: 8px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--line);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 11px;
+    opacity: 0;
+    pointer-events: none;
+    transition: .2s;
+    z-index: 10;
+}
+
+.toast.show {
+    opacity: 1;
+}
+</style>
+</head>
+
+<body>
+
+<div class="toolbar">
+
+    <!-- SOFTWARE NAME -->
+    <div class="brand">
+        <div class="logo">S</div>
+        <div>
+            <div class="brand-name">SABBOLE</div>
+            <div class="brand-sub">TATKAL DESKTOP</div>
+        </div>
+    </div>
+
+    <!-- MAIN OPTIONS -->
+    <nav class="nav">
+
+        <button data-page="new-ticket">
+            <span class="icon">＋</span>
+            <span>New Ticket</span>
+        </button>
+
+        <button data-page="ticket-list">
+            <span class="icon">▤</span>
+            <span>Ticket List</span>
+        </button>
+
+        <button data-page="id-add">
+            <span class="icon">♙</span>
+            <span>ID Add</span>
+        </button>
+
+        <button data-page="proxy-add">
+            <span class="icon">⌘</span>
+            <span>Proxy Add</span>
+        </button>
+
+        <button data-page="payment">
+            <span class="icon">▣</span>
+            <span>Payment</span>
+        </button>
+
+        <button data-page="settings">
+            <span class="icon">⚙</span>
+            <span>Settings</span>
+        </button>
+
+    </nav>
+
+    <!-- DATE TIME AND VALIDITY -->
+    <div class="right-info">
+
+        <div class="info">
+            <small>DATE / TIME</small>
+            <strong id="clockTime">--:--:--</strong>
+            <strong id="clockDate">--/--/----</strong>
+        </div>
+
+        <div class="info">
+            <small>VALIDITY</small>
+            <strong class="validity" id="licenseStatus">
+                Not Configured
+            </strong>
+        </div>
+
+    </div>
+
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
 <script>
-const toast=document.getElementById('toast');let toastTimer;
-function showToast(message){toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),2400)}
-function updateClock(){const now=new Date();document.getElementById('clockTime').textContent=now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});document.getElementById('clockDate').textContent=now.toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}
-updateClock();setInterval(updateClock,1000);
-// Apply saved theme
+const toast = document.getElementById('toast');
+let toastTimer;
+
+function showToast(message) {
+    toast.textContent = message;
+    toast.classList.add('show');
+
+    clearTimeout(toastTimer);
+
+    toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+    }, 2400);
+}
+
+// DATE AND TIME
+function updateClock() {
+    const now = new Date();
+
+    document.getElementById('clockTime').textContent =
+        now.toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+        });
+
+    document.getElementById('clockDate').textContent =
+        now.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric'
+        });
+}
+
+updateClock();
+setInterval(updateClock, 1000);
+
+// APPLY SAVED THEME
 async function applyDashboardTheme() {
     try {
         const settings = await window.sabboleTheme.get();
@@ -162,7 +307,7 @@ async function applyDashboardTheme() {
     }
 }
 
-// Listen for theme changes
+// LISTEN FOR THEME CHANGES
 window.sabboleTheme.onChanged((theme) => {
     document.documentElement.setAttribute(
         'data-theme',
@@ -170,18 +315,51 @@ window.sabboleTheme.onChanged((theme) => {
     );
 });
 
-// Load theme when Dashboard opens
 applyDashboardTheme();
-document.querySelectorAll('[data-page]').forEach(button=>button.addEventListener('click',async()=>{
- const page=button.dataset.page;
- if(page==='dashboard'){document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page==='dashboard'));return;}
- try{
-  if(page==='id-add') await window.sabbole.openIdManager();
-  else if(page==='new-ticket') await window.sabbole.openNewTicket();
-  else if(page==='ticket-list') await window.sabbole.openTicketList();
-  else if(page==='proxy-add') await window.sabbole.openProxyManager();
-  else if(page==='payment') await window.sabbole.openPaymentManager();
-  else if(page==='settings') await window.sabbole.openSettings();
- }catch(error){showToast('Window open nahi hui: '+(error.message||'Unknown error'));}
-}));
-</script></body></html>
+
+// MAIN BUTTON ACTIONS
+document.querySelectorAll('[data-page]').forEach(button => {
+
+    button.addEventListener('click', async () => {
+
+        const page = button.dataset.page;
+
+        try {
+            if (page === 'new-ticket') {
+                await window.sabbole.openNewTicket();
+            }
+
+            else if (page === 'ticket-list') {
+                await window.sabbole.openTicketList();
+            }
+
+            else if (page === 'id-add') {
+                await window.sabbole.openIdManager();
+            }
+
+            else if (page === 'proxy-add') {
+                await window.sabbole.openProxyManager();
+            }
+
+            else if (page === 'payment') {
+                await window.sabbole.openPaymentManager();
+            }
+
+            else if (page === 'settings') {
+                await window.sabbole.openSettings();
+            }
+
+        } catch (error) {
+            showToast(
+                'Window open nahi hui: ' +
+                (error.message || 'Unknown error')
+            );
+        }
+
+    });
+
+});
+</script>
+
+</body>
+</html>

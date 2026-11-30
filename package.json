@@ -1,6 +1,6 @@
 {
   "name": "sabbole",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "SABBOLE Software",
   "author": "SABBOLE",
   "main": "main.js",
@@ -24,13 +24,15 @@
       "repo": "sabbole-tatkal"
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "icons/sabbole.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerIcon": "icons/sabbole.ico"
     }
   },
   "allowScripts": {
