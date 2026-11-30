@@ -36,11 +36,17 @@ contextBridge.exposeInMainWorld('sabbole', {
     openIdManager: () => ipcRenderer.invoke('sabbole:open-id-manager'),
     openNewTicket: (ticketId) => ipcRenderer.invoke('sabbole:open-new-ticket', ticketId),
     openTicketList: () => ipcRenderer.invoke('sabbole:open-ticket-list'),
+    openTicketBooking: ticketId => ipcRenderer.invoke('sabbole:open-ticket-booking', ticketId),
+    openIrctcBooking: (ticketId, proxyProfileId) =>
+    ipcRenderer.invoke('sabbole:open-irctc-booking', ticketId, proxyProfileId),
+    onTicketBookingLoad: callback => {
+        ipcRenderer.on('sabbole:ticket-booking:load', (_event, ticketId) => callback(ticketId));
+    },
     openProxyManager: () => ipcRenderer.invoke('sabbole:open-proxy-manager'),
     openPaymentManager: () => ipcRenderer.invoke('sabbole:open-payment-manager'),
-    openSettings: () => ipcRenderer.invoke('sabbole:open-settings')
+    openSettings: () => ipcRenderer.invoke('sabbole:open-settings'),
+    getVersion: () => ipcRenderer.invoke('sabbole:get-version')
 });
-
 contextBridge.exposeInMainWorld('sabboleIds', {
     list: () => ipcRenderer.invoke('sabbole:ids:list'),
     add: data => ipcRenderer.invoke('sabbole:ids:add', data),
@@ -48,12 +54,17 @@ contextBridge.exposeInMainWorld('sabboleIds', {
     delete: id => ipcRenderer.invoke('sabbole:ids:delete', id)
 });
 
+
 contextBridge.exposeInMainWorld('sabboleProxies', {
     list: () => ipcRenderer.invoke('sabbole:proxies:list'),
     add: data => ipcRenderer.invoke('sabbole:proxies:add', data),
     update: data => ipcRenderer.invoke('sabbole:proxies:update', data),
-    delete: id => ipcRenderer.invoke('sabbole:proxies:delete', id)
+    delete: id => ipcRenderer.invoke('sabbole:proxies:delete', id),
+
+    test: data => ipcRenderer.invoke('sabbole:proxies:test', data),
+    recheck: id => ipcRenderer.invoke('sabbole:proxies:recheck', id)
 });
+
 
 contextBridge.exposeInMainWorld('sabboleTickets', {
     list: () => ipcRenderer.invoke('sabbole:tickets:list'),

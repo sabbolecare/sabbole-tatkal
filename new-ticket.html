@@ -87,6 +87,12 @@ button{border:0;border-radius:8px;padding:11px 17px;font-weight:700;cursor:point
 <div><label for="travelClass">Travel Class</label><select id="travelClass"><option value="">Select class</option><option>1A</option><option>2A</option><option>3A</option><option>3E</option><option>CC</option><option>EC</option><option>SL</option><option>2S</option></select></div>
 <div><label for="quota">Quota</label><select id="quota"><option value="">Select quota</option><option>General</option><option>Tatkal</option><option>Premium Tatkal</option><option>Ladies</option><option>Senior Citizen</option></select></div>
 <div><label for="irctcProfileId">Saved IRCTC ID (optional)</label><select id="irctcProfileId"><option value="">Do not link an ID</option></select></div>
+<div>
+    <label for="proxyProfileId">Saved Proxy (optional)</label>
+    <select id="proxyProfileId">
+        <option value="">Do not link a Proxy</option>
+    </select>
+</div>
 </div></section>
 <section class="panel"><h2>Passenger Details</h2><div class="grid">
 <div><label for="passengerName">Passenger Name *</label><input id="passengerName" required maxlength="100" placeholder="Full name"></div>
@@ -98,7 +104,7 @@ button{border:0;border-radius:8px;padding:11px 17px;font-weight:700;cursor:point
 <script>
 const $ = id => document.getElementById(id);
 let editingTicketId = null;
-const fields = ['trainNumber','trainName','fromStation','toStation','journeyDate','travelClass','quota','irctcProfileId','passengerName','passengerAge','passengerGender','notes'];
+const fields = ['trainNumber','trainName','fromStation','toStation','journeyDate','travelClass','quota','irctcProfileId','proxyProfileId','passengerName','passengerAge','passengerGender','notes'];
 function setStatus(message, error=false){$('status').textContent=message;$('status').style.color=error?'#ff9da5':'#9fe0b0';}
 function formData(){const data={};fields.forEach(id=>data[id]=$(id).value);return data;}
 function fillForm(ticket){fields.forEach(id=>$(id).value=ticket[id]??'');}
@@ -109,18 +115,46 @@ async function loadProfiles(){
   profiles.forEach(p=>{const option=document.createElement('option');option.value=p.id;option.textContent=(p.label||'My ID')+' — '+p.username;select.appendChild(option);});
  }catch(e){setStatus('Saved ID list load nahi hui: '+e.message,true);}
 }
+
+async function loadProxyProfiles() {
+    try {
+        const profiles = await window.sabboleProxies.list();
+        const select = $('proxyProfileId');
+        select.innerHTML = '<option value="">Do not link a Proxy</option>';
+        profiles.forEach(p => {
+            const option = document.createElement('option');
+            option.value = p.id;
+            option.textContent = p.host;
+            select.appendChild(option);
+        });
+
+    } catch (error) {
+        setStatus('Saved Proxy list load nahi hui: ' + error.message, true);
+    }
+}
+
 async function loadTicket(id){
- try{const ticket=await window.sabboleTickets.get(id);editingTicketId=id;fillForm(ticket);$('pageTitle').textContent='Edit Ticket';$('saveBtn').textContent='Update Ticket';}
+ try{const ticket=await window.sabboleTickets.get(id);editingTicketId=id;await loadProxyProfiles();fillForm(ticket);$('pageTitle').textContent='Edit Ticket';$('saveBtn').textContent='Update Ticket';}
  catch(e){setStatus(e.message||'Ticket load nahi hua.',true);}
 }
-$('ticketForm').addEventListener('submit',async e=>{
- e.preventDefault();
- try{
-  if(editingTicketId) await window.sabboleTickets.update({...formData(),id:editingTicketId});
-  else await window.sabboleTickets.save(formData());
-  setStatus(editingTicketId?'Ticket updated successfully.':'Ticket saved successfully.');
-  if(!editingTicketId){$('ticketForm').reset();}
- }catch(error){setStatus(error.message||'Ticket save nahi hua.',true);}
+$('ticketForm').addEventListener('submit', async e => {
+    e.preventDefault();
+
+    try {
+        if (editingTicketId) {
+            await window.sabboleTickets.update({
+                ...formData(),
+                id: editingTicketId
+            });
+        } else {
+            await window.sabboleTickets.save(formData());
+        }
+
+        window.close();
+
+    } catch (error) {
+        setStatus(error.message || 'Ticket save nahi hua.', true);
+    }
 });
 $('resetBtn').addEventListener('click',()=>{if(editingTicketId){loadTicket(editingTicketId);}else{$('ticketForm').reset();setStatus('Form cleared.');}});
 window.sabboleTickets.onLoadForEdit(id=>loadTicket(id));
@@ -149,4 +183,5 @@ window.sabboleTheme.onChanged((theme) => {
 // Load theme
 applyNewTicketTheme();
 loadProfiles();
+loadProxyProfiles();
 </script></body></html>

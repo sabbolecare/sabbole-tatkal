@@ -9,6 +9,10 @@ let isQuitting = false;
 let idWindow;
 let ticketWindow;
 let ticketListWindow;
+let ticketBookingWindow = null;
+const ticketBookingWindows = new Map();
+let irctcBookingWindow = null;
+const irctcBookingWindows = new Map();
 let proxyWindow;
 let paymentWindow;
 let settingsWindow;
@@ -62,8 +66,8 @@ function decryptSecret(value) {
 function publicProfile(profile) {
     return {
         id: profile.id,
-        label: profile.label,
         username: decryptSecret(profile.usernameEncrypted),
+        password: decryptSecret(profile.passwordEncrypted),
         createdAt: profile.createdAt,
         updatedAt: profile.updatedAt || null
     };
@@ -108,6 +112,7 @@ function createMainWindow() {
         frame: false,
         center: true,
         show: false,
+        roundedCorners: true,
         backgroundColor: '#101722'
     }, 'splash.html');
 
@@ -252,7 +257,154 @@ function openTicketListWindow() {
         title: 'SABBOLE Tatkal - Saved Tickets'
     }, 'ticket-list.html');
 }
+function openTicketBookingWindow(ticketId) {
 
+    // Check whether this ticket already has a window
+    const existingWindow = ticketBookingWindows.get(ticketId);
+
+    if (existingWindow && !existingWindow.isDestroyed()) {
+        existingWindow.focus();
+        return;
+    }
+const { screen } = require('electron');
+
+const workArea = screen.getPrimaryDisplay().workArea;
+const pairIndex = ticketBookingWindows.size;
+
+const pairX = workArea.x;
+const pairY = workArea.y + (pairIndex * 325);
+    const newWindow = createWindow({
+        width: 350,
+        height: 325,
+        minWidth: 350,
+        maxWidth: 350,
+        minHeight: 325,
+        maxHeight: 325,
+        title: 'SABBOLE Pair',
+        frame: false,
+        resizable: false,
+        autoHideMenuBar: true,
+        x: pairX,
+        y: pairY
+    }, 'ticket-booking.html');
+
+    ticketBookingWindows.set(ticketId, newWindow);
+
+    newWindow.on('closed', () => {
+        ticketBookingWindows.delete(ticketId);
+    });
+
+    newWindow.webContents.on('did-finish-load', () => {
+        newWindow.webContents.send(
+            'sabbole:ticket-booking:load',
+            ticketId
+        );
+    });
+}
+async function openIrctcBookingWindow(ticketId, proxyProfileId) {
+
+    const existingWindow = irctcBookingWindows.get(ticketId);
+
+    if (existingWindow && !existingWindow.isDestroyed()) {
+        existingWindow.focus();
+        return;
+    }
+
+    const tickets = readTickets();
+    const ticket = tickets.find(t => t.id === ticketId);
+
+    if (!ticket) {
+        throw new Error('Ticket not found.');
+    }
+
+    const selectedProxyId = proxyProfileId || ticket.proxyProfileId || '';
+    let proxy = null;
+
+    if (selectedProxyId) {
+        const proxies = readProxies();
+        proxy = proxies.find(p => p.id === selectedProxyId);
+
+        if (!proxy) {
+            throw new Error('Selected proxy profile not found.');
+        }
+    }
+
+    let proxyUsername = '';
+    let proxyPassword = '';
+
+    if (proxy) {
+        proxyUsername = proxy.usernameEncrypted
+            ? decryptSecret(proxy.usernameEncrypted)
+            : '';
+
+        proxyPassword = proxy.passwordEncrypted
+            ? decryptSecret(proxy.passwordEncrypted)
+            : '';
+    }
+
+    let proxyRules = '';
+
+    if (proxy) {
+        const host = proxy.host;
+        const port = proxy.port;
+
+        if (proxy.protocol === 'SOCKS5') {
+            proxyRules = `socks5://${host}:${port}`;
+        } else if (proxy.protocol === 'HTTPS') {
+            proxyRules = `https://${host}:${port}`;
+        } else {
+            proxyRules = `http=${host}:${port};https=${host}:${port}`;
+        }
+    }
+
+    const { session } = require('electron');
+
+    const partition = `persist:sabbole-irctc-${crypto.randomUUID()}`;
+    const irctcSession = session.fromPartition(partition);
+
+    if (proxyRules) {
+        await irctcSession.setProxy({
+            proxyRules: proxyRules
+        });
+
+        await irctcSession.closeAllConnections();
+    }
+
+    const newWindow = new BrowserWindow({
+        width: 400,
+        height: 500,
+        minWidth: 300,
+        minHeight: 400,
+        show: false,
+        title: 'SABBOLE - IRCTC Booking',
+        autoHideMenuBar: true,
+        webPreferences: {
+            session: irctcSession,
+            preload: path.join(__dirname, 'preload.js'),
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true
+        }
+    });
+
+    irctcBookingWindows.set(ticketId, newWindow);
+
+    newWindow.webContents.on(
+        'login',
+        (event, authenticationResponseDetails, authInfo, callback) => {
+            if (authInfo.isProxy && proxy) {
+                event.preventDefault();
+                callback(proxyUsername, proxyPassword);
+            }
+        }
+    );
+
+    newWindow.on('closed', () => {
+        irctcBookingWindows.delete(ticketId);
+    });
+
+    await newWindow.loadURL('https://www.irctc.co.in/');
+}
 function openProxyWindow() {
     proxyWindow = openSingleton(proxyWindow, value => { proxyWindow = value; }, {
         width: 850, height: 680, minWidth: 650, minHeight: 540,
@@ -280,6 +432,22 @@ function openSettingsWindow() {
 ipcMain.handle('sabbole:open-id-manager', () => { openIdWindow(); return true; });
 ipcMain.handle('sabbole:open-new-ticket', (_event, ticketId) => { openNewTicketWindow(typeof ticketId === 'string' ? ticketId : null); return true; });
 ipcMain.handle('sabbole:open-ticket-list', () => { openTicketListWindow(); return true; });
+ipcMain.handle('sabbole:open-irctc-booking', async (_event, ticketId, proxyProfileId) => {
+    if (typeof ticketId !== 'string' || !ticketId.trim()) {
+        throw new Error('Invalid Ticket ID');
+    }
+
+    await openIrctcBookingWindow(ticketId, proxyProfileId);
+    return true;
+});
+ipcMain.handle('sabbole:open-ticket-booking', (_event, ticketId) => {
+    if (typeof ticketId !== 'string' || !ticketId.trim()) {
+        throw new Error('Invalid Ticket ID');
+    }
+
+    openTicketBookingWindow(ticketId);
+    return true;
+});
 ipcMain.handle('sabbole:open-proxy-manager', () => { openProxyWindow(); return true; });
 ipcMain.handle('sabbole:open-payment-manager', () => { openPaymentWindow(); return true; });
 ipcMain.handle('sabbole:open-settings', () => {
@@ -355,6 +523,7 @@ function cleanTicket(input) {
         passengerAge: String(input.passengerAge || '').slice(0, 3),
         passengerGender: String(input.passengerGender || '').slice(0, 20),
         irctcProfileId: String(input.irctcProfileId || '').slice(0, 80),
+        proxyProfileId: String(input.proxyProfileId || '').slice(0, 80),
         notes: String(input.notes || '').trim().slice(0, 1000)
     };
 }
@@ -407,6 +576,7 @@ function readProxies() {
     return Array.isArray(data) ? data : [];
 }
 
+
 function publicProxy(profile) {
     return {
         id: profile.id,
@@ -414,11 +584,19 @@ function publicProxy(profile) {
         protocol: profile.protocol,
         host: profile.host,
         port: profile.port,
-        username: profile.usernameEncrypted ? decryptSecret(profile.usernameEncrypted) : '',
+        username: profile.usernameEncrypted
+            ? decryptSecret(profile.usernameEncrypted)
+            : '',
         createdAt: profile.createdAt,
-        updatedAt: profile.updatedAt || null
+        updatedAt: profile.updatedAt || null,
+
+        lastStatus: profile.lastStatus || 'Not Tested',
+        lastIP: profile.lastIP || '',
+        lastMessage: profile.lastMessage || '',
+        lastChecked: profile.lastChecked || null
     };
 }
+
 
 function cleanProxy(input) {
     if (!input || typeof input !== 'object') throw new Error('Invalid proxy profile.');
@@ -433,40 +611,246 @@ function cleanProxy(input) {
     return { name: name.slice(0, 60), host: host.slice(0, 255), port, protocol };
 }
 
+let proxyTestSession = null;
+
+async function testProxyConnection(proxy) {
+    const { session, net } = require('electron');
+
+    const host = String(proxy.host || '').trim();
+    const port = String(proxy.port || '').trim();
+    const username = String(proxy.username || '');
+    const password = String(proxy.password || '');
+
+    if (!host || !port) {
+        return { ok: false, message: 'Proxy host and port are required.' };
+    }
+
+    try {
+        if (!proxyTestSession) {
+            proxyTestSession = session.fromPartition(
+                'sabbole-proxy-test',
+                { cache: false }
+            );
+        }
+
+        await proxyTestSession.closeAllConnections();
+
+        await proxyTestSession.setProxy({
+            proxyRules: `http=${host}:${port};https=${host}:${port}`
+        });
+
+        return await new Promise((resolve) => {
+            let finished = false;
+            let timer;
+
+            const finish = (result) => {
+                if (finished) return;
+                finished = true;
+                clearTimeout(timer);
+                resolve(result);
+            };
+
+            const request = net.request({
+                url: 'https://api.ipify.org?format=json',
+                session: proxyTestSession
+            });
+
+            request.on('login', (authInfo, callback) => {
+                if (authInfo.isProxy) {
+                    callback(username, password);
+                } else {
+                    callback();
+                }
+            });
+
+            request.on('response', (response) => {
+                let body = '';
+
+                response.on('data', chunk => {
+                    body += chunk.toString();
+                });
+
+                response.on('end', () => {
+                    if (response.statusCode !== 200) {
+                        return finish({
+                            ok: false,
+                            message: `Proxy returned HTTP ${response.statusCode}.`
+                        });
+                    }
+
+                    try {
+                        const data = JSON.parse(body);
+
+                        if (!data.ip) {
+                            return finish({
+                                ok: false,
+                                message: 'External IP was not returned.'
+                            });
+                        }
+
+                        finish({
+                            ok: true,
+                            message: 'Proxy is working.',
+                            ip: data.ip
+                        });
+                    } catch {
+                        finish({
+                            ok: false,
+                            message: 'Invalid response from IP service.'
+                        });
+                    }
+                });
+            });
+
+            request.on('error', error => {
+                finish({
+                    ok: false,
+                    message: error.message || 'Proxy connection failed.'
+                });
+            });
+
+            timer = setTimeout(() => {
+                request.abort();
+
+                finish({
+                    ok: false,
+                    message: 'Proxy connection timed out.'
+                });
+            }, 18000);
+
+            request.end();
+        });
+
+    } catch (error) {
+        return {
+            ok: false,
+            message: error.message || 'Proxy test failed.'
+        };
+    }
+}
+
 ipcMain.handle('sabbole:proxies:list', () => readProxies().map(publicProxy));
 
-ipcMain.handle('sabbole:proxies:add', (_event, input) => {
+
+ipcMain.handle('sabbole:proxies:add', async (_event, input) => {
     const clean = cleanProxy(input);
+
     const profiles = readProxies();
+
+    // पहले से सेव IP चेक करो
+    const duplicate = profiles.some(profile =>
+        String(profile.host).trim().toLowerCase() ===
+        clean.host.trim().toLowerCase()
+    );
+
+    if (duplicate) {
+        throw new Error('This IP is already saved!');
+    }
+
+    // Save से पहले Proxy टेस्ट
+    const test = await testProxyConnection({
+        ...clean,
+        username: String(input.username || ''),
+        password: String(input.password || '')
+    });
+
+    if (!test.ok) {
+        throw new Error('Proxy not saved: ' + test.message);
+    }
+
     const profile = {
         id: crypto.randomUUID(),
         ...clean,
-        usernameEncrypted: input.username ? encryptSecret(String(input.username)) : '',
-        passwordEncrypted: input.password ? encryptSecret(String(input.password)) : '',
-        createdAt: new Date().toISOString()
+        usernameEncrypted: input.username
+            ? encryptSecret(String(input.username))
+            : '',
+        passwordEncrypted: input.password
+            ? encryptSecret(String(input.password))
+            : '',
+        createdAt: new Date().toISOString(),
+        lastStatus: 'Working',
+        lastIP: test.ip || '',
+        lastMessage: test.message,
+        lastChecked: new Date().toISOString()
     };
+
     profiles.push(profile);
     writeJson(proxiesFile(), profiles);
-    return publicProxy(profile);
+
+    return {
+        ...publicProxy(profile),
+        status: 'Working',
+        ip: test.ip || ''
+    };
 });
 
-ipcMain.handle('sabbole:proxies:update', (_event, input) => {
-    if (!input || typeof input.id !== 'string') throw new Error('Invalid proxy profile.');
+
+
+ipcMain.handle('sabbole:proxies:update', async (_event, input) => {
+    if (!input || typeof input.id !== 'string') {
+        throw new Error('Invalid proxy profile.');
+    }
+
     const clean = cleanProxy(input);
     const profiles = readProxies();
+
     const index = profiles.findIndex(item => item.id === input.id);
-    if (index < 0) throw new Error('Proxy profile not found.');
-    profiles[index] = { ...profiles[index], ...clean };
-    if (typeof input.username === 'string') {
-        profiles[index].usernameEncrypted = input.username ? encryptSecret(input.username) : '';
+
+    if (index < 0) {
+        throw new Error('Proxy profile not found.');
     }
-    if (typeof input.password === 'string' && input.password.length > 0) {
-        profiles[index].passwordEncrypted = encryptSecret(input.password);
+
+    const oldProfile = profiles[index];
+
+    // नया Username/Password न दिया हो तो पुराना इस्तेमाल होगा
+    const username = typeof input.username === 'string'
+        ? input.username
+        : oldProfile.usernameEncrypted
+            ? decryptSecret(oldProfile.usernameEncrypted)
+            : '';
+
+    const password = typeof input.password === 'string' && input.password.length > 0
+        ? input.password
+        : oldProfile.passwordEncrypted
+            ? decryptSecret(oldProfile.passwordEncrypted)
+            : '';
+
+    // Update से पहले Proxy टेस्ट
+    const test = await testProxyConnection({
+        ...clean,
+        username,
+        password
+    });
+
+    if (!test.ok) {
+        throw new Error('Proxy update cancelled: ' + test.message);
     }
-    profiles[index].updatedAt = new Date().toISOString();
+
+    profiles[index] = {
+        ...oldProfile,
+        ...clean,
+        usernameEncrypted: username
+            ? encryptSecret(username)
+            : '',
+        passwordEncrypted: password
+            ? encryptSecret(password)
+            : '',
+        updatedAt: new Date().toISOString(),
+        lastStatus: 'Working',
+        lastIP: test.ip || '',
+        lastMessage: test.message,
+        lastChecked: new Date().toISOString()
+    };
+
     writeJson(proxiesFile(), profiles);
-    return publicProxy(profiles[index]);
+
+    return {
+        ...publicProxy(profiles[index]),
+        status: 'Working',
+        ip: test.ip || ''
+    };
 });
+
 
 ipcMain.handle('sabbole:proxies:delete', (_event, id) => {
     if (typeof id !== 'string') throw new Error('Invalid proxy profile ID.');
@@ -475,6 +859,53 @@ ipcMain.handle('sabbole:proxies:delete', (_event, id) => {
     if (updated.length === profiles.length) throw new Error('Proxy profile not found.');
     writeJson(proxiesFile(), updated);
     return true;
+});
+
+ipcMain.handle('sabbole:proxies:test', async (_event, input) => {
+    const clean = cleanProxy(input);
+
+    return await testProxyConnection({
+        ...clean,
+        username: String(input.username || ''),
+        password: String(input.password || '')
+    });
+});
+
+ipcMain.handle('sabbole:proxies:recheck', async (_event, id) => {
+    if (typeof id !== 'string') {
+        throw new Error('Invalid proxy profile ID.');
+    }
+
+    const profiles = readProxies();
+    const profile = profiles.find(item => item.id === id);
+
+    if (!profile) {
+        throw new Error('Proxy profile not found.');
+    }
+
+    const result = await testProxyConnection({
+        host: profile.host,
+        port: profile.port,
+        username: profile.usernameEncrypted
+            ? decryptSecret(profile.usernameEncrypted)
+            : '',
+        password: profile.passwordEncrypted
+            ? decryptSecret(profile.passwordEncrypted)
+            : ''
+    });
+
+    profile.lastStatus = result.ok ? 'Working' : 'Failed';
+    profile.lastIP = result.ip || '';
+    profile.lastMessage = result.message;
+    profile.lastChecked = new Date().toISOString();
+
+    writeJson(proxiesFile(), profiles);
+
+    return {
+        ...result,
+        status: profile.lastStatus,
+        checkedAt: profile.lastChecked
+    };
 });
 
 
@@ -749,6 +1180,7 @@ function sendUpdateStatus(status, data = {}) {
 }
 
 // नया Update Popup
+
 function openUpdatePrompt(info) {
     if (updateWindow && !updateWindow.isDestroyed()) {
         updateWindow.focus();
@@ -759,19 +1191,27 @@ function openUpdatePrompt(info) {
         return;
     }
 
+    const { screen } = require('electron');
+    const workArea = screen.getPrimaryDisplay().workArea;
+
+    const popupWidth = 450;
+    const popupHeight = 500;
+
     updateWindow = new BrowserWindow({
-        width: 450,
-        height: 500,
+        width: popupWidth,
+        height: popupHeight,
+
+        x: workArea.x + Math.round((workArea.width - popupWidth) / 2),
+        y: workArea.y + Math.round((workArea.height - popupHeight) / 2),
+
         resizable: false,
         minimizable: false,
         maximizable: false,
-        autoHideMenuBar: true,
-        title: 'SABBOLE Update Available',
-        parent: mainWindow && !mainWindow.isDestroyed()
-            ? mainWindow
-            : undefined,
-        modal: Boolean(mainWindow && !mainWindow.isDestroyed()),
+        frame: false,
+        roundedCorners: true,
+        backgroundColor: '#101722',
         show: false,
+
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             nodeIntegration: false,
@@ -810,6 +1250,7 @@ function openUpdatePrompt(info) {
         );
     });
 }
+
 
 // Update उपलब्ध है
 autoUpdater.on('update-available', (info) => {
@@ -913,7 +1354,9 @@ ipcMain.handle('sabbole:update:install', () => {
     return true;
 });
 
-
+ipcMain.handle('sabbole:get-version', () => {
+    return app.getVersion();
+});
 app.whenReady().then(() => {
     createTray();
     createMainWindow();

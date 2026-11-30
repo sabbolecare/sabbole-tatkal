@@ -87,10 +87,15 @@ async function load(){
     <td>${esc(t.journeyDate)}</td>
     <td>${esc(t.passengerName)}</td>
     <td>${esc(t.travelClass)} / ${esc(t.quota)}</td>
-    <td><div class="actions"><button class="secondary" data-edit="${esc(t.id)}">Edit</button><button class="danger" data-delete="${esc(t.id)}">Delete</button></div></td>
+    <td><div class="actions"><button class="primary" data-book="${esc(t.id)}">Book</button><button class="secondary" data-edit="${esc(t.id)}">Edit</button><button class="danger" data-delete="${esc(t.id)}">Delete</button></div></td>
    </tr>`).join('')
   }</tbody></table>`;
   wrap.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>window.sabbole.openNewTicket(b.dataset.edit)));
+  wrap.querySelectorAll('[data-book]').forEach(b =>
+    b.addEventListener('click', () =>
+        window.sabbole.openTicketBooking(b.dataset.book)
+    )
+);
   wrap.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{
    if(!confirm('Delete this saved ticket?'))return;
    try{await window.sabboleTickets.delete(b.dataset.delete);await load();}catch(e){alert(e.message);}
