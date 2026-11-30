@@ -98,8 +98,30 @@ function createMainWindow() {
     const display = screen.getPrimaryDisplay();
     const workArea = display.workArea;
 
+    // LOADING / SPLASH WINDOW
+    const splashWindow = createWindow({
+        width: 420,
+        height: 330,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        frame: false,
+        center: true,
+        show: false,
+        backgroundColor: '#101722'
+    }, 'splash.html');
+
+    let mainReady = false;
+
+    splashWindow.once('ready-to-show', () => {
+        if (!mainReady && !splashWindow.isDestroyed()) {
+            splashWindow.show();
+        }
+    });
+
+    // MAIN DASHBOARD
     const windowWidth = 768;
-    const windowHeight = 100;
+    const windowHeight = 60;
 
     mainWindow = createWindow({
         width: windowWidth,
@@ -114,12 +136,27 @@ function createMainWindow() {
         resizable: false,
         maximizable: false,
         minimizable: true,
+        roundedCorners: true,
 
         x: workArea.x + workArea.width - windowWidth,
         y: workArea.y + workArea.height - windowHeight,
 
-        title: 'SABBOLE Tatkal'
+        frame: false,
+        show: false
     }, 'dashboard.html');
+
+    // DASHBOARD READY - CLOSE LOADING WINDOW
+    mainWindow.once('ready-to-show', () => {
+        mainReady = true;
+
+        if (!splashWindow.isDestroyed()) {
+            splashWindow.close();
+        }
+
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.show();
+        }
+    });
 
     mainWindow.on('close', (event) => {
         if (!isQuitting) {
@@ -903,5 +940,5 @@ app.whenReady().then(() => {
 
 
 app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
+    // if (process.platform !== 'darwin') app.quit();
 });
