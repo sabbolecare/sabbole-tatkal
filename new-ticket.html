@@ -1,187 +1,968 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
 <title>New Ticket - SABBOLE Tatkal</title>
-<style>
 
+<style>
 :root {
-    color-scheme: dark;
-    --bg: #0b0e14;
-    --panel: #121722;
-    --line: #283244;
-    --text: #edf2fa;
-    --muted: #8994a7;
-    --red: #ef4444;
-    --input-bg: #0c111a;
-    --input-line: #344055;
-    --input-text: #ffffff;
-    --label-text: #b9c3d2;
-    --button-bg: #263144;
-    --button-text: #e6edf8;
+ color-scheme:dark;
+ --bg:#0b0e14;
+ --panel:#121722;
+ --line:#283244;
+ --text:#edf2fa;
+ --red:#ef4444;
+ --input-bg:#0c111a;
+ --input-line:#344055;
+ --input-text:#fff;
+ --label-text:#b9c3d2;
+ --button-bg:#263144;
+ --button-text:#e6edf8;
 }
 
 :root[data-theme="light"] {
-    color-scheme: light;
-    --bg: #f3f5f9;
-    --panel: #ffffff;
-    --line: #dce2eb;
-    --text: #202938;
-    --muted: #667085;
-    --red: #dc2626;
-    --input-bg: #ffffff;
-    --input-line: #cbd5e1;
-    --input-text: #202938;
-    --label-text: #475467;
-    --button-bg: #e8edf5;
-    --button-text: #344054;
+ color-scheme:light;
+ --bg:#f3f5f9;
+ --panel:#fff;
+ --line:#dce2eb;
+ --text:#202938;
+ --red:#dc2626;
+ --input-bg:#fff;
+ --input-line:#cbd5e1;
+ --input-text:#202938;
+ --label-text:#475467;
+ --button-bg:#e8edf5;
+ --button-text:#344054;
 }
 
-body {
-    background: var(--bg);
-    color: var(--text);
+*{box-sizing:border-box}
+
+body{
+ margin:0;
+ padding:15px;
+ background:var(--bg);
+ color:var(--text);
+ font:13px 'Segoe UI',Arial,sans-serif;
 }
 
-.panel {
-    background: var(--panel);
-    border-color: var(--line);
+h1{font-size:21px;margin:0 0 4px}
+h2{font-size:14px;margin:0 0 10px}
+
+.panel{
+ background:var(--panel);
+ border:1px solid var(--line);
+ border-radius:10px;
+ padding:12px;
+ margin-bottom:10px;
 }
 
-label {
-    color: var(--label-text);
+label{
+ display:block;
+ color:var(--label-text);
+ font-size:11px;
+ margin:7px 0 4px;
 }
 
-input, select, textarea {
-    background: var(--input-bg);
-    border-color: var(--input-line);
-    color: var(--input-text);
+input,select,textarea{
+ width:100%;
+ min-width:0;
+ background:var(--input-bg);
+ border:1px solid var(--input-line);
+ border-radius:7px;
+ padding:8px;
+ color:var(--input-text);
+ outline:none;
+ font:12px 'Segoe UI',Arial,sans-serif;
 }
 
-.secondary {
-    background: var(--button-bg);
-    color: var(--button-text);
+input:focus,select:focus,textarea:focus{
+ border-color:#e0525d;
 }
 
-*{box-sizing:border-box}body{margin:0;padding:25px;background:var(--bg);color:var(--text);font:14px 'Segoe UI',Arial,sans-serif}
-h1{font-size:23px;margin:0 0 5px}.muted{color:var(--muted);font-size:12px}.head{margin-bottom:22px}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
-h2{font-size:15px;margin:0 0 16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 15px}
-label{display:block;color:#b9c3d2;font-size:12px;margin:12px 0 7px}
-input,select,textarea{width:100%;background:#0c111a;border:1px solid #344055;border-radius:8px;padding:11px;color:white;outline:none;font:13px 'Segoe UI',Arial,sans-serif}
-input:focus,select:focus,textarea:focus{border-color:#e0525d}textarea{resize:vertical;min-height:70px}
-.actions{display:flex;gap:10px;justify-content:flex-end;align-items:center}
-button{border:0;border-radius:8px;padding:11px 17px;font-weight:700;cursor:pointer}.primary{background:var(--red);color:white}.secondary{background:#263144;color:#e6edf8}
-.status{margin-right:auto;color:#9fe0b0;font-size:12px;min-height:18px}
-@media(max-width:650px){body{padding:15px}.grid{grid-template-columns:1fr}.actions{flex-wrap:wrap}}
-</style></head>
+textarea{
+ resize:vertical;
+ min-height:45px;
+}
+
+.grid-2{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:0 10px;
+}
+
+.grid-3{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:0 10px;
+}
+
+.grid-5{
+ display:grid;
+ grid-template-columns:repeat(5,minmax(0,1fr));
+ gap:0 10px;
+}
+
+.grid-6{
+ display:grid;
+ grid-template-columns:repeat(6,minmax(0,1fr));
+ gap:0 10px;
+}
+
+.person-row{
+ display:grid;
+ grid-template-columns:2fr .65fr .9fr 1.15fr 1fr auto auto;
+ gap:7px;
+ align-items:end;
+ padding:8px 0;
+ border-bottom:1px solid var(--line);
+}
+
+.person-row:first-child{
+ padding-top:2px;
+}
+
+.person-row label{
+ margin-top:2px;
+}
+
+.check-inline{
+ display:flex;
+ align-items:center;
+ gap:6px;
+ white-space:nowrap;
+ padding-bottom:8px;
+ color:var(--label-text);
+ font-size:11px;
+}
+
+.check-inline input,
+.radio-checkbox input{
+ width:15px;
+ height:15px;
+ margin:0;
+ accent-color:#8b5cf6;
+}
+
+.remove-person{
+ background:#57242a;
+ color:#fff;
+ padding:8px 10px;
+ margin-bottom:1px;
+}
+
+.add-btn{
+ background:#263144;
+ color:#e6edf8;
+ padding:7px 12px;
+ margin-top:9px;
+}
+
+.check-options{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px 15px;
+ margin:8px 0;
+}
+
+.radio-checkbox{
+ display:flex;
+ align-items:center;
+ gap:8px;
+ min-height:27px;
+ color:var(--text);
+ font-size:12px;
+}
+
+.radio-checkbox label{
+ display:inline;
+ margin:0;
+ cursor:pointer;
+}
+
+.radio-group{
+ display:flex;
+ align-items:center;
+ gap:14px;
+ min-height:35px;
+}
+
+.radio-group label{
+ display:flex;
+ align-items:center;
+ gap:5px;
+ margin:0;
+ font-size:12px;
+}
+
+.radio-group input{
+ width:15px;
+ height:15px;
+ margin:0;
+ accent-color:#8b5cf6;
+}
+
+.option-row{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:10px 15px;
+ align-items:center;
+ margin-top:8px;
+}
+
+.option-row .radio-checkbox{
+ min-height:30px;
+}
+
+.option-title{
+ font-size:12px;
+ font-weight:600;
+ color:var(--label-text);
+}
+
+.actions{
+ display:flex;
+ gap:9px;
+ align-items:center;
+}
+
+button{
+ border:0;
+ border-radius:7px;
+ padding:9px 14px;
+ font-weight:700;
+ font-size:12px;
+ cursor:pointer;
+}
+
+.primary{
+ background:var(--red);
+ color:white;
+}
+
+.secondary{
+ background:var(--button-bg);
+ color:var(--button-text);
+}
+
+.status{
+ margin-right:auto;
+ color:#9fe0b0;
+ font-size:12px;
+ min-height:18px;
+}
+
+@media(max-width:750px){
+ .grid-3,.grid-5,.grid-6{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ .person-row{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ .check-inline{
+  padding:5px 0;
+ }
+}
+
+@media(max-width:480px){
+ body{padding:9px}
+ .grid-2,.grid-3,.grid-5,.grid-6,.check-options,.option-row{
+  grid-template-columns:1fr;
+ }
+ .actions{flex-wrap:wrap}
+}
+</style>
+</head>
 <body>
-<div class="head"><h1 id="pageTitle">New Ticket</h1><div class="muted">Save journey and passenger details locally on this PC</div></div>
 <form id="ticketForm">
-<section class="panel"><h2>Journey Details</h2><div class="grid">
-<div><label for="trainNumber">Train Number *</label><input id="trainNumber" required maxlength="12" placeholder="e.g. 12301"></div>
-<div><label for="trainName">Train Name</label><input id="trainName" maxlength="100" placeholder="Train name"></div>
-<div><label for="fromStation">From Station *</label><input id="fromStation" required maxlength="80" placeholder="Station code or name"></div>
-<div><label for="toStation">To Station *</label><input id="toStation" required maxlength="80" placeholder="Station code or name"></div>
-<div><label for="journeyDate">Journey Date *</label><input id="journeyDate" type="date" required></div>
-<div><label for="travelClass">Travel Class</label><select id="travelClass"><option value="">Select class</option><option>1A</option><option>2A</option><option>3A</option><option>3E</option><option>CC</option><option>EC</option><option>SL</option><option>2S</option></select></div>
-<div><label for="quota">Quota</label><select id="quota"><option value="">Select quota</option><option>General</option><option>Tatkal</option><option>Premium Tatkal</option><option>Ladies</option><option>Senior Citizen</option></select></div>
-<div><label for="irctcProfileId">Saved IRCTC ID (optional)</label><select id="irctcProfileId"><option value="">Do not link an ID</option></select></div>
-<div>
-    <label for="proxyProfileId">Saved Proxy (optional)</label>
-    <select id="proxyProfileId">
-        <option value="">Do not link a Proxy</option>
+
+<!-- IRCTC ID AND PROXY -->
+<!-- PROXY -->
+<section class="panel">
+ <h2>Proxy</h2>
+ <div>
+  <label for="proxyProfileId">Proxy</label>
+  <select id="proxyProfileId">
+   <option value="">Proxy</option>
+  </select>
+ </div>
+</section>
+
+<!-- JOURNEY DETAILS -->
+<section class="panel">
+ <h2>Journey Details</h2>
+
+ <div class="grid-3">
+  <div>
+   <label for="fromStation">From Station *</label>
+   <input id="fromStation" required maxlength="80" placeholder="From station">
+  </div>
+  <div>
+   <label for="toStation">To Station *</label>
+   <input id="toStation" required maxlength="80" placeholder="To station">
+  </div>
+  <div>
+   <label for="journeyDate">Journey Date *</label>
+   <input id="journeyDate" type="date" required>
+  </div>
+ </div>
+
+ <div class="grid-3">
+  <div>
+   <label for="boardingStation">Boarding Station</label>
+   <input id="boardingStation" maxlength="80" placeholder="Boarding station">
+  </div>
+  <div>
+   <label for="trainNumber">Train Number *</label>
+   <input id="trainNumber" required maxlength="12" placeholder="Train number">
+  </div>
+  <div>
+   <label for="trainName">Train Name</label>
+   <input id="trainName" maxlength="100" placeholder="Train name">
+  </div>
+ </div>
+
+ <div class="grid-2">
+  <div>
+   <label for="quota">Quota</label>
+   <select id="quota">
+    <option value="">Select quota</option>
+    <option>General</option>
+    <option>Tatkal</option>
+    <option>Premium Tatkal</option>
+    <option>Ladies</option>
+    <option>Senior Citizen</option>
+    <option>Divyaang</option>
+    <option>Foreign Tourist</option>
+   </select>
+  </div>
+  <div>
+   <label for="travelClass">Class</label>
+   <select id="travelClass">
+    <option value="">Select class</option>
+    <option>1A</option>
+    <option>2A</option>
+    <option>3A</option>
+    <option>3E</option>
+    <option>CC</option>
+    <option>EC</option>
+    <option>EA</option>
+    <option>FC</option>
+    <option>SL</option>
+    <option>2S</option>
+   </select>
+  </div>
+ </div>
+</section>
+
+<!-- BOOKING TIME -->
+<section class="panel">
+ <h2>Booking Time</h2>
+ <div class="grid-3">
+  <div>
+   <label for="generalBookingTime">General Booking Time</label>
+   <input id="generalBookingTime" placeholder="e.g. 08:00 AM">
+  </div>
+  <div>
+   <label for="acBookingTime">AC Tatkal Booking Time</label>
+   <input id="acBookingTime" placeholder="e.g. 10:00 AM">
+  </div>
+  <div>
+   <label for="sleeperBookingTime">Sleeper Tatkal Booking Time</label>
+   <input id="sleeperBookingTime" placeholder="e.g. 11:00 AM">
+  </div>
+ </div>
+</section>
+
+<!-- PASSENGER DETAILS -->
+<section class="panel">
+ <h2>Passenger Details</h2>
+ <div id="passengerFields"></div>
+ <button type="button" class="add-btn" id="addPassengerBtn">+ Add Passenger</button>
+</section>
+
+<!-- INFANT DETAILS -->
+<section class="panel">
+ <h2>Infant Details</h2>
+ <div id="infantFields"></div>
+ <button type="button" class="add-btn" id="addInfantBtn">+ Add Infant</button>
+</section>
+
+<!-- CONTACT AND PAYMENT -->
+<section class="panel">
+ <h2>Contact & Payment Options</h2>
+
+ <!-- PAYMENT FIRST ROW -->
+ <div class="grid-3">
+    <div>
+    <label for="paymentPreference">Payment Method</label>
+    <select id="paymentPreference">
+        <option value="">Loading Payment Methods...</option>
     </select>
 </div>
-</div></section>
-<section class="panel"><h2>Passenger Details</h2><div class="grid">
-<div><label for="passengerName">Passenger Name *</label><input id="passengerName" required maxlength="100" placeholder="Full name"></div>
-<div><label for="passengerAge">Age</label><input id="passengerAge" type="number" min="0" max="120" placeholder="Age"></div>
-<div><label for="passengerGender">Gender</label><select id="passengerGender"><option value="">Select gender</option><option>Male</option><option>Female</option><option>Transgender</option></select></div>
-</div><label for="notes">Notes (optional)</label><textarea id="notes" maxlength="1000" placeholder="Any reminder for this journey"></textarea></section>
-<div class="actions"><div class="status" id="status" role="status"></div><button type="button" class="secondary" id="resetBtn">Clear Form</button><button type="submit" class="primary" id="saveBtn">Save Ticket</button></div>
+
+<div>
+    <label for="backupPaymentPreference">Alternate Payment</label>
+    <select id="backupPaymentPreference">
+        <option value="">Select Alternate Payment</option>
+    </select>
+</div>
+
+  <div>
+   <label for="mobileNumber">Passenger Mobile No. *</label>
+   <input type="tel" id="mobileNumber" maxlength="10" placeholder="Passenger Mobile No.">
+  </div>
+ </div>
+
+ <!-- FOOD AND AUTO UPGRADATION -->
+ <div class="check-options">
+  <div class="radio-checkbox">
+   <input type="checkbox" name="noFood" id="noFood" checked>
+   <label for="noFood">I don't want Food/Beverages</label>
+  </div>
+
+  <div class="radio-checkbox">
+   <input type="checkbox" name="autoUpgradation" id="autoUpgradation" checked>
+   <label for="autoUpgradation">Consider for Auto Upgradation</label>
+  </div>
+ </div>
+
+ <!-- RAC AND CONFIRMED BERTH -->
+ <div class="check-options">
+  <div class="radio-checkbox">
+   <input type="checkbox" name="racallowed" id="racallowed" class="cnforrac">
+   <label for="racallowed">Book only if Confirm Berths or RAC Allotted</label>
+  </div>
+
+  <div class="radio-checkbox">
+   <input type="checkbox" name="confirmberths" id="confirmberths" class="cnforrac" checked>
+   <label for="confirmberths">Book only if Confirm Berths are Allotted</label>
+  </div>
+ </div>
+
+
+ <!-- RESERVATION AND COACH -->
+ <div class="grid-2">
+  <div>
+   <label for="reservationChoice">Reservation Choice</label>
+   <select id="reservationChoice">
+    <option value="">Reservation Choice</option>
+    <option value="Book, only if all berths are allotted in same coach.">Book, only if all berths are allotted in same coach.</option>
+    <option value="Book, only if at least 1 lower berth is allotted.">Book, only if at least 1 lower berth is allotted.</option>
+    <option value="Book, only if 2 lower berths are allotted.">Book, only if 2 lower berths are allotted.</option>
+   </select>
+  </div>
+
+  <div>
+   <label for="preferredCoach">Preferred Coach No.</label>
+   <input type="text" id="preferredCoach" maxlength="5" placeholder="e.g. B1, S2">
+  </div>
+ </div>
+ <div class="grid-2">
+  <div>
+   <div class="option-title">Travel Insurance</div>
+   <div class="radio-group">
+    <label>
+     <input type="radio" name="travelInsurance" value="yes" checked>
+     Yes
+    </label>
+    <label>
+     <input type="radio" name="travelInsurance" value="no">
+     No
+    </label>
+   </div>
+  </div>
+ </div>
+</section>
+
+<div class="actions">
+ <div class="status" id="status" role="status"></div>
+ <button type="button" class="secondary" id="resetBtn">Clear Form</button>
+ <button type="submit" class="primary" id="saveBtn">Save Ticket</button>
+</div>
+
 </form>
+
 <script>
 const $ = id => document.getElementById(id);
+
 let editingTicketId = null;
-const fields = ['trainNumber','trainName','fromStation','toStation','journeyDate','travelClass','quota','irctcProfileId','proxyProfileId','passengerName','passengerAge','passengerGender','notes'];
-function setStatus(message, error=false){$('status').textContent=message;$('status').style.color=error?'#ff9da5':'#9fe0b0';}
-function formData(){const data={};fields.forEach(id=>data[id]=$(id).value);return data;}
-function fillForm(ticket){fields.forEach(id=>$(id).value=ticket[id]??'');}
-async function loadProfiles(){
- try{
-  const profiles=await window.sabboleIds.list();
-  const select=$('irctcProfileId');
-  profiles.forEach(p=>{const option=document.createElement('option');option.value=p.id;option.textContent=(p.label||'My ID')+' — '+p.username;select.appendChild(option);});
- }catch(e){setStatus('Saved ID list load nahi hui: '+e.message,true);}
+let passengerCount = 0;
+let infantCount = 0;
+
+const fields = [
+ 'trainNumber','trainName','fromStation','toStation','boardingStation',
+ 'journeyDate','travelClass','quota',
+ 'generalBookingTime','acBookingTime','sleeperBookingTime',
+ 'proxyProfileId',
+ 'paymentPreference','backupPaymentPreference',
+ 'noFood','autoUpgradation','racallowed','confirmberths',
+ 'mobileNumber','reservationChoice','preferredCoach'
+];
+
+function setStatus(message,error=false){
+ $('status').textContent=message;
+ $('status').style.color=error?'#ff9da5':'#9fe0b0';
 }
 
-async function loadProxyProfiles() {
+/* PASSENGER ROWS */
+function addPassenger(data={}){
+ if(passengerCount>=6){
+  setStatus('Maximum 6 passengers allowed.',true);
+  return;
+ }
+
+ const index=passengerCount++;
+ const row=document.createElement('div');
+ row.className='person-row passenger-row';
+
+ row.innerHTML=`
+  <div>
+   <label>Passenger ${index+1} - Name ${index===0?'*':''}</label>
+   <input class="p-name" maxlength="100" placeholder="Full name" ${index===0?'required':''}>
+  </div>
+
+  <div>
+   <label>Age</label>
+   <input class="p-age" type="number" min="0" max="120" placeholder="Age">
+  </div>
+
+  <div>
+   <label>Gender</label>
+   <select class="p-gender">
+    <option value="">Select</option>
+    <option>Male</option>
+    <option>Female</option>
+    <option>Transgender</option>
+   </select>
+  </div>
+
+  <div>
+   <label>Berth Preference</label>
+   <select class="p-berth">
+    <option value="">No Preference</option>
+    <option>Lower</option>
+    <option>Middle</option>
+    <option>Upper</option>
+    <option>Side Lower</option>
+    <option>Side Upper</option>
+   </select>
+  </div>
+
+  <div>
+   <label>Food Choice</label>
+   <select class="p-food">
+    <option value="">No Preference</option>
+    <option>Veg</option>
+    <option>Non-Veg</option>
+    <option>Jain</option>
+   </select>
+  </div>
+
+  <label class="check-inline">
+   <input class="p-half" type="checkbox">
+   Half Ticket
+  </label>
+
+  <button type="button" class="remove-person">×</button>
+ `;
+
+ row.querySelector('.p-name').value=data.name||'';
+ row.querySelector('.p-age').value=data.age||'';
+ row.querySelector('.p-gender').value=data.gender||'';
+ row.querySelector('.p-berth').value=data.berthPreference||'';
+ row.querySelector('.p-food').value=data.foodChoice||'';
+ row.querySelector('.p-half').checked=Boolean(data.halfTicket);
+
+ row.querySelector('.remove-person').addEventListener('click',()=>{
+  row.remove();
+  reindexPassengers();
+ });
+
+ $('passengerFields').appendChild(row);
+ reindexPassengers();
+}
+
+function reindexPassengers(){
+ const rows=[...document.querySelectorAll('.passenger-row')];
+ passengerCount=rows.length;
+
+ rows.forEach((row,index)=>{
+  row.querySelector('label').textContent=
+   `Passenger ${index+1} - Name ${index===0?'*':''}`;
+
+  const name=row.querySelector('.p-name');
+  name.required=index===0;
+ });
+
+ $('addPassengerBtn').disabled=passengerCount>=6;
+}
+
+/* INFANT ROWS */
+function addInfant(data={}){
+ if(infantCount>=2){
+  setStatus('Maximum 2 infants allowed.',true);
+  return;
+ }
+
+ infantCount++;
+ const row=document.createElement('div');
+ row.className='person-row infant-row';
+
+ row.innerHTML=`
+  <div>
+   <label>Infant Name</label>
+   <input class="i-name" maxlength="100" placeholder="Infant name">
+  </div>
+
+  <div>
+   <label>Age</label>
+   <input class="i-age" maxlength="10" placeholder="Age">
+  </div>
+
+  <div>
+   <label>Gender</label>
+   <select class="i-gender">
+    <option value="">Select</option>
+    <option>Male</option>
+    <option>Female</option>
+   </select>
+  </div>
+
+  <div></div>
+  <div></div>
+  <div></div>
+
+  <button type="button" class="remove-person">×</button>
+ `;
+
+ row.querySelector('.i-name').value=data.name||'';
+ row.querySelector('.i-age').value=data.age||'';
+ row.querySelector('.i-gender').value=data.gender||'';
+
+ row.querySelector('.remove-person').addEventListener('click',()=>{
+  row.remove();
+  reindexInfants();
+ });
+
+ $('infantFields').appendChild(row);
+ reindexInfants();
+}
+
+function reindexInfants(){
+ const rows=[...document.querySelectorAll('.infant-row')];
+ infantCount=rows.length;
+ $('addInfantBtn').disabled=infantCount>=2;
+
+ rows.forEach((row,index)=>{
+  row.querySelector('label').textContent=`Infant ${index+1} - Name`;
+ });
+}
+
+/* COLLECT PASSENGERS */
+function collectPassengers(){
+ return [...document.querySelectorAll('.passenger-row')]
+  .map(row=>({
+   name:row.querySelector('.p-name').value.trim(),
+   age:row.querySelector('.p-age').value,
+   gender:row.querySelector('.p-gender').value,
+   berthPreference:row.querySelector('.p-berth').value,
+   foodChoice:row.querySelector('.p-food').value,
+   halfTicket:row.querySelector('.p-half').checked
+  }))
+  .filter(p=>p.name);
+}
+
+/* COLLECT INFANTS */
+function collectInfants(){
+ return [...document.querySelectorAll('.infant-row')]
+  .map(row=>({
+   name:row.querySelector('.i-name').value.trim(),
+   age:row.querySelector('.i-age').value,
+   gender:row.querySelector('.i-gender').value
+  }))
+  .filter(p=>p.name);
+}
+
+/* FORM DATA */
+function formData(){
+ const data={};
+
+ fields.forEach(id=>{
+  const element=$(id);
+  if(!element) throw new Error('HTML field missing: '+id);
+  data[id] = element.type === 'checkbox'
+    ? element.checked
+    : element.value;
+ });
+
+ const passengers=collectPassengers();
+
+ data.passengers=passengers;
+ data.infants=collectInfants();
+
+ data.passengerName=passengers[0]?.name||'';
+ data.passengerAge=passengers[0]?.age||'';
+ data.passengerGender=passengers[0]?.gender||'';
+
+ data.noFood=$('noFood').checked;
+ data.autoUpgradation=$('autoUpgradation').checked;
+ data.racallowed=$('racallowed').checked;
+ data.confirmberths=$('confirmberths').checked;
+
+ data.travelInsurance=
+  document.querySelector('input[name="travelInsurance"]:checked')?.value||'';
+
+ return data;
+}
+
+/* FILL SAVED TICKET */
+function fillForm(ticket){
+ fields.forEach(id => {
+    const element = $(id);
+    if (!element) return;
+
+    if (element.type === 'checkbox') {
+        element.checked = Boolean(ticket[id]);
+    } else {
+        element.value = ticket[id] ?? '';
+    }
+});
+
+ $('noFood').checked=
+  ticket.noFood===undefined?true:Boolean(ticket.noFood);
+
+ $('autoUpgradation').checked=
+  ticket.autoUpgradation===undefined?true:Boolean(ticket.autoUpgradation);
+
+ $('racallowed').checked=Boolean(ticket.racallowed);
+
+ $('confirmberths').checked=
+  ticket.confirmberths===undefined?true:Boolean(ticket.confirmberths);
+
+ const insurance=String(ticket.travelInsurance||'yes').toLowerCase();
+ const insuranceRadio=document.querySelector(
+  `input[name="travelInsurance"][value="${insurance}"]`
+ );
+ if(insuranceRadio) insuranceRadio.checked=true;
+
+ $('passengerFields').innerHTML='';
+ passengerCount=0;
+
+ let passengers=Array.isArray(ticket.passengers)&&ticket.passengers.length
+  ?ticket.passengers
+  :[{
+    name:ticket.passengerName||'',
+    age:ticket.passengerAge||'',
+    gender:ticket.passengerGender||''
+   }];
+
+ passengers.slice(0,6).forEach(p=>addPassenger(p));
+
+ if(!passengerCount) addPassenger();
+
+ $('infantFields').innerHTML='';
+ infantCount=0;
+
+ const infants=Array.isArray(ticket.infants)?ticket.infants:[];
+ infants.slice(0,2).forEach(p=>addInfant(p));
+}
+
+/* LOAD PROXIES */
+async function loadProxyProfiles(){
+ try{
+  const profiles=await window.sabboleProxies.list();
+  const select=$('proxyProfileId');
+  select.innerHTML='<option value="">Proxy</option>';
+  profiles.forEach(p=>{
+   const option=document.createElement('option');
+   option.value=p.id;
+   option.textContent=p.host;
+   select.appendChild(option);
+  });
+ }catch(e){
+  setStatus('Saved Proxy list load nahi hui: '+e.message,true);
+ }
+}
+/* LOAD SAVED PAYMENT PREFERENCES */
+async function loadPaymentPreferences(){
     try {
-        const profiles = await window.sabboleProxies.list();
-        const select = $('proxyProfileId');
-        select.innerHTML = '<option value="">Do not link a Proxy</option>';
-        profiles.forEach(p => {
-            const option = document.createElement('option');
-            option.value = p.id;
-            option.textContent = p.host;
-            select.appendChild(option);
+        const items = await window.sabbolePayments.list();
+
+        const paymentSelect = $('paymentPreference');
+        const backupSelect = $('backupPaymentPreference');
+
+        const methodNames = {
+            PAYTMVPAUPIQR: 'PayTM VPA QR Code',
+            PAYTMUPIQR: 'PayTM QR Code',
+            PAYTMUPIID: 'PayTM UPI ID',
+            PHONEPEUPIQR: 'PhonePe QR Code',
+            PAYUUPIQR: 'PayU QR Code',
+            IRCUPIQR: 'IRCTC QR Code',
+            IRCWA: 'IRCTC e-Wallet',
+            IRCUPIID: 'IRCTC UPI ID',
+            IRCTC_DC: 'IPAY DC',
+            HDFCDB: 'HDFC Bank Debit Card',
+            AMZPAYWAL: 'Amazon Pay Wallet',
+            AMZPAYBAL: 'Amazon Pay Balance',
+            PHONEPEUPIID: 'PhonePe UPI ID',
+            MOBUPIID: 'PhonePe UPI ID'
+        };
+
+        paymentSelect.innerHTML =
+            '<option value="">Select Payment</option>';
+
+        backupSelect.innerHTML =
+            '<option value="">Select Alternate Payment</option>';
+
+        items.forEach(item => {
+            const label = methodNames[item.method] || item.method;
+
+            const option1 = document.createElement('option');
+            option1.value = item.method;
+            option1.textContent = label;
+            paymentSelect.appendChild(option1);
+
+            const option2 = document.createElement('option');
+            option2.value = item.method;
+            option2.textContent = label;
+            backupSelect.appendChild(option2);
         });
 
-    } catch (error) {
-        setStatus('Saved Proxy list load nahi hui: ' + error.message, true);
-    }
-}
+        const defaultMethod = items.find(item => item.isDefault);
 
-async function loadTicket(id){
- try{const ticket=await window.sabboleTickets.get(id);editingTicketId=id;await loadProxyProfiles();fillForm(ticket);$('pageTitle').textContent='Edit Ticket';$('saveBtn').textContent='Update Ticket';}
- catch(e){setStatus(e.message||'Ticket load nahi hua.',true);}
-}
-$('ticketForm').addEventListener('submit', async e => {
-    e.preventDefault();
-
-    try {
-        if (editingTicketId) {
-            await window.sabboleTickets.update({
-                ...formData(),
-                id: editingTicketId
-            });
-        } else {
-            await window.sabboleTickets.save(formData());
+        if (defaultMethod) {
+            paymentSelect.value = defaultMethod.method;
         }
 
-        window.close();
-
-    } catch (error) {
-        setStatus(error.message || 'Ticket save nahi hua.', true);
-    }
-});
-$('resetBtn').addEventListener('click',()=>{if(editingTicketId){loadTicket(editingTicketId);}else{$('ticketForm').reset();setStatus('Form cleared.');}});
-window.sabboleTickets.onLoadForEdit(id=>loadTicket(id));
-// Apply saved theme
-async function applyNewTicketTheme() {
-    try {
-        const settings = await window.sabboleTheme.get();
-
-        document.documentElement.setAttribute(
-            'data-theme',
-            settings.theme || 'dark'
+    } catch(error) {
+        setStatus(
+            'Payment Preferences load nahi hui: ' + error.message,
+            true
         );
-    } catch (error) {
-        console.error('Theme load error:', error);
     }
 }
+const profilesReady = Promise.all([
+    loadProxyProfiles(),
+    loadPaymentPreferences()
+]);
 
-// Listen for live theme changes
-window.sabboleTheme.onChanged((theme) => {
-    document.documentElement.setAttribute(
-        'data-theme',
-        theme || 'dark'
-    );
+/* LOAD TICKET FOR EDIT */
+async function loadTicket(id){
+ try{
+  await profilesReady;
+
+  const ticket=await window.sabboleTickets.get(id);
+
+  editingTicketId=id;
+  fillForm(ticket);
+  $('saveBtn').textContent='Update Ticket';
+
+ }catch(e){
+  setStatus(e.message||'Ticket load nahi hua.',true);
+ }
+}
+
+/* SAVE OR UPDATE */
+$('ticketForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+
+ try{
+  const data=formData();
+
+  if(!data.passengerName){
+   setStatus('Passenger 1 ka naam zaroor bharein.',true);
+   document.querySelector('.p-name')?.focus();
+   return;
+  }
+
+  if(editingTicketId){
+   await window.sabboleTickets.update({
+    ...data,
+    id:editingTicketId
+   });
+  }else{
+   await window.sabboleTickets.save(data);
+  }
+
+  window.close();
+
+ }catch(error){
+  setStatus(error.message||'Ticket save nahi hua.',true);
+ }
 });
 
-// Load theme
+/* CLEAR FORM */
+$('resetBtn').addEventListener('click',()=>{
+ if(editingTicketId){
+  loadTicket(editingTicketId);
+ }else{
+  $('ticketForm').reset();
+    loadPaymentPreferences();
+  $('passengerFields').innerHTML='';
+  $('infantFields').innerHTML='';
+
+  passengerCount=0;
+  infantCount=0;
+
+  addPassenger();
+
+  setStatus('Form cleared.');
+ }
+});
+
+/* ADD BUTTONS */
+$('addPassengerBtn').addEventListener('click',()=>{
+ addPassenger();
+});
+
+$('addInfantBtn').addEventListener('click',()=>{
+ addInfant();
+});
+
+/* INITIAL ROW */
+addPassenger();
+
+/* EDIT EVENT */
+window.sabboleTickets.onLoadForEdit(id=>loadTicket(id));
+
+/* THEME */
+async function applyNewTicketTheme(){
+ try{
+  const settings=await window.sabboleTheme.get();
+
+  document.documentElement.setAttribute(
+   'data-theme',
+   settings.theme||'dark'
+  );
+ }catch(error){
+  console.error('Theme load error:',error);
+ }
+}
+
+window.sabboleTheme.onChanged(theme=>{
+ document.documentElement.setAttribute(
+  'data-theme',
+  theme||'dark'
+ );
+});
+
 applyNewTicketTheme();
-loadProfiles();
-loadProxyProfiles();
-</script></body></html>
+const cnforrac = document.querySelectorAll('input.cnforrac');
+cnforrac.forEach(b => {
+    b.addEventListener('change', function () {
+        if (this.checked) {
+            cnforrac.forEach(other => {
+                if (other !== this) {
+                    other.checked = false;
+                }
+            });
+        }
+    });
+});
+</script>
+
+</body>
+</html>

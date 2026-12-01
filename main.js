@@ -1,7 +1,8 @@
-const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
 let mainWindow;
 let tray = null;
@@ -11,8 +12,57 @@ let ticketWindow;
 let ticketListWindow;
 let ticketBookingWindow = null;
 const ticketBookingWindows = new Map();
+let pairWindowCounter = 0;
 let irctcBookingWindow = null;
 const irctcBookingWindows = new Map();
+const chromeBookingProcesses = new Map();
+async function createChromeLocalProxy(proxyProfileId) {
+    if (!proxyProfileId) {
+        return {
+            proxyUrl: '',
+            close: async () => {}
+        };
+    }
+
+    const proxy = readProxies().find(p => p.id === proxyProfileId);
+
+    if (!proxy) {
+        throw new Error('Selected proxy profile not found.');
+    }
+
+    const protocol = proxy.protocol === 'SOCKS5'
+        ? 'socks5'
+        : proxy.protocol === 'HTTPS'
+            ? 'https'
+            : 'http';
+
+    const username = proxy.usernameEncrypted
+        ? decryptSecret(proxy.usernameEncrypted)
+        : '';
+
+    const password = proxy.passwordEncrypted
+        ? decryptSecret(proxy.passwordEncrypted)
+        : '';
+
+    const auth = username
+        ? `${encodeURIComponent(username)}:${encodeURIComponent(password)}@`
+        : '';
+
+    const upstreamProxyUrl =
+        `${protocol}://${auth}${proxy.host}:${proxy.port}`;
+
+    const { anonymizeProxy, closeAnonymizedProxy } =
+        await import('proxy-chain');
+
+    const proxyUrl = await anonymizeProxy(upstreamProxyUrl);
+
+    return {
+        proxyUrl,
+        close: async () => {
+            await closeAnonymizedProxy(proxyUrl, true);
+        }
+    };
+}
 let proxyWindow;
 let paymentWindow;
 let settingsWindow;
@@ -257,30 +307,137 @@ function openTicketListWindow() {
         title: 'SABBOLE Tatkal - Saved Tickets'
     }, 'ticket-list.html');
 }
-function openTicketBookingWindow(ticketId) {
-
-    // Check whether this ticket already has a window
-    const existingWindow = ticketBookingWindows.get(ticketId);
-
-    if (existingWindow && !existingWindow.isDestroyed()) {
-        existingWindow.focus();
-        return;
+function notifyTicketsChanged() {
+    if (ticketListWindow && !ticketListWindow.isDestroyed()) {
+        ticketListWindow.webContents.send('sabbole:tickets:changed');
     }
-const { screen } = require('electron');
+}
 
-const workArea = screen.getPrimaryDisplay().workArea;
-const pairIndex = ticketBookingWindows.size;
+function openTicketBookingWindow(ticketId, senderWebContents = null) {
 
-const pairX = workArea.x;
-const pairY = workArea.y + (pairIndex * 325);
+    const { screen, BrowserWindow } = require('electron');
+    const workArea = screen.getPrimaryDisplay().workArea;
+
+    const windowWidth = 290;
+    const windowHeight = 215;
+
+    // इसी टिकट की सभी Pair Windows खोजें
+    const ticketPairs = [...ticketBookingWindows.entries()]
+        .filter(([_id, entry]) => entry.ticketId === ticketId);
+
+    // Ticket List से खुलने वाली PAIR 1
+    if (!senderWebContents) {
+
+        // उसी टिकट की PAIR 1 पहले से खुली है तो सामने लाएँ
+        const existingPair1 = ticketPairs.find(
+            ([_id, entry]) => entry.pairNumber === 1
+        );
+
+        if (existingPair1) {
+            const win = existingPair1[1].window;
+
+            if (!win.isDestroyed()) {
+                if (win.isMinimized()) win.restore();
+                win.focus();
+                return win;
+            }
+        }
+
+        // दूसरे टिकट की PAIR 1 नीचे खुलेगी
+        const openPair1Count = [...ticketBookingWindows.values()]
+            .filter(entry =>
+                entry.pairNumber === 1 &&
+                !entry.window.isDestroyed()
+            ).length;
+
+        const pairX = workArea.x;
+        const pairY = workArea.y + (openPair1Count * windowHeight);
+
+        return createNewPairWindow(
+            ticketId,
+            1,
+            pairX,
+            pairY,
+            windowWidth,
+            windowHeight
+        );
+    }
+
+    // Pair Window से आने वाले अनुरोध की पहचान
+    const parentWindow = BrowserWindow.fromWebContents(senderWebContents);
+
+    const parentEntry = [...ticketBookingWindows.values()].find(
+        entry => entry.window === parentWindow
+    );
+
+    if (!parentEntry || parentEntry.ticketId !== ticketId) {
+        return null;
+    }
+
+    // केवल PAIR 1 ही आगे की Pair Windows खोल सकती है
+    if (parentEntry.pairNumber !== 1) {
+        return null;
+    }
+
+    // एक टिकट के अधिकतम 4 Pair Windows
+    const openPairCount = [...ticketBookingWindows.values()]
+        .filter(entry =>
+            entry.window &&
+            !entry.window.isDestroyed()
+        ).length;
+
+    if (openPairCount >= 4) {
+        return null;
+    }
+
+    // इसी टिकट का अगला Pair नंबर
+    const nextPairNumber = Math.max(
+        1,
+        ...ticketPairs.map(([_id, entry]) => entry.pairNumber)
+    ) + 1;
+
+    // हमेशा PAIR 1 के दाईं तरफ अगली Window
+    const pair1Entry = ticketPairs.find(
+        ([_id, entry]) => entry.pairNumber === 1
+    );
+
+    if (!pair1Entry || pair1Entry[1].window.isDestroyed()) {
+        throw new Error('PAIR 1 window not found.');
+    }
+
+    const pair1Bounds = pair1Entry[1].window.getBounds();
+
+    const pairX = pair1Bounds.x + ((nextPairNumber - 1) * windowWidth);
+    const pairY = pair1Bounds.y;
+
+    return createNewPairWindow(
+        ticketId,
+        nextPairNumber,
+        pairX,
+        pairY,
+        windowWidth,
+        windowHeight
+    );
+}
+
+function createNewPairWindow(
+    ticketId,
+    pairNumber,
+    pairX,
+    pairY,
+    windowWidth,
+    windowHeight
+) {
+    const pairWindowId = crypto.randomUUID();
+
     const newWindow = createWindow({
-        width: 350,
-        height: 325,
-        minWidth: 350,
-        maxWidth: 350,
-        minHeight: 325,
-        maxHeight: 325,
-        title: 'SABBOLE Pair',
+        width: windowWidth,
+        height: windowHeight,
+        minWidth: windowWidth,
+        maxWidth: windowWidth,
+        minHeight: windowHeight,
+        maxHeight: windowHeight,
+        title: 'SABBOLE Pair ' + pairNumber,
         frame: false,
         resizable: false,
         autoHideMenuBar: true,
@@ -288,59 +445,123 @@ const pairY = workArea.y + (pairIndex * 325);
         y: pairY
     }, 'ticket-booking.html');
 
-    ticketBookingWindows.set(ticketId, newWindow);
+// सभी टिकटों के खुले Pair में इस्तेमाल हो रही IDs
+const usedIrctcIds = new Set(
+    [...ticketBookingWindows.values()]
+        .filter(entry =>
+            entry.window &&
+            !entry.window.isDestroyed()
+        )
+        .map(entry => entry.selectedIrctcId)
+        .filter(Boolean)
+);
+
+// उपलब्ध पहली ID अपने-आप चुनें
+const availableProfile = readProfiles().find(profile =>
+    profile.id && !usedIrctcIds.has(profile.id)
+);
+
+const selectedIrctcId = availableProfile
+    ? availableProfile.id
+    : '';
+
+ticketBookingWindows.set(pairWindowId, {
+    window: newWindow,
+    ticketId: ticketId,
+    pairNumber: pairNumber,
+    selectedIrctcId: selectedIrctcId
+});
+
+    
+    newWindow.on('close', (event) => {
+
+        // PAIR 1 को तभी बंद होने दें जब बाकी सभी Pair बंद हों
+        if (Number(pairNumber) === 1) {
+
+            const otherPairsOpen = [...ticketBookingWindows.entries()]
+                .some(([id, entry]) =>
+                    id !== pairWindowId &&
+                    entry.ticketId === ticketId &&
+                    !entry.window.isDestroyed()
+                );
+
+            if (otherPairsOpen) {
+                event.preventDefault();
+                return;
+            }
+        }
+    });
 
     newWindow.on('closed', () => {
-        ticketBookingWindows.delete(ticketId);
+        ticketBookingWindows.delete(pairWindowId);
     });
 
-    newWindow.webContents.on('did-finish-load', () => {
-        newWindow.webContents.send(
-            'sabbole:ticket-booking:load',
-            ticketId
-        );
+
+    newWindow.webContents.once('did-finish-load', () => {
+        if (!newWindow.isDestroyed()) {
+            newWindow.webContents.send(
+                'sabbole:ticket-booking:load',
+                {
+                    ticketId: ticketId,
+                    pairNumber: pairNumber,
+                    selectedIrctcId: selectedIrctcId
+                }
+            );
+        }
     });
+
+    return newWindow;
 }
-async function openIrctcBookingWindow(ticketId, proxyProfileId) {
 
-    const existingWindow = irctcBookingWindows.get(ticketId);
+async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
 
-    if (existingWindow && !existingWindow.isDestroyed()) {
-        existingWindow.focus();
-        return;
+    const pairEntry = ticketBookingWindows.get(pairWindowId);
+
+    if (!pairEntry || !pairEntry.window || pairEntry.window.isDestroyed()) {
+        throw new Error('Pair Window not found.');
     }
 
-    const tickets = readTickets();
-    const ticket = tickets.find(t => t.id === ticketId);
+    // एक Pair में एक ही Booking Browser
+    if (irctcBookingWindows.has(pairWindowId)) {
+        const existingWindow = irctcBookingWindows.get(pairWindowId);
+
+        if (!existingWindow.isDestroyed()) {
+            existingWindow.focus();
+            return;
+        }
+
+        irctcBookingWindows.delete(pairWindowId);
+    }
+
+    if (chromeBookingProcesses.has(pairWindowId)) {
+        throw new Error('इस Pair का Chrome पहले से खुला है।');
+    }
+
+    const ticket = readTickets().find(t => t.id === ticketId);
 
     if (!ticket) {
         throw new Error('Ticket not found.');
     }
 
-    const selectedProxyId = proxyProfileId || ticket.proxyProfileId || '';
+    // Dropdown में चुना गया Proxy ही इस्तेमाल होगा
+    const selectedProxyId = proxyProfileId || '';
     let proxy = null;
 
     if (selectedProxyId) {
-        const proxies = readProxies();
-        proxy = proxies.find(p => p.id === selectedProxyId);
+        proxy = readProxies().find(p => p.id === selectedProxyId);
 
         if (!proxy) {
             throw new Error('Selected proxy profile not found.');
         }
     }
 
-    let proxyUsername = '';
-    let proxyPassword = '';
+    const proxyUsername = proxy?.usernameEncrypted
+        ? decryptSecret(proxy.usernameEncrypted)
+        : '';
 
-    if (proxy) {
-        proxyUsername = proxy.usernameEncrypted
-            ? decryptSecret(proxy.usernameEncrypted)
-            : '';
-
-        proxyPassword = proxy.passwordEncrypted
-            ? decryptSecret(proxy.passwordEncrypted)
-            : '';
-    }
+    const proxyPassword = proxy?.passwordEncrypted
+        ? decryptSecret(proxy.passwordEncrypted)
+        : '';
 
     let proxyRules = '';
 
@@ -359,23 +580,32 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId) {
 
     const { session } = require('electron');
 
-    const partition = `persist:sabbole-irctc-${crypto.randomUUID()}`;
+    const safeTicketId = ticketId.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+    // हर Pair का स्थायी Login Session
+    const partition =
+        `persist:sabbole-irctc-${safeTicketId}-pair-${pairEntry.pairNumber}`;
+
     const irctcSession = session.fromPartition(partition);
 
     if (proxyRules) {
         await irctcSession.setProxy({
-            proxyRules: proxyRules
+            proxyRules
         });
-
-        await irctcSession.closeAllConnections();
+    } else {
+        await irctcSession.setProxy({
+            mode: 'direct'
+        });
     }
+
+    await irctcSession.closeAllConnections();
 
     const newWindow = new BrowserWindow({
         width: 400,
         height: 500,
         minWidth: 300,
         minHeight: 400,
-        show: false,
+        // show: false,
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
         webPreferences: {
@@ -387,7 +617,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId) {
         }
     });
 
-    irctcBookingWindows.set(ticketId, newWindow);
+    irctcBookingWindows.set(pairWindowId, newWindow);
 
     newWindow.webContents.on(
         'login',
@@ -399,11 +629,35 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId) {
         }
     );
 
-    newWindow.on('closed', () => {
-        irctcBookingWindows.delete(ticketId);
+    newWindow.once('ready-to-show', () => {
+        if (!newWindow.isDestroyed()) {
+            newWindow.show();
+        }
     });
 
-    await newWindow.loadURL('https://www.irctc.co.in/');
+    newWindow.on('closed', () => {
+        if (irctcBookingWindows.get(pairWindowId) === newWindow) {
+            irctcBookingWindows.delete(pairWindowId);
+        }
+
+        const owner = ticketBookingWindows.get(pairWindowId);
+
+        if (owner?.window && !owner.window.isDestroyed()) {
+            owner.window.webContents.send(
+                'sabbole:booking-window:closed'
+            );
+        }
+    });
+
+    try {
+        await newWindow.loadURL('https://www.irctc.co.in/');
+    } catch (error) {
+        if (!newWindow.isDestroyed()) {
+            newWindow.destroy();
+        }
+
+        throw error;
+    }
 }
 function openProxyWindow() {
     proxyWindow = openSingleton(proxyWindow, value => { proxyWindow = value; }, {
@@ -432,22 +686,94 @@ function openSettingsWindow() {
 ipcMain.handle('sabbole:open-id-manager', () => { openIdWindow(); return true; });
 ipcMain.handle('sabbole:open-new-ticket', (_event, ticketId) => { openNewTicketWindow(typeof ticketId === 'string' ? ticketId : null); return true; });
 ipcMain.handle('sabbole:open-ticket-list', () => { openTicketListWindow(); return true; });
-ipcMain.handle('sabbole:open-irctc-booking', async (_event, ticketId, proxyProfileId) => {
+ipcMain.handle(
+    'sabbole:open-irctc-booking',
+    async (event, ticketId, proxyProfileId) => {
+
+        if (typeof ticketId !== 'string' || !ticketId.trim()) {
+            throw new Error('Invalid Ticket ID');
+        }
+
+        // पता लगाओ कि कौन-सा Pair Browser खोल रहा है
+        const pairEntry = [...ticketBookingWindows.entries()].find(
+            ([id, entry]) =>
+                entry.window &&
+                !entry.window.isDestroyed() &&
+                entry.window.webContents === event.sender
+        );
+
+        if (!pairEntry) {
+            throw new Error('Pair Window not found.');
+        }
+
+        const [pairWindowId] = pairEntry;
+
+        await openIrctcBookingWindow(
+            ticketId,
+            proxyProfileId,
+            pairWindowId
+        );
+
+        return true;
+    }
+);
+
+ipcMain.handle('sabbole:open-ticket-booking', (event, ticketId) => {
     if (typeof ticketId !== 'string' || !ticketId.trim()) {
         throw new Error('Invalid Ticket ID');
     }
 
-    await openIrctcBookingWindow(ticketId, proxyProfileId);
-    return true;
+    const senderIsPairWindow = [...ticketBookingWindows.values()]
+        .some(entry =>
+            entry.window &&
+            !entry.window.isDestroyed() &&
+            entry.window.webContents === event.sender
+        );
+
+    const result = openTicketBookingWindow(
+        ticketId,
+        senderIsPairWindow ? event.sender : null
+    );
+
+    return Boolean(result);
 });
-ipcMain.handle('sabbole:open-ticket-booking', (_event, ticketId) => {
-    if (typeof ticketId !== 'string' || !ticketId.trim()) {
-        throw new Error('Invalid Ticket ID');
+
+ipcMain.handle('sabbole:close-ticket-booking', (event) => {
+
+    const currentEntry = [...ticketBookingWindows.entries()]
+        .find(([_id, entry]) =>
+            entry.window &&
+            !entry.window.isDestroyed() &&
+            entry.window.webContents === event.sender
+        );
+
+    if (!currentEntry) {
+        return false;
     }
 
-    openTicketBookingWindow(ticketId);
+    const [currentId, currentData] = currentEntry;
+    const currentWindow = currentData.window;
+
+    // PAIR 1 के अलावा बाकी Pair सामान्य रूप से बंद होंगे
+    if (Number(currentData.pairNumber) === 1) {
+
+        const otherPairsOpen = [...ticketBookingWindows.entries()]
+            .some(([id, entry]) =>
+                id !== currentId &&
+                entry.ticketId === currentData.ticketId &&
+                entry.window &&
+                !entry.window.isDestroyed()
+            );
+
+        if (otherPairsOpen) {
+            return false;
+        }
+    }
+
+    currentWindow.close();
     return true;
 });
+
 ipcMain.handle('sabbole:open-proxy-manager', () => { openProxyWindow(); return true; });
 ipcMain.handle('sabbole:open-payment-manager', () => { openPaymentWindow(); return true; });
 ipcMain.handle('sabbole:open-settings', () => {
@@ -456,7 +782,55 @@ ipcMain.handle('sabbole:open-settings', () => {
 });
 
 ipcMain.handle('sabbole:ids:list', () => readProfiles().map(publicProfile));
+// ===============================
+// PAIR IRCTC ID SELECTION
+// ===============================
 
+ipcMain.handle('sabbole:pair:set-id-selection', (event, selectedId) => {
+
+    // पता करें कि अनुरोध किस Pair Window से आया है
+    const currentEntry = [...ticketBookingWindows.values()].find(entry =>
+        entry.window &&
+        !entry.window.isDestroyed() &&
+        entry.window.webContents === event.sender
+    );
+
+    if (!currentEntry) {
+        return false;
+    }
+
+    // खाली ID चुनने की अनुमति
+    if (selectedId === '') {
+        currentEntry.selectedIrctcId = '';
+        return true;
+    }
+
+    // जाँचें कि चुनी हुई ID वास्तव में मौजूद है
+    const profileExists = readProfiles().some(profile =>
+        profile.id === selectedId
+    );
+
+    if (!profileExists) {
+        return false;
+    }
+
+    // उसी टिकट के दूसरे Pair में यह ID इस्तेमाल तो नहीं हो रही
+    const alreadyUsed = [...ticketBookingWindows.values()].some(entry =>
+        entry !== currentEntry &&
+        entry.window &&
+        !entry.window.isDestroyed() &&
+        entry.selectedIrctcId === selectedId
+    );
+
+    if (alreadyUsed) {
+        return false;
+    }
+
+    // ID सुरक्षित रूप से इस Pair को दे दें
+    currentEntry.selectedIrctcId = selectedId;
+
+    return true;
+});
 ipcMain.handle('sabbole:ids:add', (_event, input) => {
     if (!input || typeof input.username !== 'string' || !input.username.trim()) throw new Error('IRCTC User ID is required.');
     if (typeof input.password !== 'string' || !input.password) throw new Error('Password is required.');
@@ -504,27 +878,85 @@ function readTickets() {
 }
 
 function cleanTicket(input) {
-    if (!input || typeof input !== 'object') throw new Error('Invalid ticket data.');
-    const required = ['trainNumber', 'fromStation', 'toStation', 'journeyDate', 'passengerName'];
+    if (!input || typeof input !== 'object') {
+        throw new Error('Invalid ticket data.');
+    }
+
+    const required = [
+        'trainNumber',
+        'fromStation',
+        'toStation',
+        'journeyDate',
+        'passengerName'
+    ];
+
     for (const field of required) {
         if (typeof input[field] !== 'string' || !input[field].trim()) {
             throw new Error('Please fill all required fields.');
         }
     }
+
+    const cleanText = (value, max = 100) =>
+        String(value ?? '').trim().slice(0, max);
+
+    const passengers = Array.isArray(input.passengers)
+    ? input.passengers.slice(0, 6)
+        .filter(p => p && String(p.name || '').trim())
+        .map(p => ({
+            name: cleanText(p.name, 100),
+            age: cleanText(p.age, 3),
+            gender: cleanText(p.gender, 20),
+            berthPreference: cleanText(p.berthPreference, 30),
+            foodChoice: cleanText(p.foodChoice, 30),
+            halfTicket: Boolean(p.halfTicket)
+        }))
+    : [];
+
+const infants = Array.isArray(input.infants)
+    ? input.infants.slice(0, 2)
+        .filter(p => p && String(p.name || '').trim())
+        .map(p => ({
+            name: cleanText(p.name, 100),
+            age: cleanText(p.age, 10),
+            gender: cleanText(p.gender, 20)
+        }))
+    : [];
+
     return {
-        trainNumber: String(input.trainNumber).trim().slice(0, 12),
-        trainName: String(input.trainName || '').trim().slice(0, 100),
-        fromStation: String(input.fromStation).trim().slice(0, 80),
-        toStation: String(input.toStation).trim().slice(0, 80),
-        journeyDate: String(input.journeyDate).slice(0, 10),
-        travelClass: String(input.travelClass || '').slice(0, 30),
-        quota: String(input.quota || '').slice(0, 30),
-        passengerName: String(input.passengerName).trim().slice(0, 100),
-        passengerAge: String(input.passengerAge || '').slice(0, 3),
-        passengerGender: String(input.passengerGender || '').slice(0, 20),
-        irctcProfileId: String(input.irctcProfileId || '').slice(0, 80),
-        proxyProfileId: String(input.proxyProfileId || '').slice(0, 80),
-        notes: String(input.notes || '').trim().slice(0, 1000)
+        trainNumber: cleanText(input.trainNumber, 12),
+        trainName: cleanText(input.trainName, 100),
+        fromStation: cleanText(input.fromStation, 80),
+        toStation: cleanText(input.toStation, 80),
+        boardingStation: cleanText(input.boardingStation, 80),
+        journeyDate: cleanText(input.journeyDate, 10),
+
+        travelClass: cleanText(input.travelClass, 30),
+        quota: cleanText(input.quota, 30),
+
+        generalBookingTime: cleanText(input.generalBookingTime, 20),
+        acBookingTime: cleanText(input.acBookingTime, 20),
+        sleeperBookingTime: cleanText(input.sleeperBookingTime, 20),
+
+        passengerName: cleanText(input.passengerName, 100),
+        passengerAge: cleanText(input.passengerAge, 3),
+        passengerGender: cleanText(input.passengerGender, 20),
+        noFood: Boolean(input.noFood),
+        autoUpgradation: Boolean(input.autoUpgradation),
+        racallowed: Boolean(input.racallowed),
+        confirmberths: Boolean(input.confirmberths),
+
+        passengers,
+        infants,
+
+        proxyProfileId: cleanText(input.proxyProfileId, 80),
+
+        paymentPreference: cleanText(input.paymentPreference, 50),
+        backupPaymentPreference: cleanText(input.backupPaymentPreference, 50),
+
+        mobileNumber: cleanText(input.mobileNumber, 20),
+        travelInsurance: cleanText(input.travelInsurance, 20),
+        reservationChoice: cleanText(input.reservationChoice, 50),
+        preferredCoach: cleanText(input.preferredCoach, 20)
     };
 }
 
@@ -538,6 +970,149 @@ ipcMain.handle('sabbole:tickets:get', (_event, id) => {
     return ticket;
 });
 
+ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfileId) => {
+    if (typeof ticketId !== 'string' || !ticketId.trim()) {
+        throw new Error('Invalid Ticket ID');
+    }
+
+    const ticket = readTickets().find(item => item.id === ticketId);
+
+    if (!ticket) {
+        throw new Error('Ticket not found.');
+    }
+
+    // पता लगाओ कि रिक्वेस्ट किस Pair Window से आई है
+    const pairEntry = [...ticketBookingWindows.entries()].find(
+        ([id, entry]) =>
+            entry.window &&
+            !entry.window.isDestroyed() &&
+            entry.window.webContents === event.sender
+    );
+
+    if (!pairEntry) {
+        throw new Error('Pair Window not found.');
+    }
+
+    const [pairWindowId, pairData] = pairEntry;
+    const pairNumber = pairData.pairNumber;
+
+    // अगर SABBOLE Browser खुला है तो Chrome नहीं खुलेगा
+    if (irctcBookingWindows.has(pairWindowId)) {
+        throw new Error('इस Pair का SABBOLE Browser पहले से खुला है।');
+    }
+
+    if (chromeBookingProcesses.has(pairWindowId)) {
+        throw new Error('इस Pair का Chrome पहले से खुला है।');
+    }
+
+    // हर Ticket और Pair का अपना स्थायी Chrome Profile
+    const safeTicketId = ticketId.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+    const profilePath = path.join(
+        app.getPath('userData'),
+        'chrome-profiles',
+        `${safeTicketId}-pair-${pairNumber}`
+    );
+
+    fs.mkdirSync(profilePath, { recursive: true });
+
+    const chromePath =
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+
+    if (!fs.existsSync(chromePath)) {
+        throw new Error('Google Chrome not found.');
+    }
+
+    // Selected Proxy के लिए Local Proxy तैयार करो
+    const localProxy = await createChromeLocalProxy(proxyProfileId);
+
+    const args = [
+        `--user-data-dir=${profilePath}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        // '--new-window',
+        '--headless=new',
+        'https://www.irctc.co.in/'
+    ];
+    if (localProxy.proxyUrl) {
+        args.unshift(`--proxy-server=${localProxy.proxyUrl}`);
+    } else {
+        args.unshift('--no-proxy-server');
+    }
+
+    let child;
+
+    try {
+        child = spawn(chromePath, args, {
+            windowsHide: false,
+            stdio: 'ignore'
+        });
+
+        const processInfo = {
+            process: child,
+            closeProxy: localProxy.close
+        };
+
+        chromeBookingProcesses.set(pairWindowId, processInfo);
+
+        child.on('exit', async () => {
+            chromeBookingProcesses.delete(pairWindowId);
+
+            try {
+                await localProxy.close();
+            } catch (error) {
+                console.error('Proxy close error:', error);
+            }
+
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (owner?.window && !owner.window.isDestroyed()) {
+                owner.window.webContents.send(
+                    'sabbole:booking-window:closed'
+                );
+            }
+        });
+
+        child.on('error', async error => {
+            console.error('Chrome launch error:', error);
+
+            chromeBookingProcesses.delete(pairWindowId);
+
+            try {
+                await localProxy.close();
+            } catch (proxyError) {
+                console.error('Proxy close error:', proxyError);
+            }
+
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (owner?.window && !owner.window.isDestroyed()) {
+                owner.window.webContents.send(
+                    'sabbole:booking-window:closed'
+                );
+            }
+        });
+
+        await new Promise((resolve, reject) => {
+            child.once('spawn', resolve);
+            child.once('error', reject);
+        });
+
+        return true;
+
+    } catch (error) {
+        chromeBookingProcesses.delete(pairWindowId);
+
+        try {
+            await localProxy.close();
+        } catch (proxyError) {
+            console.error('Proxy close error:', proxyError);
+        }
+
+        throw new Error('Chrome launch failed: ' + error.message);
+    }
+});
+
 ipcMain.handle('sabbole:tickets:save', (_event, input) => {
     const ticketData = cleanTicket(input);
     const tickets = readTickets();
@@ -545,6 +1120,7 @@ ipcMain.handle('sabbole:tickets:save', (_event, input) => {
     const ticket = { id: crypto.randomUUID(), ...ticketData, createdAt: now, updatedAt: now };
     tickets.push(ticket);
     writeJson(ticketsFile(), tickets);
+    notifyTicketsChanged();
     return ticket;
 });
 
@@ -559,6 +1135,7 @@ ipcMain.handle('sabbole:tickets:update', (_event, input) => {
         updatedAt: new Date().toISOString()
     };
     writeJson(ticketsFile(), tickets);
+    notifyTicketsChanged();
     return tickets[index];
 });
 
@@ -917,13 +1494,29 @@ function readPaymentMethods() {
 
 function cleanPaymentMethod(input) {
     if (!input || typeof input !== 'object') throw new Error('Invalid payment preference.');
-    const name = String(input.name || '').trim();
     const method = String(input.method || '').toUpperCase();
     const provider = String(input.provider || '').trim();
-    const notes = String(input.notes || '').trim();
-    if (!name) throw new Error('Please enter a profile name.');
-    if (!['UPI', 'CARD', 'NETBANKING', 'WALLET'].includes(method)) throw new Error('Select a valid payment method.');
-    return { name: name.slice(0, 60), method, provider: provider.slice(0, 80), notes: notes.slice(0, 500) };
+    const allowedMethods = [
+        'PAYTMVPAUPIQR',
+        'PAYTMUPIQR',
+        'PAYTMUPIID',
+        'PHONEPEUPIQR',
+        'PAYUUPIQR',
+        'IRCUPIQR',
+        'IRCWA',
+        'IRCUPIID',
+        'IRCTC_DC',
+        'HDFCDB',
+        'AMZPAYWAL',
+        'AMZPAYBAL',
+        'PHONEPEUPIID',
+        'MOBUPIID'
+    ];
+
+    if (!allowedMethods.includes(method)) {
+        throw new Error('Select a valid payment method.');
+    }
+    return {method, provider: provider.slice(0, 80)};
 }
 
 function normalizeDefault(items, selectedId) {

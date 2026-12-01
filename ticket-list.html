@@ -82,7 +82,7 @@ async function load(){
   if(!tickets.length){wrap.innerHTML='<div class="empty">No tickets saved yet.<br>Click “New Ticket” to add your first journey.</div>';return;}
   wrap.innerHTML=`<table><thead><tr><th>Train</th><th>Journey</th><th>Date</th><th>Passenger</th><th>Class / Quota</th><th>Actions</th></tr></thead><tbody>${
    tickets.map(t=>`<tr>
-    <td><b>${esc(t.trainNumber)}</b><br>${esc(t.trainName)}</td>
+    <td><b>${esc(t.trainNumber)}</b></td>
     <td>${esc(t.fromStation)} → ${esc(t.toStation)}</td>
     <td>${esc(t.journeyDate)}</td>
     <td>${esc(t.passengerName)}</td>
@@ -127,5 +127,11 @@ window.sabboleTheme.onChanged((theme) => {
 
 // Load theme
 applyNewTicketTheme();
+
+// Refresh ticket list automatically after save or update
+window.sabbole.onTicketsChanged(() => {
+    load();
+});
+
 load();
 </script></body></html>

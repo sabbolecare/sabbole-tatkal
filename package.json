@@ -1,6 +1,6 @@
 {
   "name": "sabbole",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "SABBOLE Software",
   "author": "SABBOLE",
   "main": "main.js",
@@ -39,6 +39,7 @@
     "electron@39.8.10": true
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "proxy-chain": "^3.0.3"
   }
 }

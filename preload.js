@@ -36,11 +36,31 @@ contextBridge.exposeInMainWorld('sabbole', {
     openIdManager: () => ipcRenderer.invoke('sabbole:open-id-manager'),
     openNewTicket: (ticketId) => ipcRenderer.invoke('sabbole:open-new-ticket', ticketId),
     openTicketList: () => ipcRenderer.invoke('sabbole:open-ticket-list'),
+    onTicketsChanged: callback => {
+        ipcRenderer.on('sabbole:tickets:changed', () => callback());
+    },
+    closeTicketBooking: () => ipcRenderer.invoke('sabbole:close-ticket-booking'),
     openTicketBooking: ticketId => ipcRenderer.invoke('sabbole:open-ticket-booking', ticketId),
+    setPairIdSelection: id =>
+    ipcRenderer.invoke('sabbole:pair:set-id-selection', id),
     openIrctcBooking: (ticketId, proxyProfileId) =>
-    ipcRenderer.invoke('sabbole:open-irctc-booking', ticketId, proxyProfileId),
+        ipcRenderer.invoke('sabbole:open-irctc-booking', ticketId, proxyProfileId),
+
+    openChromeBooking: (ticketId, proxyProfileId) =>
+        ipcRenderer.invoke('sabbole:open-chrome-booking', ticketId, proxyProfileId),
+
+    onBookingWindowClosed: callback => {
+        const listener = () => callback();
+        ipcRenderer.on('sabbole:booking-window:closed', listener);
+
+        return () => {
+            ipcRenderer.removeListener('sabbole:booking-window:closed', listener);
+        };
+    },
     onTicketBookingLoad: callback => {
-        ipcRenderer.on('sabbole:ticket-booking:load', (_event, ticketId) => callback(ticketId));
+    ipcRenderer.on('sabbole:ticket-booking:load', (_event, data) => {
+            callback(data);
+        });
     },
     openProxyManager: () => ipcRenderer.invoke('sabbole:open-proxy-manager'),
     openPaymentManager: () => ipcRenderer.invoke('sabbole:open-payment-manager'),

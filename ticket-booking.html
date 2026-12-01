@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -14,9 +15,6 @@
     --line:#26364d;
     --text:#edf4ff;
     --muted:#94a6bf;
-    --blue:#1764e8;
-    --green:#20c878;
-    --red:#ef4444;
     --input:#18263b;
 }
 
@@ -34,18 +32,18 @@
 
 body {
     margin:0;
-    padding:9px;
+    padding:0;
     background:var(--bg);
     color:var(--text);
-    font:12px 'Segoe UI',Arial,sans-serif;
+    font:11px 'Segoe UI',Arial,sans-serif;
 }
 
 .pair {
     width:100%;
-    max-width:440px;
+    max-width:300px;
     margin:auto;
     border:1px solid var(--line);
-    border-radius:12px;
+    border-radius:9px;
     overflow:hidden;
     background:var(--panel);
 }
@@ -54,138 +52,165 @@ body {
     display:flex;
     align-items:center;
     justify-content:space-between;
-    padding:9px 11px;
+    padding:6px 9px;
     background:#14243c;
     border-bottom:1px solid var(--line);
+    min-height:34px;
+}
+
+.station-heading {
+    font-size:13px;
+    font-weight:800;
+    letter-spacing:.4px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
 }
 
 .top-right {
     display:flex;
     align-items:center;
-    gap:8px;
-}
-
-.close-btn {
-    width:25px;
-    height:25px;
-    padding:0;
-    border-radius:6px;
-    background:#ef4444;
-    color:white;
-    font-size:18px;
-    line-height:25px;
-}
-
-.train {
-    font-size:14px;
-    font-weight:800;
-    letter-spacing:.3px;
+    gap:7px;
+    flex-shrink:0;
 }
 
 .pair-badge {
     background:#20c878;
     color:#062817;
     border-radius:20px;
-    padding:4px 10px;
+    padding:4px 9px;
     font-weight:800;
+    font-size:10px;
+}
+
+.close-btn {
+    width:23px;
+    height:23px;
+    padding:0;
+    border:0;
+    border-radius:5px;
+    background:#ef4444;
+    color:white;
+    font-size:17px;
+    line-height:23px;
+    cursor:pointer;
 }
 
 .status {
-    padding:7px;
+    padding:5px;
     text-align:center;
     background:#18385d;
     color:#dcecff;
     font-weight:800;
     letter-spacing:.5px;
+    font-size:10px;
 }
 
 .content {
-    padding:9px;
+    padding:7px;
 }
 
-.journey {
+.info-grid {
     display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:7px;
-    margin-bottom:8px;
+    grid-template-columns:repeat(4,1fr);
+    gap:5px;
+    margin-bottom:5px;
 }
 
 .info {
+    min-width:0;
     background:var(--input);
     border:1px solid var(--line);
-    border-radius:7px;
-    padding:8px;
-    min-width:0;
+    border-radius:6px;
+    padding:3px 8px;
 }
 
 
-.info strong {
+.info-value {
     display:block;
     overflow:hidden;
     text-overflow:ellipsis;
     white-space:nowrap;
-    font-size:12px;
+    font-size:11px;
+    font-weight:800;
 }
 
 .fields {
     display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:7px;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:5px;
 }
 
 .field {
     min-width:0;
 }
 
+
 select {
     width:100%;
-    height:35px;
-    padding:0 8px;
+    padding:5px;
     border:1px solid var(--line);
-    border-radius:7px;
+    border-radius:6px;
     background:var(--input);
     color:var(--text);
     outline:none;
-    font-size:11px;
+    font-size:10px;
     font-weight:600;
+    min-width:0;
 }
 
 select:focus {
-    border-color:var(--blue);
+    border-color:#1764e8;
 }
 
-.book-row {
-    margin-top:9px;
+.button-row {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:5px;
+    margin-top:8px;
 }
 
-button {
+.action-btn {
     width:100%;
-    height:39px;
+    min-width:0;
+    padding:7px 5px;
     border:0;
-    border-radius:8px;
-    background:linear-gradient(110deg,#1764e8,#0878cf);
+    border-radius:6px;
     color:white;
-    font-size:13px;
+    font-size:10px;
     font-weight:800;
     cursor:pointer;
+    white-space:nowrap;
 }
 
-button:disabled {
+.action-btn:disabled {
     opacity:.6;
     cursor:wait;
 }
 
-.message {
-    min-height:16px;
-    margin-top:7px;
-    text-align:center;
-    color:#9fe0b0;
-    font-size:11px;
+.chrome-btn {
+    background:linear-gradient(110deg,#1764e8,#0878cf);
 }
 
-@media(max-width:330px) {
-    body { padding:5px; }
-    .content { padding:7px; }
+.software-btn {
+    background:linear-gradient(110deg,#16864e,#20b96d);
+}
+
+.pair-btn {
+    background:linear-gradient(110deg,#7442a5,#965bd0);
+}
+
+.message {
+    min-height:16px;
+    margin-top:6px;
+    text-align:center;
+    color:#9fe0b0;
+    font-size:10px;
+    overflow-wrap:anywhere;
+}
+
+@media(max-width:390px) {
+    .info-grid { grid-template-columns:repeat(2,1fr); }
 }
 </style>
 </head>
@@ -195,81 +220,74 @@ button:disabled {
 <div class="pair">
 
     <div class="top">
-    <div class="train" id="trainHeading">SABBOLE PAIR</div>
+        <div class="station-heading" id="stationHeading">FROM - TO</div>
 
-    <div class="top-right">
-        <div class="pair-badge">PAIR 1</div>
-        <button type="button" class="close-btn" id="closeBtn">×</button>
+        <div class="top-right">
+            <div class="pair-badge" id="pairBadge">PAIR 1</div>
+            <button type="button" class="close-btn" id="closeBtn">×</button>
+        </div>
     </div>
-</div>
 
     <div class="status" id="pairStatus">READY - STANDBY</div>
 
     <div class="content">
 
-        <div class="journey">
+        <div class="info-grid">
+
             <div class="info">
-                <strong id="trainInfo">-</strong>
+                <strong class="info-value" id="trainInfo">-</strong>
             </div>
 
             <div class="info">
-                <strong id="dateInfo">-</strong>
-            </div>
-        </div>
-
-        <div class="journey">
-            <div class="info">
-                <strong id="fromInfo">-</strong>
+                <strong class="info-value" id="classInfo">-</strong>
             </div>
 
             <div class="info">
-                <strong id="toInfo">-</strong>
+                <strong class="info-value" id="quotaInfo">-</strong>
             </div>
+
+            <div class="info">
+                <strong class="info-value" id="dateInfo">-</strong>
+            </div>
+
         </div>
 
         <div class="fields">
 
             <div class="field">
                 <select id="irctcProfileId">
-                    <option value="">Select ID</option>
+                    <option value="">IRCTC ID</option>
                 </select>
             </div>
 
             <div class="field">
                 <select id="proxyProfileId">
-                    <option value="">No Proxy</option>
+                    <option value="">Proxy</option>
                 </select>
             </div>
 
             <div class="field">
-                <select id="travelClass">
-                    <option value="">Select Class</option>
-                    <option>1A</option>
-                    <option>2A</option>
-                    <option>3A</option>
-                    <option>3E</option>
-                    <option>CC</option>
-                    <option>EC</option>
-                    <option>SL</option>
-                    <option>2S</option>
-                </select>
-            </div>
-
-            <div class="field">
-                <select id="quota">
-                    <option value="">Select Quota</option>
-                    <option>General</option>
-                    <option>Tatkal</option>
-                    <option>Premium Tatkal</option>
-                    <option>Ladies</option>
-                    <option>Senior Citizen</option>
+                <select id="paymentProfileId">
+                    <option value="">Payment</option>
                 </select>
             </div>
 
         </div>
 
-        <div class="book-row">
-            <button type="button" id="bookBtn">BOOK NOW</button>
+        <div class="button-row">
+
+            <button type="button" class="action-btn chrome-btn" id="chromeBtn">
+                CHROME
+            </button>
+
+            <button type="button" class="action-btn software-btn" id="softwareBtn">
+                SABBOLE
+            </button>
+
+            <button type="button" class="action-btn pair-btn" id="pairBtn">
+                PAIR
+            </button>
+
         </div>
 
         <div class="message" id="message" role="status"></div>
@@ -279,18 +297,74 @@ button:disabled {
 
 <script>
 const $ = id => document.getElementById(id);
-$('closeBtn').addEventListener('click', () => {
-    window.close();
-});
+
 let currentTicket = null;
 let currentTicketId = null;
+let currentPairNumber = 1;
+let currentSelectedIrctcId = '';
+$('closeBtn').addEventListener('click', async () => {
+    try {
+        const closed = await window.sabbole.closeTicketBooking();
+
+        if (closed === false) {
+            setStatus('Please close PAIR 2, 3 and 4 first.', true);
+        }
+    } catch (error) {
+        setStatus(error.message || 'Unable to close Pair Window.', true);
+    }
+});
 
 function setStatus(message, error = false) {
     $('message').textContent = message;
     $('message').style.color = error ? '#ff9da5' : '#9fe0b0';
 }
 
+function setPairStatus(message) {
+    $('pairStatus').textContent = message;
+}
+// ===============================
+// PAIR IRCTC ID SELECTION
+// ===============================
+
+$('irctcProfileId').addEventListener('change', async () => {
+
+    const selectedId = $('irctcProfileId').value;
+
+    try {
+        const accepted = await window.sabbole.setPairIdSelection(selectedId);
+
+        if (accepted === false) {
+
+            $('irctcProfileId').value = currentSelectedIrctcId;
+
+            setStatus(
+                'This IRCTC ID is already selected in another Pair.',
+                true
+            );
+
+            return;
+        }
+
+        currentSelectedIrctcId = selectedId;
+
+        setStatus(
+            selectedId
+                ? 'IRCTC ID selected successfully.'
+                : 'IRCTC ID selection cleared.'
+        );
+
+    } catch (error) {
+
+        $('irctcProfileId').value = currentSelectedIrctcId;
+
+        setStatus(
+            error.message || 'Unable to change IRCTC ID.',
+            true
+        );
+    }
+});
 async function loadProfiles() {
+
     const ids = await window.sabboleIds.list();
     const idSelect = $('irctcProfileId');
 
@@ -299,7 +373,7 @@ async function loadProfiles() {
     ids.forEach(p => {
         const option = document.createElement('option');
         option.value = p.id;
-        option.textContent = (p.label || 'My ID') + ' — ' + p.username;
+        option.textContent = p.username;
         idSelect.appendChild(option);
     });
 
@@ -314,33 +388,54 @@ async function loadProfiles() {
         option.textContent = p.host;
         proxySelect.appendChild(option);
     });
+
+    const payments = await window.sabbolePayments.list();
+    const paymentSelect = $('paymentProfileId');
+
+    paymentSelect.innerHTML = '<option value="">Select Payment</option>';
+
+    payments.forEach(p => {
+        const option = document.createElement('option');
+        option.value = p.method || '';
+        option.textContent =
+            [p.method, p.provider].filter(Boolean).join(' - ') || 'Payment';
+        paymentSelect.appendChild(option);
+    });
 }
 
 function fillTicket(ticket) {
+
     currentTicket = ticket;
 
-    const trainNumber = ticket.trainNumber || '';
-    const trainName = ticket.trainName || '';
+    const from = ticket.fromStationCode || ticket.fromStation || '-';
+    const to = ticket.toStationCode || ticket.toStation || '-';
 
-    $('trainHeading').textContent =
-        trainNumber + (trainName ? '  ' + trainName : '');
+    $('stationHeading').textContent = from + ' - ' + to;
 
-    $('trainInfo').textContent =
-        trainNumber + (trainName ? ' - ' + trainName : '');
-
+    $('trainInfo').textContent = ticket.trainNumber || '-';
+    $('classInfo').textContent = ticket.travelClass || '-';
+    $('quotaInfo').textContent = ticket.quota || '-';
     $('dateInfo').textContent = ticket.journeyDate || '-';
-    $('fromInfo').textContent = ticket.fromStation || '-';
-    $('toInfo').textContent = ticket.toStation || '-';
 
-    $('travelClass').value = ticket.travelClass || '';
-    $('quota').value = ticket.quota || '';
-    $('irctcProfileId').value = ticket.irctcProfileId || '';
     $('proxyProfileId').value = ticket.proxyProfileId || '';
+    $('paymentProfileId').value = ticket.paymentPreference || '';
 }
 
-async function loadTicket(ticketId) {
+async function loadTicket(data) {
+
     try {
+        const ticketId = typeof data === 'string'
+            ? data
+            : data?.ticketId;
+
+        if (!ticketId) {
+            throw new Error('Invalid Ticket ID.');
+        }
+
         currentTicketId = ticketId;
+        currentPairNumber = data?.pairNumber || 1;
+
+        $('pairBadge').textContent = 'PAIR ' + currentPairNumber;
 
         const ticket = await window.sabboleTickets.get(ticketId);
 
@@ -349,55 +444,111 @@ async function loadTicket(ticketId) {
         }
 
         await loadProfiles();
+
+        // Main process द्वारा निर्धारित IRCTC ID
+        currentSelectedIrctcId = data?.selectedIrctcId || '';
+        $('irctcProfileId').value = currentSelectedIrctcId;
+
         fillTicket(ticket);
 
-        $('pairStatus').textContent = 'READY - STANDBY';
+        setPairStatus('READY - STANDBY');
         setStatus('Ticket loaded.');
+
     } catch (error) {
         setStatus(error.message || 'Ticket load failed.', true);
     }
 }
 
-$('bookBtn').addEventListener('click', async () => {
-    const button = $('bookBtn');
+async function openBooking(button, bookingType) {
+    const chromeBtn = $('chromeBtn');
+    const softwareBtn = $('softwareBtn');
 
     try {
         if (!currentTicket || !currentTicketId) {
             throw new Error('Ticket not loaded.');
         }
 
-        button.disabled = true;
+        chromeBtn.disabled = true;
+        softwareBtn.disabled = true;
+
         button.textContent = 'PLEASE WAIT...';
-        $('pairStatus').textContent = 'PREPARING BOOKING';
 
-        const updatedTicket = {
-            ...currentTicket,
-            id: currentTicketId,
-            travelClass: $('travelClass').value,
-            quota: $('quota').value,
-            irctcProfileId: $('irctcProfileId').value,
-            proxyProfileId: $('proxyProfileId').value
-        };
+        setPairStatus('PREPARING BOOKING');
 
-        await window.sabboleTickets.update(updatedTicket);
+        const proxyId = $('proxyProfileId').value;
 
-        currentTicket = updatedTicket;
+        if (bookingType === 'software') {
+            await window.sabbole.openIrctcBooking(
+                currentTicketId,
+                proxyId
+            );
 
-        await window.sabbole.openIrctcBooking(
-            currentTicketId,
-            updatedTicket.proxyProfileId
-        );
+            setStatus('Software Booking window opened.');
 
-        $('pairStatus').textContent = 'READY - STANDBY';
-        setStatus('IRCTC opened successfully.');
+        } else if (bookingType === 'chrome') {
+            if (typeof window.sabbole.openChromeBooking !== 'function') {
+                throw new Error('Chrome Booking connection is not ready.');
+            }
+
+            await window.sabbole.openChromeBooking(
+                currentTicketId,
+                proxyId
+            );
+
+            setStatus('Chrome Booking opened.');
+        }
+
+        setPairStatus('BOOKING OPEN - STANDBY');
 
     } catch (error) {
-        $('pairStatus').textContent = 'READY - STANDBY';
-        setStatus(error.message || 'Unable to open IRCTC.', true);
+        chromeBtn.disabled = false;
+        softwareBtn.disabled = false;
+
+        setPairStatus('READY - STANDBY');
+        setStatus(error.message || 'Unable to open booking.', true);
 
     } finally {
+        chromeBtn.textContent = 'CHROME';
+        softwareBtn.textContent = 'SABBOLE';
+    }
+}
+window.sabbole.onBookingWindowClosed(() => {
+    $('chromeBtn').disabled = false;
+    $('softwareBtn').disabled = false;
+
+    setPairStatus('READY - STANDBY');
+    setStatus('Booking Browser closed.');
+});
+$('chromeBtn').addEventListener('click', () => {
+    openBooking($('chromeBtn'), 'chrome');
+});
+
+$('softwareBtn').addEventListener('click', () => {
+    openBooking($('softwareBtn'), 'software');
+});
+
+$('pairBtn').addEventListener('click', async () => {
+
+    try {
+        if (!currentTicket || !currentTicketId) {
+            throw new Error('Ticket not loaded.');
+        }
+
+        const button = $('pairBtn');
+        button.disabled = true;
+        button.textContent = 'OPENING...';
+
+        await window.sabbole.openTicketBooking(currentTicketId);
+
+        setStatus('Next Pair Window requested.');
+
+    } catch (error) {
+        setStatus(error.message || 'Unable to open Pair Window.', true);
+
+    } finally {
+        const button = $('pairBtn');
         button.disabled = false;
-        button.textContent = 'BOOK NOW';
+        button.textContent = 'PAIR';
     }
 });
 
