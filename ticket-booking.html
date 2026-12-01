@@ -40,7 +40,6 @@ body {
 
 .pair {
     width:100%;
-    max-width:300px;
     margin:auto;
     border:1px solid var(--line);
     border-radius:9px;
@@ -74,14 +73,6 @@ body {
     flex-shrink:0;
 }
 
-.pair-badge {
-    background:#20c878;
-    color:#062817;
-    border-radius:20px;
-    padding:4px 9px;
-    font-weight:800;
-    font-size:10px;
-}
 
 .close-btn {
     width:23px;
@@ -204,7 +195,7 @@ select:focus {
     min-height:16px;
     margin-top:6px;
     text-align:center;
-    color:#9fe0b0;
+    color:#1ea141;
     font-size:10px;
     overflow-wrap:anywhere;
 }
@@ -223,7 +214,6 @@ select:focus {
         <div class="station-heading" id="stationHeading">FROM - TO</div>
 
         <div class="top-right">
-            <div class="pair-badge" id="pairBadge">PAIR 1</div>
             <button type="button" class="close-btn" id="closeBtn">×</button>
         </div>
     </div>
@@ -285,7 +275,7 @@ select:focus {
             </button>
 
             <button type="button" class="action-btn pair-btn" id="pairBtn">
-                PAIR
+                PAIR 1
             </button>
 
         </div>
@@ -316,7 +306,7 @@ $('closeBtn').addEventListener('click', async () => {
 
 function setStatus(message, error = false) {
     $('message').textContent = message;
-    $('message').style.color = error ? '#ff9da5' : '#9fe0b0';
+    $('message').style.color = error ? '#ff9da5' : '#1ea141';
 }
 
 function setPairStatus(message) {
@@ -435,7 +425,7 @@ async function loadTicket(data) {
         currentTicketId = ticketId;
         currentPairNumber = data?.pairNumber || 1;
 
-        $('pairBadge').textContent = 'PAIR ' + currentPairNumber;
+        $('pairBtn').textContent = 'PAIR ' + currentPairNumber;
 
         const ticket = await window.sabboleTickets.get(ticketId);
 
@@ -548,7 +538,7 @@ $('pairBtn').addEventListener('click', async () => {
     } finally {
         const button = $('pairBtn');
         button.disabled = false;
-        button.textContent = 'PAIR';
+        button.textContent = 'PAIR ' + currentPairNumber;
     }
 });
 

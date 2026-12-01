@@ -154,8 +154,8 @@ function createMainWindow() {
 
     // LOADING / SPLASH WINDOW
     const splashWindow = createWindow({
-        width: 420,
-        height: 330,
+        width: 400,
+        height: 300,
         resizable: false,
         minimizable: false,
         maximizable: false,
@@ -192,7 +192,6 @@ function createMainWindow() {
         maximizable: false,
         minimizable: true,
         roundedCorners: true,
-
         x: workArea.x + workArea.width - windowWidth,
         y: workArea.y + workArea.height - windowHeight,
 
@@ -318,7 +317,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
     const { screen, BrowserWindow } = require('electron');
     const workArea = screen.getPrimaryDisplay().workArea;
 
-    const windowWidth = 290;
+    const windowWidth = 250;
     const windowHeight = 215;
 
     // इसी टिकट की सभी Pair Windows खोजें
@@ -351,7 +350,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
             ).length;
 
         const pairX = workArea.x;
-        const pairY = workArea.y + (openPair1Count * windowHeight);
+        const pairY = workArea.y + (openPair1Count * (windowHeight + 5));
 
         return createNewPairWindow(
             ticketId,
@@ -379,22 +378,20 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
         return null;
     }
 
-    // एक टिकट के अधिकतम 4 Pair Windows
+    // एक टिकट के अधिकतम 5 Pair Windows
     const openPairCount = [...ticketBookingWindows.values()]
         .filter(entry =>
+            entry.ticketId === ticketId &&
             entry.window &&
             !entry.window.isDestroyed()
         ).length;
 
-    if (openPairCount >= 4) {
+    if (openPairCount >= 5) {
         return null;
     }
 
     // इसी टिकट का अगला Pair नंबर
-    const nextPairNumber = Math.max(
-        1,
-        ...ticketPairs.map(([_id, entry]) => entry.pairNumber)
-    ) + 1;
+    const nextPairNumber = Math.max(1, ...ticketPairs.map(([_id, entry]) => entry.pairNumber)) + 1;
 
     // हमेशा PAIR 1 के दाईं तरफ अगली Window
     const pair1Entry = ticketPairs.find(
@@ -407,7 +404,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
 
     const pair1Bounds = pair1Entry[1].window.getBounds();
 
-    const pairX = pair1Bounds.x + ((nextPairNumber - 1) * windowWidth);
+    const pairX = pair1Bounds.x + ((nextPairNumber - 1) * (windowWidth + 5)); 
     const pairY = pair1Bounds.y;
 
     return createNewPairWindow(
@@ -437,6 +434,7 @@ function createNewPairWindow(
         maxWidth: windowWidth,
         minHeight: windowHeight,
         maxHeight: windowHeight,
+        alwaysOnTop: true,
         title: 'SABBOLE Pair ' + pairNumber,
         frame: false,
         resizable: false,
@@ -444,6 +442,7 @@ function createNewPairWindow(
         x: pairX,
         y: pairY
     }, 'ticket-booking.html');
+    newWindow.setAlwaysOnTop(true);
 
 // सभी टिकटों के खुले Pair में इस्तेमाल हो रही IDs
 const usedIrctcIds = new Set(
@@ -605,7 +604,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
         height: 500,
         minWidth: 300,
         minHeight: 400,
-        // show: false,
+        show: false,
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
         webPreferences: {
@@ -629,11 +628,6 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
         }
     );
 
-    newWindow.once('ready-to-show', () => {
-        if (!newWindow.isDestroyed()) {
-            newWindow.show();
-        }
-    });
 
     newWindow.on('closed', () => {
         if (irctcBookingWindows.get(pairWindowId) === newWindow) {
