@@ -114,7 +114,7 @@ body {
     background:var(--input);
     border:1px solid var(--line);
     border-radius:6px;
-    padding:3px 8px;
+    padding:4px 8px;
 }
 
 
@@ -140,7 +140,7 @@ body {
 
 select {
     width:100%;
-    padding:5px;
+    padding:6px 5px;
     border:1px solid var(--line);
     border-radius:6px;
     background:var(--input);
@@ -226,15 +226,7 @@ select:focus {
         <div class="info-grid">
 
             <div class="info">
-                <strong class="info-value" id="trainInfo">-</strong>
-            </div>
-
-            <div class="info">
-                <strong class="info-value" id="classInfo">-</strong>
-            </div>
-
-            <div class="info">
-                <strong class="info-value" id="quotaInfo">-</strong>
+                <strong class="info-value" id="classQuota">-</strong>
             </div>
 
             <div class="info">
@@ -314,6 +306,13 @@ function setPairStatus(message) {
     $('pairStatus').textContent = message;
 }
 // ===============================
+// LIVE IRCTC STATUS FROM MAIN
+// ===============================
+
+window.sabbole.onIrctcStatus(message => {
+    setPairStatus(message);
+});
+// ===============================
 // PAIR IRCTC ID SELECTION
 // ===============================
 
@@ -387,7 +386,8 @@ async function loadProfiles() {
 
     payments.forEach(p => {
         const option = document.createElement('option');
-        option.value = p.method || '';
+        option.value = p.id;
+        option.dataset.method = p.method || '';
         option.textContent =
             [p.method, p.provider].filter(Boolean).join(' - ') || 'Payment';
         paymentSelect.appendChild(option);
@@ -400,16 +400,23 @@ function fillTicket(ticket) {
 
     const from = ticket.fromStationCode || ticket.fromStation || '-';
     const to = ticket.toStationCode || ticket.toStation || '-';
+    const trainNumber = ticket.trainNumber || '-';
+    const travelClass = ticket.travelClass || '-';
+    const quota = ticket.quota || '-';
 
-    $('stationHeading').textContent = from + ' - ' + to;
+    $('stationHeading').textContent = from + ' - ' + to + ' ['+trainNumber+']';
 
-    $('trainInfo').textContent = ticket.trainNumber || '-';
-    $('classInfo').textContent = ticket.travelClass || '-';
-    $('quotaInfo').textContent = ticket.quota || '-';
+    $('classQuota').textContent = travelClass+':'+quota;
     $('dateInfo').textContent = ticket.journeyDate || '-';
 
     $('proxyProfileId').value = ticket.proxyProfileId || '';
-    $('paymentProfileId').value = ticket.paymentPreference || '';
+    const paymentSelect = $('paymentProfileId');
+
+    const savedPayment = Array.from(paymentSelect.options).find(
+        option => option.dataset.method === ticket.paymentPreference
+    );
+
+    paymentSelect.value = savedPayment ? savedPayment.value : '';
 }
 
 async function loadTicket(data) {
@@ -467,11 +474,14 @@ async function openBooking(button, bookingType) {
         setPairStatus('PREPARING BOOKING');
 
         const proxyId = $('proxyProfileId').value;
-
+        const irctcId = $('irctcProfileId').value;
+        const paymentId = $('paymentProfileId').value;
         if (bookingType === 'software') {
             await window.sabbole.openIrctcBooking(
                 currentTicketId,
-                proxyId
+                proxyId,
+                irctcId,
+                paymentId
             );
 
             setStatus('Software Booking window opened.');
@@ -483,13 +493,15 @@ async function openBooking(button, bookingType) {
 
             await window.sabbole.openChromeBooking(
                 currentTicketId,
-                proxyId
+                proxyId,
+                irctcId,
+                paymentId
             );
 
             setStatus('Chrome Booking opened.');
         }
 
-        setPairStatus('BOOKING OPEN - STANDBY');
+        setPairStatus('IRCTC BROWSER OPENING...');
 
     } catch (error) {
         chromeBtn.disabled = false;

@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu, shell } = require('electron');
+const puppeteer = require('puppeteer-core');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -16,6 +17,758 @@ let pairWindowCounter = 0;
 let irctcBookingWindow = null;
 const irctcBookingWindows = new Map();
 const chromeBookingProcesses = new Map();
+const chromeAutomationSessions = new Map();
+// ===============================
+// CHROME DEBUGGING PORT
+// ===============================
+
+async function waitForChromeDebugPort(profilePath, timeout = 15000) {
+    const filePath = path.join(profilePath, 'DevToolsActivePort');
+    const startTime = Date.now();
+
+    while (Date.now() - startTime < timeout) {
+        try {
+            const content = await fs.promises.readFile(filePath, 'utf8');
+            const port = Number(content.split(/\r?\n/)[0].trim());
+
+            if (Number.isInteger(port) && port > 0) {
+                return port;
+            }
+        } catch (error) {
+            // Chrome की Debugging file बनने का इंतजार
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 200));
+    }
+
+    throw new Error('Chrome Debugging Port not found.');
+}
+// ===============================
+// SABBOLE CHROME LOGIN AUTOMATION
+// ===============================
+
+async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
+
+    console.log('[SABBOLE CHROME] Login flow started.');
+    // HEADLESS CHROME PAGE DIAGNOSTIC
+
+    const headlessInfo = await page.evaluate(() => {
+
+        return {
+            title: document.title,
+            url: location.href,
+            readyState: document.readyState,
+            bodyExists: !!document.body,
+            bodyText: document.body?.innerText?.slice(0, 500) || '',
+            viewport: {
+                width: window.innerWidth,
+                height: window.innerHeight
+            }
+        };
+
+    });
+
+    console.log(
+        '[SABBOLE CHROME] Headless Page Diagnostic:',
+        headlessInfo
+    );
+    try {
+        
+        // STEP 1: IRCTC English Alert बंद करना
+
+        console.log('[SABBOLE CHROME] Checking English Alert...');
+        console.log('[SABBOLE CHROME] Before waiting for English Alert...');
+        const testEvaluation = await page.evaluate(() => {
+            return {
+                title: document.title,
+                dialogCount: document.querySelectorAll('.ui-dialog').length,
+                bodyExists: !!document.body
+            };
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Page Evaluation Test:',
+            testEvaluation
+        );
+        const englishAlertFound = await page.waitForFunction(() => {
+
+            return Array.from(
+                document.querySelectorAll('.ui-dialog')
+            ).some(dialog => {
+
+                const visible =
+                    dialog.getClientRects().length > 0 &&
+                    getComputedStyle(dialog).display !== 'none' &&
+                    getComputedStyle(dialog).visibility !== 'hidden';
+
+                if (!visible) return false;
+
+                return Array.from(
+                    dialog.querySelectorAll('button.btn.btn-primary')
+                ).some(button =>
+                    (button.textContent || '').trim() === 'English'
+                );
+            });
+
+        }, {
+            timeout: 10000,
+            polling: 250
+        }).then(() => true).catch(() => false);
+        console.log(
+            '[SABBOLE CHROME] English Alert wait completed:',
+            englishAlertFound
+        );
+        if (englishAlertFound) {
+
+            console.log('[SABBOLE CHROME] English Alert detected.');
+
+            const alertResult = await page.evaluate(() => {
+
+                const dialog = Array.from(
+                    document.querySelectorAll('.ui-dialog')
+                ).find(dialog =>
+                    dialog.getClientRects().length > 0 &&
+                    Array.from(
+                        dialog.querySelectorAll('button.btn.btn-primary')
+                    ).some(button =>
+                        (button.textContent || '').trim() === 'English'
+                    )
+                );
+
+                if (!dialog) return 'DIALOG_NOT_FOUND';
+
+                const englishButton = Array.from(
+                    dialog.querySelectorAll('button.btn.btn-primary')
+                ).find(button =>
+                    (button.textContent || '').trim() === 'English'
+                );
+
+                if (!englishButton || englishButton.disabled) {
+                    return 'ENGLISH_BUTTON_NOT_READY';
+                }
+
+                englishButton.click();
+
+                return 'ENGLISH_BUTTON_CLICKED';
+            });
+
+            console.log(
+                '[SABBOLE CHROME] English Alert Result:',
+                alertResult
+            );
+
+            await page.waitForFunction(() => {
+
+                return !Array.from(
+                    document.querySelectorAll('.ui-dialog')
+                ).some(dialog =>
+                    dialog.getClientRects().length > 0 &&
+                    Array.from(
+                        dialog.querySelectorAll('button.btn.btn-primary')
+                    ).some(button =>
+                        (button.textContent || '').trim() === 'English'
+                    )
+                );
+
+            }, {
+                timeout: 15000,
+                polling: 250
+            });
+
+            console.log(
+                '[SABBOLE CHROME] English Alert successfully closed.'
+            );
+
+        } else {
+
+            console.log(
+                '[SABBOLE CHROME] English Alert not present. Continuing to Login.'
+            );
+
+        }
+
+
+        
+        // STEP 2: तीनों प्रकार के Login Button में से visible button पर click
+        const loginClicked = await page.evaluate(async () => {
+
+            const delay = ms =>
+                new Promise(resolve => setTimeout(resolve, ms));
+
+            // =========================================================
+            // 1. LARGE SCREEN
+            // =========================================================
+            const textLogin = Array.from(
+                document.querySelectorAll(
+                    'a.search_btn.loginText.ng-star-inserted'
+                )
+            ).find(a => a.offsetParent !== null);
+
+            if (textLogin) {
+                textLogin.click();
+                return 'LARGE_SCREEN';
+            }
+
+            // =========================================================
+            // 2. SMALL SCREEN
+            // =========================================================
+            const iconLogin = Array.from(
+                document.querySelectorAll('i.fa-user')
+            )
+            .map(i => i.closest('a'))
+            .find(a => a && a.offsetParent !== null);
+
+            if (iconLogin) {
+                iconLogin.click();
+                return 'SMALL_SCREEN';
+            }
+
+            // =========================================================
+            // 3. MIDDLE SCREEN - HAMBURGER MENU
+            // =========================================================
+            const menuIcon = Array.from(
+                document.querySelectorAll('i.fa-align-justify')
+            )
+            .map(i => i.closest('a'))
+            .find(a => a && a.offsetParent !== null);
+
+            if (menuIcon) {
+
+                menuIcon.click();
+
+                await delay(150);
+
+                const menuLogin = Array.from(
+                    document.querySelectorAll('button.search_btn')
+                ).find(button => {
+
+                    if (button.offsetParent === null) {
+                        return false;
+                    }
+
+                    const text = (button.textContent || '')
+                        .replace(/\s+/g, ' ')
+                        .trim()
+                        .toUpperCase();
+
+                    return text.includes('LOGIN / REGISTER');
+                });
+
+                if (menuLogin) {
+                    menuLogin.click();
+                    return 'MIDDLE_SCREEN';
+                }
+            }
+
+            return 'NOT_FOUND';
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Login Button Result:',
+            loginClicked
+        );
+
+        if (loginClicked === 'NOT_FOUND') {
+            throw new Error('Visible IRCTC Login Button not found.');
+        }
+       // STEP 3: Login Form का इंतजार
+        await page.waitForSelector(
+            "#divMain > app-login input[type='text'][formcontrolname='userid']",
+            { visible: true, timeout: 20000 }
+        );
+
+        await page.waitForSelector(
+            "#divMain > app-login input[type='password'][formcontrolname='password']",
+            { visible: true, timeout: 20000 }
+        );
+
+        // STEP 4: Credentials प्राप्त करना
+        const username = bookingData?.irctcProfile?.username || '';
+        const password = bookingData?.irctcProfile?.password || '';
+
+        if (!username || !password) {
+            throw new Error('IRCTC credentials missing.');
+        }
+
+        // STEP 5: Angular Input में Credentials भरना
+        await page.evaluate(({ username, password }) => {
+
+            function setInputValue(input, value) {
+                const setter = Object.getOwnPropertyDescriptor(
+                    HTMLInputElement.prototype,
+                    'value'
+                ).set;
+
+                setter.call(input, value);
+
+                input.dispatchEvent(new Event('input', {
+                    bubbles: true
+                }));
+
+                input.dispatchEvent(new Event('change', {
+                    bubbles: true
+                }));
+            }
+
+            const userInput = document.querySelector(
+                "#divMain > app-login input[type='text'][formcontrolname='userid']"
+            );
+
+            const passInput = document.querySelector(
+                "#divMain > app-login input[type='password'][formcontrolname='password']"
+            );
+
+            if (!userInput || !passInput) {
+                throw new Error('Login fields not found.');
+            }
+
+            setInputValue(userInput, username);
+            setInputValue(passInput, password);
+
+        }, { username, password });
+
+        // STEP 6: SIGN IN Button की उपलब्धता
+        await page.waitForSelector(
+            '#divMain app-login button[type="submit"]',
+            { visible: true, timeout: 15000 }
+        );
+
+        const signInEnabled = await page.$eval(
+            '#divMain app-login button[type="submit"]',
+            button => !button.disabled
+        );
+
+        if (!signInEnabled) {
+            throw new Error('SIGN IN button is disabled.');
+        }
+        console.log('[SABBOLE CHROME] Credentials filled.');
+
+        sendStatus('CHROME: LOGIN DETAILS FILLED - CLICK SIGN IN');
+
+        // STEP 7: Login Popup बंद होने और Journey Form ready होने का इंतजार
+
+        console.log('[SABBOLE CHROME] Waiting for manual login completion...');
+        sendStatus('CHROME: PLEASE COMPLETE LOGIN');
+
+        await page.waitForFunction(() => {
+
+            const loginPanel = document.querySelector(
+                '#divMain app-login'
+            );
+
+            const loginVisible = !!(
+                loginPanel &&
+                loginPanel.getClientRects().length > 0 &&
+                getComputedStyle(loginPanel).display !== 'none' &&
+                getComputedStyle(loginPanel).visibility !== 'hidden'
+            );
+
+            const form = document.querySelector(
+                'app-jp-input form'
+            );
+
+            const fromInput = form?.querySelector(
+                'input#origin'
+            );
+
+            const toInput = form?.querySelector(
+                'input#destination'
+            );
+
+            const journeyVisible = !!(
+                form &&
+                form.getClientRects().length > 0 &&
+                fromInput &&
+                toInput &&
+                fromInput.getClientRects().length > 0 &&
+                toInput.getClientRects().length > 0
+            );
+
+            return !loginVisible && journeyVisible;
+
+        }, {
+            timeout: 600000,
+            polling: 500
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Login completed. Journey form ready.'
+        );
+
+        sendStatus('CHROME: LOGIN SUCCESS - JOURNEY FORM READY');
+
+        sendStatus(
+            'CHROME: LOGIN SUCCESS - JOURNEY FORM READY'
+        );
+
+        // STEP 8: From और To Station भरना
+
+        const fromStation = bookingData?.ticket?.fromStation || '';
+        const toStation = bookingData?.ticket?.toStation || '';
+
+        function getStationCode(station) {
+            return String(station || '').split(' - ').pop().trim();
+        }
+
+        async function selectChromeStation(selector, station) {
+
+            const stationCode = getStationCode(station);
+
+            if (!stationCode) {
+                throw new Error(`Station code missing: ${station}`);
+            }
+
+            await page.waitForSelector(selector, {
+                visible: true,
+                timeout: 15000
+            });
+
+            // Input को सीधे Focus करना
+            await page.evaluate((selector) => {
+                const input = document.querySelector(selector);
+
+                if (!input) {
+                    throw new Error(`Station input not found: ${selector}`);
+                }
+
+                input.focus();
+                input.select();
+            }, selector);
+
+            // पुराना text साफ करना
+            await page.keyboard.press('Backspace');
+
+            // Station Code एक-एक करके टाइप करना
+            await page.type(selector, stationCode, {
+                delay: 80
+            });
+
+            console.log(
+                `[SABBOLE CHROME] Searching Station: ${stationCode}`
+            );
+
+            // सही Autocomplete Suggestion का इंतजार
+            await page.waitForFunction((code) => {
+
+                const pattern = new RegExp(
+                    '-\\s*' + code + '(?:\\s|\\(|$)',
+                    'i'
+                );
+
+                return Array.from(
+                    document.querySelectorAll('li[role="option"]')
+                ).some(option =>
+                    option.offsetParent !== null &&
+                    pattern.test(option.innerText.trim())
+                );
+
+            }, {
+                timeout: 15000
+            }, stationCode);
+
+            // नाम और Station Code से exact suggestion select करना
+            const selected = await page.evaluate((code) => {
+
+                const pattern = new RegExp(
+                    '-\\s*' + code + '(?:\\s|\\(|$)',
+                    'i'
+                );
+
+                const option = Array.from(
+                    document.querySelectorAll('li[role="option"]')
+                ).find(item =>
+                    item.offsetParent !== null &&
+                    pattern.test(item.innerText.trim())
+                );
+
+                if (!option) {
+                    return null;
+                }
+
+                const text = option.innerText.trim();
+                option.click();
+
+                return text;
+
+            }, stationCode);
+
+            if (!selected) {
+                throw new Error(
+                    `Station suggestion not selected: ${stationCode}`
+                );
+            }
+
+            console.log(
+                '[SABBOLE CHROME] Station Selected:',
+                selected
+            );
+
+            await new Promise(resolve => setTimeout(resolve, 700));
+        }
+
+        // पहले FROM पूरा होगा
+        await selectChromeStation(
+            'input#origin',
+            fromStation
+        );
+
+        // उसके बाद TO पूरा होगा
+        await selectChromeStation(
+            'input#destination',
+            toStation
+        );
+
+        console.log(
+            '[SABBOLE CHROME] From and To Stations Filled.'
+        );
+        // STEP 8.1: Travel Class और Quota Select करना
+
+        const travelClass = String(
+            bookingData?.ticket?.travelClass || ''
+        ).trim();
+
+        const quota = String(
+            bookingData?.ticket?.quota || ''
+        ).trim();
+
+        if (!travelClass || !quota) {
+            throw new Error('Travel Class or Quota missing in ticket data.');
+        }
+
+        const classQuotaResult = await page.evaluate(async ({
+            travelClass,
+            quota
+        }) => {
+
+            const delay = ms =>
+                new Promise(resolve => setTimeout(resolve, ms));
+
+            const normalize = value =>
+                String(value || '')
+                    .trim()
+                    .toUpperCase()
+                    .replace(/\s+/g, ' ');
+
+            async function selectDropdown(dropdownId, selectedValue) {
+
+                const dropdown = document.getElementById(dropdownId);
+
+                if (!dropdown || !selectedValue) {
+                    return false;
+                }
+
+                const trigger = dropdown.querySelector(
+                    '.ui-dropdown-trigger, .p-dropdown-trigger'
+                ) || dropdown;
+
+                trigger.click();
+
+                const target = normalize(selectedValue);
+                const startTime = Date.now();
+
+                while (Date.now() - startTime < 10000) {
+
+                    const options = Array.from(
+                        document.querySelectorAll('li[role="option"]')
+                    ).filter(option =>
+                        option.getClientRects().length > 0
+                    );
+
+                    const match = options.find(option => {
+
+                        const text = normalize(option.innerText);
+
+                        return text === target ||
+                            text.includes(`(${target})`);
+                    });
+
+                    if (match) {
+
+                        const selectedText = match.innerText.trim();
+
+                        match.click();
+
+                        await delay(500);
+
+                        return selectedText;
+                    }
+
+                    await delay(200);
+                }
+
+                return false;
+            }
+
+            const classSelected = await selectDropdown(
+                'journeyClass',
+                travelClass
+            );
+
+            if (!classSelected) {
+                return {
+                    success: false,
+                    step: 'CLASS',
+                    message: 'Travel Class selection failed.'
+                };
+            }
+
+            const quotaSelected = await selectDropdown(
+                'journeyQuota',
+                quota
+            );
+
+            if (!quotaSelected) {
+                return {
+                    success: false,
+                    step: 'QUOTA',
+                    message: 'Quota selection failed.'
+                };
+            }
+
+            return {
+                success: true,
+                travelClass: classSelected,
+                quota: quotaSelected
+            };
+
+        }, {
+            travelClass,
+            quota
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Class and Quota Result:',
+            classQuotaResult
+        );
+
+        if (!classQuotaResult.success) {
+            throw new Error(classQuotaResult.message);
+        }
+        // STEP 8.2: Journey Date भरना
+
+        console.log('[SABBOLE CHROME] Filling journey date...');
+
+        const ticketDate = bookingData?.ticket?.journeyDate;
+
+        if (!ticketDate) {
+            throw new Error('Journey date missing.');
+        }
+
+        const parts = String(ticketDate).split('-');
+
+        if (
+            parts.length !== 3 ||
+            !/^\d{4}$/.test(parts[0]) ||
+            !/^\d{2}$/.test(parts[1]) ||
+            !/^\d{2}$/.test(parts[2])
+        ) {
+            throw new Error(`Invalid date format: ${ticketDate}`);
+        }
+
+        const [year, month, day] = parts;
+
+        const date = new Date(
+            Number(year),
+            Number(month) - 1,
+            Number(day)
+        );
+
+        if (
+            date.getFullYear() !== Number(year) ||
+            date.getMonth() !== Number(month) - 1 ||
+            date.getDate() !== Number(day)
+        ) {
+            throw new Error(`Invalid calendar date: ${ticketDate}`);
+        }
+
+        const formattedDate = `${day}/${month}/${year}`;
+
+        const dateResult = await page.evaluate((formattedDate) => {
+
+            // Angular form में input value भरना
+            function setInputValue(input, value) {
+                if (!input) return;
+
+                const setter = Object.getOwnPropertyDescriptor(
+                    HTMLInputElement.prototype,
+                    'value'
+                ).set;
+
+                setter.call(input, value);
+
+                input.dispatchEvent(new Event('input', {
+                    bubbles: true
+                }));
+
+                input.dispatchEvent(new Event('change', {
+                    bubbles: true
+                }));
+            }
+
+            const dateInput = document.querySelector('#jDate');
+
+            if (!dateInput) {
+                return 'DATE_INPUT_NOT_FOUND';
+            }
+
+            setInputValue(dateInput, formattedDate);
+
+            return dateInput.value;
+
+        }, formattedDate);
+
+        console.log(
+            '[SABBOLE CHROME] Journey date filled:',
+            dateResult
+        );
+
+        if (dateResult !== formattedDate) {
+            throw new Error('Journey date could not be filled.');
+        }
+
+        console.log(
+            '[SABBOLE CHROME] All Journey Details Filled Successfully.'
+        );
+        // STEP 9: Search Trains Button पर Focus करना
+        await page.waitForSelector(
+            'button[type="submit"].search_btn.train_Search',
+            {
+                visible: true,
+                timeout: 15000
+            }
+        );
+
+        await page.evaluate(() => {
+
+            const searchBtn = document.querySelector(
+                'button[type="submit"].search_btn.train_Search'
+            );
+
+            if (!searchBtn) {
+                throw new Error('Search Trains button not found.');
+            }
+
+            searchBtn.focus();
+            searchBtn.click();
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Search Trains Button Focused.'
+        );
+
+        sendStatus(
+            'CHROME: JOURNEY DETAILS FILLED - SEARCH TRAINS READY'
+        );
+    } catch (error) {
+
+        console.error(
+            '[SABBOLE CHROME] Login error:',
+            error.message
+        );
+
+        sendStatus(`CHROME LOGIN ERROR: ${error.message}`);
+    }
+}
 async function createChromeLocalProxy(proxyProfileId) {
     if (!proxyProfileId) {
         return {
@@ -318,7 +1071,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
     const workArea = screen.getPrimaryDisplay().workArea;
 
     const windowWidth = 250;
-    const windowHeight = 215;
+    const windowHeight = 185;
 
     // इसी टिकट की सभी Pair Windows खोजें
     const ticketPairs = [...ticketBookingWindows.entries()]
@@ -515,12 +1268,21 @@ ticketBookingWindows.set(pairWindowId, {
     return newWindow;
 }
 
-async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
+async function openIrctcBookingWindow(
+    ticketId,
+    proxyProfileId,
+    pairWindowId,
+    irctcId,
+    paymentId
+) {
 
     const pairEntry = ticketBookingWindows.get(pairWindowId);
 
     if (!pairEntry || !pairEntry.window || pairEntry.window.isDestroyed()) {
         throw new Error('Pair Window not found.');
+    }
+    if (pairEntry.ticketId !== ticketId) {
+        throw new Error('Ticket does not belong to this Pair.');
     }
 
     // एक Pair में एक ही Booking Browser
@@ -540,9 +1302,26 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
     }
 
     const ticket = readTickets().find(t => t.id === ticketId);
-
     if (!ticket) {
         throw new Error('Ticket not found.');
+    }
+    const selectedIrctcProfile = readProfiles().find(
+        profile => profile.id === irctcId
+    );
+
+    if (!selectedIrctcProfile) {
+        throw new Error('Selected IRCTC profile not found.');
+    }
+
+    const selectedPayment = readPaymentMethods().find(
+        payment => payment.id === paymentId
+    );
+
+    if (!selectedPayment) {
+        throw new Error('Selected Payment Method not found.');
+    }
+    if (pairEntry.selectedIrctcId !== irctcId) {
+        throw new Error('Selected IRCTC ID does not match this Pair.');
     }
 
     // Dropdown में चुना गया Proxy ही इस्तेमाल होगा
@@ -579,7 +1358,12 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
             proxyRules = `http=${host}:${port};https=${host}:${port}`;
         }
     }
-
+    const bookingData = {
+        ticket: structuredClone(ticket),
+        irctcProfile: publicProfile(selectedIrctcProfile),
+        paymentMethod: structuredClone(selectedPayment),
+        pairNumber: pairEntry.pairNumber
+    };
     const { session } = require('electron');
 
     const safeTicketId = ticketId.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -603,8 +1387,8 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
     await irctcSession.closeAllConnections();
 
     const newWindow = new BrowserWindow({
-        width: 400,
-        height: 500,
+        width: 724,
+        height: 768,
         minWidth: 300,
         minHeight: 400,
         show: false,
@@ -612,7 +1396,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
         autoHideMenuBar: true,
         webPreferences: {
             session: irctcSession,
-            preload: path.join(__dirname, 'preload.js'),
+            preload: path.join(__dirname, 'irctc-preload.js'),
             nodeIntegration: false,
             contextIsolation: true,
             sandbox: true
@@ -620,7 +1404,127 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
     });
 
     irctcBookingWindows.set(pairWindowId, newWindow);
+    console.log('[SABBOLE] Booking Browser created:', pairWindowId);
+    // ===============================
+// PAIR LIVE IRCTC STATUS
+// ===============================
 
+    function sendPairIrctcStatus(message) {
+        const owner = ticketBookingWindows.get(pairWindowId);
+
+        if (!owner?.window || owner.window.isDestroyed()) {
+            return;
+        }
+
+        owner.window.webContents.send(
+            'sabbole:pair:irctc-status',
+            message
+        );
+    }
+    let bookingDataSent = false;
+    function sendBookingDataIfReady(currentUrl) {
+
+        if (!currentUrl.includes('/nget/train-search')) {
+            return;
+        }
+
+        if (bookingDataSent || newWindow.isDestroyed()) {
+            return;
+        }
+
+        bookingDataSent = true;
+
+        newWindow.webContents.send(
+            'sabbole:irctc:booking-data',
+            bookingData
+        );
+
+        console.log('[SABBOLE] Booking data sent on final page.');
+    }
+
+    newWindow.webContents.on('ipc-message', (_event, channel, details) => {
+
+        if (channel === 'sabbole:irctc:preload-ready') {
+
+            const currentUrl = newWindow.webContents.getURL();
+
+            console.log('[SABBOLE] Preload ready:', currentUrl);
+
+            sendBookingDataIfReady(currentUrl);
+
+            return;
+        }
+
+        if (channel === 'sabbole:irctc:data-received') {
+            console.log('[SABBOLE] Booking data confirmation:', details);
+        }
+    });
+
+    // IRCTC के SPA URL परिवर्तन को पकड़ना
+    // ===============================
+    // IRCTC LIVE PAGE STATUS
+    // ===============================
+
+    // Browser में loading शुरू
+    newWindow.webContents.on('did-start-loading', () => {
+        sendPairIrctcStatus('IRCTC PAGE LOADING...');
+    });
+
+    // Main page successfully loaded
+    newWindow.webContents.on('did-finish-load', () => {
+        if (newWindow.isDestroyed()) return;
+
+        const url = newWindow.webContents.getURL();
+        const title = newWindow.webContents.getTitle();
+
+        sendPairIrctcStatus(
+            `PAGE: ${title || 'IRCTC'}`
+        );
+
+        sendBookingDataIfReady(url);
+    });
+
+    // URL बदलने पर
+    newWindow.webContents.on('did-navigate', (_event, url) => {
+        if (newWindow.isDestroyed()) return;
+
+        console.log('[SABBOLE] Page navigation:', url);
+
+        if (url.includes('/nget/train-search')) {
+            sendPairIrctcStatus('IRCTC - JOURNEY SEARCH PAGE');
+        } else {
+            sendPairIrctcStatus('IRCTC - PAGE CHANGED');
+        }
+
+        sendBookingDataIfReady(url);
+    });
+
+    // IRCTC SPA के अंदर URL बदलने पर
+    newWindow.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+        if (!isMainFrame) return;
+
+        console.log('[SABBOLE] In-page navigation:', url);
+
+        if (url.includes('/nget/train-search')) {
+            sendPairIrctcStatus('IRCTC - JOURNEY SEARCH PAGE');
+        } else {
+            sendPairIrctcStatus('IRCTC - PAGE CHANGED');
+        }
+
+        sendBookingDataIfReady(url);
+    });
+
+    // Page title बदलने पर
+    newWindow.webContents.on('page-title-updated', (_event, title) => {
+        sendPairIrctcStatus(`PAGE: ${title || 'IRCTC'}`);
+    });
+
+    // Page load error
+    newWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+        if (!isMainFrame || errorCode === -3) return;
+
+        sendPairIrctcStatus(`IRCTC ERROR: ${errorDescription}`);
+    });
     newWindow.webContents.on(
         'login',
         (event, authenticationResponseDetails, authInfo, callback) => {
@@ -647,6 +1551,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId) {
     });
 
     try {
+        newWindow.webContents.openDevTools({ mode: 'detach' });
         await newWindow.loadURL('https://www.irctc.co.in/');
     } catch (error) {
         if (!newWindow.isDestroyed()) {
@@ -685,13 +1590,12 @@ ipcMain.handle('sabbole:open-new-ticket', (_event, ticketId) => { openNewTicketW
 ipcMain.handle('sabbole:open-ticket-list', () => { openTicketListWindow(); return true; });
 ipcMain.handle(
     'sabbole:open-irctc-booking',
-    async (event, ticketId, proxyProfileId) => {
+    async (event, ticketId, proxyProfileId, irctcId, paymentId) => {
 
         if (typeof ticketId !== 'string' || !ticketId.trim()) {
             throw new Error('Invalid Ticket ID');
         }
 
-        // पता लगाओ कि कौन-सा Pair Browser खोल रहा है
         const pairEntry = [...ticketBookingWindows.entries()].find(
             ([id, entry]) =>
                 entry.window &&
@@ -708,7 +1612,9 @@ ipcMain.handle(
         await openIrctcBookingWindow(
             ticketId,
             proxyProfileId,
-            pairWindowId
+            pairWindowId,
+            irctcId,
+            paymentId
         );
 
         return true;
@@ -967,7 +1873,7 @@ ipcMain.handle('sabbole:tickets:get', (_event, id) => {
     return ticket;
 });
 
-ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfileId) => {
+ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfileId, irctcId, paymentId) => {
     if (typeof ticketId !== 'string' || !ticketId.trim()) {
         throw new Error('Invalid Ticket ID');
     }
@@ -992,6 +1898,45 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
     const [pairWindowId, pairData] = pairEntry;
     const pairNumber = pairData.pairNumber;
+    // Pair का Ticket और Selected IRCTC Profile Verify करो
+    if (pairData.ticketId !== ticketId) {
+        throw new Error('Ticket does not belong to this Pair.');
+    }
+
+    const selectedIrctcProfile = readProfiles().find(
+        profile => profile.id === irctcId
+    );
+
+    if (!selectedIrctcProfile) {
+        throw new Error('Selected IRCTC profile not found.');
+    }
+
+    const selectedPayment = readPaymentMethods().find(
+        payment => payment.id === paymentId
+    );
+
+    if (!selectedPayment) {
+        throw new Error('Selected Payment Method not found.');
+    }
+
+    if (pairData.selectedIrctcId !== irctcId) {
+        throw new Error('Selected IRCTC ID does not match this Pair.');
+    }
+
+    // Chrome के लिए वही Booking Data Structure
+    const bookingData = {
+        ticket: structuredClone(ticket),
+        irctcProfile: publicProfile(selectedIrctcProfile),
+        paymentMethod: structuredClone(selectedPayment),
+        pairNumber: pairData.pairNumber
+    };
+
+    console.log('[SABBOLE CHROME] Booking data prepared:', {
+        ticketId,
+        pairNumber,
+        irctcProfile: !!bookingData.irctcProfile,
+        paymentMethod: !!bookingData.paymentMethod
+    });
 
     // अगर SABBOLE Browser खुला है तो Chrome नहीं खुलेगा
     if (irctcBookingWindows.has(pairWindowId)) {
@@ -1005,14 +1950,30 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
     // हर Ticket और Pair का अपना स्थायी Chrome Profile
     const safeTicketId = ticketId.replace(/[^a-zA-Z0-9_-]/g, '_');
 
+    const profileSessionId =
+        `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
     const profilePath = path.join(
         app.getPath('userData'),
         'chrome-profiles',
-        `${safeTicketId}-pair-${pairNumber}`
+        `${safeTicketId}-pair-${pairNumber}-${profileSessionId}`
     );
 
     fs.mkdirSync(profilePath, { recursive: true });
+    // पुराने Chrome Debugging Port की File हटाओ
+    const debugPortFile = path.join(
+        profilePath,
+        'DevToolsActivePort'
+    );
 
+    try {
+        fs.unlinkSync(debugPortFile);
+        console.log('[SABBOLE CHROME] Old Debugging Port file removed.');
+    } catch (error) {
+        if (error.code !== 'ENOENT') {
+            throw error;
+        }
+    }
     const chromePath =
         'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
@@ -1027,8 +1988,10 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         `--user-data-dir=${profilePath}`,
         '--no-first-run',
         '--no-default-browser-check',
-        // '--new-window',
-        '--headless=new',
+        '--remote-debugging-port=0',
+        '--new-window',
+        // '--headless=new',
+        // '--headless=old',
         'https://www.irctc.co.in/'
     ];
     if (localProxy.proxyUrl) {
@@ -1053,23 +2016,37 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         chromeBookingProcesses.set(pairWindowId, processInfo);
 
         child.on('exit', async () => {
-            chromeBookingProcesses.delete(pairWindowId);
+        chromeBookingProcesses.delete(pairWindowId);
 
+        // Puppeteer Session साफ करो
+        const session = chromeAutomationSessions.get(pairWindowId);
+
+        if (session) {
             try {
-                await localProxy.close();
+                session.browser.disconnect();
             } catch (error) {
-                console.error('Proxy close error:', error);
+                console.error('[SABBOLE CHROME] Disconnect error:', error);
             }
 
-            const owner = ticketBookingWindows.get(pairWindowId);
+            chromeAutomationSessions.delete(pairWindowId);
+        }
 
-            if (owner?.window && !owner.window.isDestroyed()) {
-                owner.window.webContents.send(
-                    'sabbole:booking-window:closed'
-                );
-            }
-        });
+        try {
+            await localProxy.close();
+        } catch (error) {
+            console.error('Proxy close error:', error);
+        }
 
+        const owner = ticketBookingWindows.get(pairWindowId);
+
+        if (owner?.window && !owner.window.isDestroyed()) {
+            owner.window.webContents.send('sabbole:booking-window:closed');
+            owner.window.webContents.send(
+                'sabbole:pair:irctc-status',
+                'CHROME: CLOSED'
+            );
+        }
+    });
         child.on('error', async error => {
             console.error('Chrome launch error:', error);
 
@@ -1094,6 +2071,223 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             child.once('spawn', resolve);
             child.once('error', reject);
         });
+
+        // Chrome Debugging Port प्राप्त करो
+        const debugPort = await waitForChromeDebugPort(profilePath);
+
+        console.log('[SABBOLE CHROME] Debugging Port:', debugPort);
+        const debugFile = path.join(profilePath, 'DevToolsActivePort');
+
+        try {
+            const debugContent = await fs.promises.readFile(
+                debugFile,
+                'utf8'
+            );
+
+            console.log('[SABBOLE CHROME] DevToolsActivePort:', debugContent);
+        } catch (error) {
+            console.error('[SABBOLE CHROME] Debug file error:', error);
+        }
+        // Puppeteer को इसी Pair के Chrome से Connect करो
+        const browser = await puppeteer.connect({
+            browserURL: `http://127.0.0.1:${debugPort}`
+        });
+        const pageUserAgent = await browser.userAgent();
+
+        const normalUserAgent = pageUserAgent.replace(
+            'HeadlessChrome/',
+            'Chrome/'
+        );
+
+        console.log('[SABBOLE CHROME] Original User-Agent:', pageUserAgent);
+        console.log('[SABBOLE CHROME] Normal User-Agent:', normalUserAgent);
+        // Chrome का IRCTC Tab प्राप्त करो
+        let pages = await browser.pages();
+
+        let page = pages.find(p =>
+            p.url().includes('irctc.co.in')
+        );
+
+        if (!page) {
+            page = pages.find(p =>
+                p.url() === 'about:blank'
+            );
+        }
+
+        if (!page) {
+            page = await browser.newPage();
+        }
+        console.log(
+            '[SABBOLE PAGE USER-AGENT]',
+            await page.evaluate(() => navigator.userAgent)
+        );
+        // IRCTC Network Diagnostics
+        console.log('[SABBOLE NETWORK] Listeners Attached.');
+
+        page.on('requestfailed', request => {
+            console.log('[SABBOLE NETWORK FAILED]', {
+                url: request.url(),
+                error: request.failure()?.errorText
+            });
+        });
+
+        page.on('response', response => {
+            if (
+                response.url().includes('irctc.co.in') &&
+                response.status() >= 400
+            ) {
+                console.log('[SABBOLE NETWORK ERROR]', {
+                    url: response.url(),
+                    status: response.status()
+                });
+            }
+        });
+        // अगर खाली page मिला है तो IRCTC खोलो
+        if (!page.url().includes('irctc.co.in')) {
+
+            console.log(
+                '[SABBOLE CHROME] Opening IRCTC on selected page...'
+            );
+            await page.setUserAgent(normalUserAgent);
+            await page.setExtraHTTPHeaders({
+                'Accept-Language': 'en-US,en;q=0.9'
+            });
+            await page.goto('https://www.irctc.co.in/nget/train-search', {
+                waitUntil: 'domcontentloaded',
+                timeout: 120000
+            });
+        }
+
+        console.log(
+            '[SABBOLE CHROME] Selected Chrome Page:',
+            page.url()
+        );
+            // Chrome Page में Booking Data उपलब्ध कराओ
+            await page.evaluateOnNewDocument(data => {
+                window.__SABBOLE_BOOKING_DATA__ = data;
+            }, bookingData);
+
+            await page.evaluate(data => {
+                window.__SABBOLE_BOOKING_DATA__ = data;
+            }, bookingData);
+
+            console.log('[SABBOLE CHROME] Booking data injected.');
+        // Pair Window में Live Status भेजने का Function
+        const sendChromePairStatus = message => {
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (owner?.window && !owner.window.isDestroyed()) {
+                owner.window.webContents.send(
+                    'sabbole:pair:irctc-status',
+                    message
+                );
+            }
+        };
+
+        // Chrome Page Loading Status
+        page.on('domcontentloaded', async () => {
+            sendChromePairStatus('CHROME: IRCTC PAGE LOADED');
+        });
+
+        page.on('load', async () => {
+            try {
+                const pageTitle = await page.title();
+
+                sendChromePairStatus(
+                    `CHROME PAGE: ${pageTitle || 'IRCTC'}`
+                );
+            } catch (error) {
+                console.error('[SABBOLE CHROME] Title error:', error);
+            }
+        });
+
+        // Chrome में URL बदलने पर Status
+        page.on('framenavigated', frame => {
+            if (frame === page.mainFrame()) {
+                const url = frame.url();
+
+                if (url.includes('/nget/train-search')) {
+                    sendChromePairStatus('CHROME: JOURNEY SEARCH PAGE');
+                } else {
+                    sendChromePairStatus(`CHROME: ${url}`);
+                }
+            }
+        });
+
+        // Pair के लिए Chrome Automation Session सुरक्षित रखो
+        chromeAutomationSessions.set(pairWindowId, {
+            browser,
+            page,
+            debugPort,
+            profilePath
+        });
+
+        sendChromePairStatus('CHROME: PUPPETEER CONNECTED');
+        // IRCTC Page पूरी तरह Load होने का इंतजार
+        // IRCTC Journey Search Page आने का इंतजार
+        console.log('[SABBOLE CHROME] Waiting for IRCTC Journey Page...');
+        // Current Chrome Page Diagnostic
+        try {
+            const pageInfo = await page.evaluate(() => ({
+                url: location.href,
+                title: document.title,
+                readyState: document.readyState,
+                bodyText: document.body?.innerText?.slice(0, 800) || '',
+                viewport: `${window.innerWidth}x${window.innerHeight}`
+            }));
+
+            console.log(
+                '[SABBOLE CHROME] Current Page Info:',
+                pageInfo
+            );
+
+        } catch (error) {
+            console.error(
+                '[SABBOLE CHROME] Page Diagnostic Error:',
+                error.message
+            );
+        }
+        await page.waitForFunction(
+            () => {
+
+                const correctPage = location.href.includes(
+                    '/nget/train-search'
+                );
+
+                const journeyForm = document.querySelector(
+                    'app-jp-input form'
+                );
+
+                const fromInput = journeyForm?.querySelector(
+                    'input#origin'
+                );
+
+                const toInput = journeyForm?.querySelector(
+                    'input#destination'
+                );
+
+                return correctPage &&
+                    !!journeyForm &&
+                    !!fromInput &&
+                    !!toInput;
+
+            },
+            { timeout: 120000 }
+        );
+
+        console.log('[SABBOLE CHROME] Journey Page and Login Button ready.');
+
+        // Login Automation शुरू
+        await startChromeIrctcLoginFlow(
+            page,
+            bookingData,
+            sendChromePairStatus
+        );
+        console.log('[SABBOLE CHROME] Puppeteer connected:', pairWindowId);
+
+        console.log('[SABBOLE CHROME] Puppeteer connected:', pairWindowId);
+
+        return true;
 
         return true;
 

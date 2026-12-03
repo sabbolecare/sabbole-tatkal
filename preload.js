@@ -43,12 +43,31 @@ contextBridge.exposeInMainWorld('sabbole', {
     openTicketBooking: ticketId => ipcRenderer.invoke('sabbole:open-ticket-booking', ticketId),
     setPairIdSelection: id =>
     ipcRenderer.invoke('sabbole:pair:set-id-selection', id),
-    openIrctcBooking: (ticketId, proxyProfileId) =>
-        ipcRenderer.invoke('sabbole:open-irctc-booking', ticketId, proxyProfileId),
+    openIrctcBooking: (ticketId, proxyProfileId, irctcId, paymentId) =>
+    ipcRenderer.invoke(
+        'sabbole:open-irctc-booking',
+        ticketId,
+        proxyProfileId,
+        irctcId,
+        paymentId
+    ),
 
-    openChromeBooking: (ticketId, proxyProfileId) =>
-        ipcRenderer.invoke('sabbole:open-chrome-booking', ticketId, proxyProfileId),
+    openChromeBooking: (ticketId, proxyProfileId, irctcId, paymentId) =>
+    ipcRenderer.invoke(
+        'sabbole:open-chrome-booking',
+        ticketId,
+        proxyProfileId,
+        irctcId,
+        paymentId
+    ),
+    onIrctcStatus: callback => {
+        const listener = (_event, data) => callback(data);
+        ipcRenderer.on('sabbole:pair:irctc-status', listener);
 
+        return () => {
+            ipcRenderer.removeListener('sabbole:pair:irctc-status', listener);
+        };
+    },
     onBookingWindowClosed: callback => {
         const listener = () => callback();
         ipcRenderer.on('sabbole:booking-window:closed', listener);
