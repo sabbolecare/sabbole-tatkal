@@ -3372,8 +3372,8 @@ function openUpdatePrompt(info) {
     const { screen } = require('electron');
     const workArea = screen.getPrimaryDisplay().workArea;
 
-    const popupWidth = 450;
-    const popupHeight = 500;
+    const popupWidth = 400;
+    const popupHeight = 400;
 
     updateWindow = new BrowserWindow({
         width: popupWidth,
