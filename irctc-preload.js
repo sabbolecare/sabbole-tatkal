@@ -5,7 +5,8 @@ let bookingData = null;
 let loginFlowStarted = false;
 let journeyFlowStarted = false;
 let finalBookingClicked = false;
-// स्क्रीन पर वास्तव में दिखाई देने वाला Continue Button ढूंढना
+let reviewBookingWatcherStarted = false;
+// Screen size ke hisaab se visible Continue button dhoondhna
 function getVisibleContinueButton() {
     const buttons = Array.from(
         document.querySelectorAll(
@@ -18,6 +19,7 @@ function getVisibleContinueButton() {
         const rect = button.getBoundingClientRect();
 
         return (
+            button.innerText.trim().toLowerCase() === 'continue' &&
             style.display !== 'none' &&
             style.visibility !== 'hidden' &&
             Number(style.opacity) > 0 &&
@@ -31,8 +33,80 @@ function getVisibleContinueButton() {
         );
     }) || null;
 }
-// किसी element के आने तक इंतजार
+// Review Booking page par Continue button click karna
+async function clickReviewBookingContinueButton() {
+    console.log('[SABBOLE REVIEW] Checking Review Booking page...');
 
+    if (window.location.pathname !== '/nget/booking/reviewBooking') {
+        console.log('[SABBOLE REVIEW] Review Booking page not detected.');
+        return false;
+    }
+
+    const button = getVisibleContinueButton();
+
+    if (!button) {
+        console.log('[SABBOLE REVIEW] Continue button not found.');
+        return false;
+    }
+
+    console.log('[SABBOLE REVIEW] Continue button found.');
+
+    button.click();
+
+    console.log('[SABBOLE REVIEW] Continue button clicked.');
+
+    return true;
+}
+// Review Booking page ko bina reload detect karna
+function startReviewBookingWatcher() {
+    if (reviewBookingWatcherStarted) return;
+
+    reviewBookingWatcherStarted = true;
+
+    console.log('[SABBOLE REVIEW] Waiting for Review Booking page...');
+
+    const reviewWatcher = setInterval(async () => {
+
+        if (
+            window.location.pathname !==
+            '/nget/booking/reviewBooking'
+        ) {
+            return;
+        }
+
+        const button = getVisibleContinueButton();
+
+        if (!button) {
+            console.log('[SABBOLE REVIEW] Waiting for Continue button...');
+            return;
+        }
+
+        clearInterval(reviewWatcher);
+
+        await clickReviewBookingContinueButton();
+
+    }, 500);
+}
+// Passenger Details page ka visible Continue button click karna
+async function clickPassengerContinueButton() {
+    console.log('[SABBOLE CONTINUE] Searching for visible Continue button...');
+
+    const button = getVisibleContinueButton();
+
+    if (!button) {
+        console.log('[SABBOLE CONTINUE] Visible Continue button not found.');
+        return false;
+    }
+
+    console.log('[SABBOLE CONTINUE] Button found:', button.innerText.trim());
+
+    button.click();
+
+    console.log('[SABBOLE CONTINUE] Continue button clicked.');
+
+    return true;
+}
+// किसी element के आने तक इंतजार
 async function waitForElement(selector, timeout = 30000, text = '') {
     console.log('[SABBOLE WAIT] Searching:', selector, text);
 
@@ -231,13 +305,20 @@ async function fillPassengerDetails() {
     const berthSelects = document.querySelectorAll(
         'select[formcontrolname="passengerBerthChoice"]'
     );
-
+    const foodSelects = Array.from(
+        document.querySelectorAll('select')
+    ).filter(select =>
+        Array.from(select.options).some(option =>
+            /Catering Service Option/i.test(option.textContent)
+        )
+    );
     if (
         passengers.length === 0 ||
         nameInputs.length < passengers.length ||
         ageInputs.length < passengers.length ||
         genderSelects.length < passengers.length ||
-        berthSelects.length < passengers.length
+        berthSelects.length < passengers.length ||
+        foodSelects.length < passengers.length
     ) {
         console.log('[SABBOLE PASSENGER] Passenger fields are incomplete.');
         return false;
@@ -277,7 +358,54 @@ async function fillPassengerDetails() {
         console.log(
             `[SABBOLE PASSENGER] Passenger ${i + 1} details filled.`
         );
+        // Passenger Food Preference Select
+        const foodSelect = foodSelects[i];
 
+        const foodValueMap = {
+            'veg': 'V',
+            'non veg': 'N',
+            'non-veg': 'N',
+            'jain': 'J',
+            'jain meal': 'J',
+            'veg (diabetic)': 'F',
+            'non veg (diabetic)': 'G'
+        };
+
+        const savedFood = String(passenger.foodChoice || '')
+            .trim()
+            .toLowerCase();
+
+        const foodValue = foodValueMap[savedFood];
+
+        if (foodSelect && foodValue) {
+            const selected = setPassengerSelectValue(
+                foodSelect,
+                foodValue
+            );
+
+            console.log(
+                `[SABBOLE PASSENGER] Passenger ${i + 1} Food:`,
+                {
+                    savedFood,
+                    expectedValue: foodValue,
+                    actualValue: foodSelect.value,
+                    selected
+                }
+            );
+        } else {
+            console.log(
+                `[SABBOLE PASSENGER] Food preference not selected:`,
+                {
+                    passenger: i + 1,
+                    savedFood,
+                    foodSelectFound: Boolean(foodSelect)
+                }
+            );
+        }
+
+        console.log(
+            `[SABBOLE PASSENGER] Passenger ${i + 1} details filled.`
+        );
         await new Promise(resolve => setTimeout(resolve, 200));
     }
     // Mobile Number भरना
@@ -353,7 +481,35 @@ async function fillPassengerDetails() {
 
     if (loyaltyRadio) {
         loyaltyRadio.click();
-        console.log('[SABBOLE PASSENGER] Payment Preference:', bookingData.ticket.paymentPreference);
+        // Payment Mode को saved paymentPreference के अनुसार चुनना
+        const paymentMethodCode = String(
+            bookingData?.ticket?.paymentPreference || ''
+        ).trim().toUpperCase();
+
+        const isUpiMethod = paymentMethodCode.includes('UPI');
+
+        // UPI = 2, अन्य सभी = 3
+        const paymentTypeValue = isUpiMethod ? '2' : '3';
+
+        const paymentRadio = document.querySelector(
+            `input[name="paymentType"][value="${paymentTypeValue}"]`
+        );
+
+        if (paymentRadio) {
+            if (!paymentRadio.checked) {
+                paymentRadio.click();
+            }
+
+            console.log(
+                '[SABBOLE PASSENGER] Payment Mode Selected:',
+                isUpiMethod ? 'BHIM/UPI' : 'Credit/Debit Cards and Others'
+            );
+        } else {
+            console.log(
+                '[SABBOLE PASSENGER] Payment radio not found:',
+                paymentTypeValue
+            );
+        }
         console.log('[SABBOLE PASSENGER] Loyalty Points: Skip selected.');
     } else {
         console.log('[SABBOLE PASSENGER] Loyalty Skip option not found.');
@@ -361,6 +517,45 @@ async function fillPassengerDetails() {
     console.log('[SABBOLE PASSENGER] All passenger details filled.');
 
     return true;
+}
+// IRCTC Train Date को सही तरीके से पहचानना
+function isMatchingTrainDateCell(element, formattedDate) {
+    if (!element || !formattedDate) return false;
+
+    const normalizeDate = value => {
+        const firstLine = String(value || '')
+            .trim()
+            .split('\n')[0]
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const match = firstLine.match(
+            /^([A-Za-z]{3}),\s*(\d{1,2})\s+([A-Za-z]{3})$/
+        );
+
+        if (!match) return '';
+
+        const [, weekday, day, month] = match;
+
+        return [
+            weekday.toUpperCase(),
+            Number(day),
+            month.toUpperCase()
+        ].join('|');
+    };
+
+    const actualDate = normalizeDate(
+        element.querySelector('div')?.innerText ||
+        element.innerText
+    );
+
+    const expectedDate = normalizeDate(formattedDate);
+
+    return Boolean(
+        actualDate &&
+        expectedDate &&
+        actualDate === expectedDate
+    );
 }
 // SABBOLE में Class, Journey Date और Book Now को Retry करना
 async function retryDateAndBookNow(
@@ -377,15 +572,36 @@ async function retryDateAndBookNow(
             `[SABBOLE BOOKING] Attempt ${attempt}/${maxAttempts}`
         );
 
-        // STEP 1: दोबारा Class पर क्लिक
+        // STEP 1: Saved Travel Class पर दोबारा क्लिक
         if (!classContainer || !classContainer.isConnected) {
             console.log('[SABBOLE BOOKING] Class element not available.');
             return false;
         }
 
+        const expectedClass = String(
+            bookingData?.ticket?.travelClass || ''
+        ).trim().toUpperCase();
+
+        const actualClass = classContainer.innerText
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toUpperCase();
+
+        if (!actualClass.includes(expectedClass)) {
+            console.log('[SABBOLE BOOKING] Class mismatch. Retry stopped.', {
+                expectedClass,
+                actualClass
+            });
+
+            return false;
+        }
+
         classContainer.click();
 
-        console.log('[SABBOLE BOOKING] Class clicked again.');
+        console.log(
+            '[SABBOLE BOOKING] Saved Travel Class clicked again:',
+            expectedClass
+        );
 
         // STEP 2: Loader पूरी तरह हटने का इंतजार
         let loaderStart = Date.now();
@@ -420,7 +636,7 @@ async function retryDateAndBookNow(
                 'div div table td div.pre-avl'
             )
         ).find(element =>
-            element.querySelector('div')?.innerText.trim() === formattedDate
+            isMatchingTrainDateCell(element, formattedDate)
         );
 
         if (!dateCell) {
@@ -832,29 +1048,65 @@ async function fillJourneyStations(form) {
                 '[SABBOLE JOURNEY] Matching Train Details:',
                 matchedTrain.innerText.trim()
             );
-            // STEP 4: Matching Train में Sleeper Class का विवरण देखना
-            const sleeperSection = Array.from(
+            // STEP 4: Saved Travel Class के अनुसार Matching Train में Class ढूंढना
+            const selectedTravelClass = String(
+                bookingData?.ticket?.travelClass || ''
+            ).trim();
+
+            console.log(
+                '[SABBOLE JOURNEY] Travel Class To Select:',
+                selectedTravelClass
+            );
+
+            const classSection = Array.from(
                 matchedTrain.querySelectorAll('*')
             ).find(element =>
                 element.children.length === 0 &&
-                element.innerText.trim() === 'Sleeper (SL)'
+                element.innerText.trim().toUpperCase() ===
+                    selectedTravelClass.toUpperCase()
             );
 
             console.log(
-                '[SABBOLE JOURNEY] Sleeper Class Element:',
-                sleeperSection
+                '[SABBOLE JOURNEY] Selected Class Element:',
+                classSection
             );
 
             console.log(
-                '[SABBOLE JOURNEY] Sleeper Parent Details:',
-                sleeperSection?.parentElement?.parentElement?.innerText || 'Not Found'
+                '[SABBOLE JOURNEY] Selected Class Parent Details:',
+                classSection?.parentElement?.parentElement?.innerText || 'Not Found'
             );
-            const sleeperContainer = sleeperSection?.parentElement?.parentElement;
-            // STEP 5: Sleeper Class पर क्लिक करना
-            if (sleeperContainer) {
-                console.log('[SABBOLE JOURNEY] Clicking Sleeper Class...');
 
-                sleeperContainer.click();
+            const classContainer =
+                classSection?.parentElement?.parentElement;
+                if (!classContainer) {
+                    console.log(
+                        '[SABBOLE JOURNEY] Required Travel Class not found:',
+                        selectedTravelClass
+                    );
+
+                    console.log(
+                        '[SABBOLE JOURNEY] Available Classes:',
+                        Array.from(
+                            matchedTrain.querySelectorAll('*')
+                        )
+                        .filter(element =>
+                            element.children.length === 0 &&
+                            element.innerText.trim()
+                        )
+                        .map(element => element.innerText.trim())
+                        .filter(text => /\([A-Z0-9]+\)/.test(text))
+                    );
+
+                    return false;
+                }
+            // STEP 5: Saved Travel Class पर क्लिक करना
+            if (classContainer) {
+                console.log(
+                    '[SABBOLE JOURNEY] Clicking Selected Class:',
+                    selectedTravelClass
+                );
+
+                classContainer.click();
 
                 await new Promise(resolve => setTimeout(resolve, 2000));
 
@@ -897,7 +1149,7 @@ async function fillJourneyStations(form) {
                     const dateCell = Array.from(
                         matchedTrain.querySelectorAll('div div table td div.pre-avl')
                     ).find(element =>
-                        element.querySelector('div')?.innerText.trim() === formattedDate
+                        isMatchingTrainDateCell(element, formattedDate)
                     );
 
                     if (dateCell) {
@@ -937,7 +1189,7 @@ async function fillJourneyStations(form) {
 
                             bookClicked = await retryDateAndBookNow(
                                 matchedTrain,
-                                sleeperContainer,
+                                classContainer,
                                 formattedDate,
                                 5
                             );
@@ -961,6 +1213,17 @@ async function fillJourneyStations(form) {
 
                                     if (passengersFilled) {
                                         console.log('[SABBOLE PASSENGER] All passenger details entered.');
+
+                                        await new Promise(resolve => setTimeout(resolve, 1000));
+                                        startReviewBookingWatcher();
+                                        const continueClicked = await clickPassengerContinueButton();
+
+                                        if (continueClicked) {
+                                            console.log('[SABBOLE CONTINUE] Passenger Continue step completed.');
+                                        } else {
+                                            console.log('[SABBOLE CONTINUE] Continue button click skipped.');
+                                        }
+
                                     } else {
                                         console.log('[SABBOLE PASSENGER] Passenger details could not be filled.');
                                     }
@@ -990,8 +1253,8 @@ async function fillJourneyStations(form) {
 
             }
             console.log(
-                '[SABBOLE JOURNEY] Sleeper Container HTML:',
-                sleeperContainer?.outerHTML || 'Not Found'
+                '[SABBOLE JOURNEY] Selected Class Container HTML:',
+                classContainer?.outerHTML || 'Not Found'
             );
         } else {
             console.log(
