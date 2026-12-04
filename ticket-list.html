@@ -75,6 +75,37 @@ table{width:100%;border-collapse:collapse;font-size:12px;min-width:650px}th,td{t
 const wrap=document.getElementById('tableWrap');
 const count=document.getElementById('count');
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function getClassCode(value) {
+    const map = {
+        'AC First Class (1A)': '1A',
+        'AC 2 Tier (2A)': '2A',
+        'AC 3 Tier (3A)': '3A',
+        'AC 3 Economy (3E)': '3E',
+        'Sleeper (SL)': 'SL',
+        'Second Sitting (2S)': '2S',
+        'AC Chair car (CC)': 'CC',
+        'Vistadome AC (EV)': 'EV',
+        'Exec. Chair Car (EC)': 'EC',
+        'Anubhuti Class (EA)': 'EA',
+        'First Class (FC)': 'FC',
+        'Vistadome Chair Car (VC)': 'VC',
+        'Visatodome Non Ac (VS)': 'VS'
+    };
+
+    return map[value] || value || '-';
+}
+
+function getQuotaCode(value) {
+    const map = {
+        'GENERAL': 'GN',
+        'TATKAL': 'TQ',
+        'PREMIUM TATKAL': 'PT',
+        'LADIES': 'LD',
+        'LOWER BERTH/SR.CITIZEN': 'SR'
+    };
+
+    return map[String(value || '').toUpperCase()] || value || '-';
+}
 async function load(){
  try{
   const tickets=await window.sabboleTickets.list();
@@ -86,11 +117,15 @@ async function load(){
     <td>${esc(t.fromStation)} → ${esc(t.toStation)}</td>
     <td>${esc(t.journeyDate)}</td>
     <td>${esc(t.passengerName)}</td>
-    <td>${esc(t.travelClass)} / ${esc(t.quota)}</td>
+    <td>${esc(getClassCode(t.travelClass))} / ${esc(getQuotaCode(t.quota))}</td>
     <td><div class="actions"><button class="primary" data-book="${esc(t.id)}">Book</button><button class="secondary" data-edit="${esc(t.id)}">Edit</button><button class="danger" data-delete="${esc(t.id)}">Delete</button></div></td>
    </tr>`).join('')
   }</tbody></table>`;
-  wrap.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>window.sabbole.openNewTicket(b.dataset.edit)));
+  wrap.querySelectorAll('[data-edit]').forEach(b =>
+    b.addEventListener('click', () =>
+        window.sabbole.openNewTicket(b.dataset.edit, 'ticket-list')
+    )
+);
   wrap.querySelectorAll('[data-book]').forEach(b =>
     b.addEventListener('click', () =>
         window.sabbole.openTicketBooking(b.dataset.book)
@@ -102,7 +137,7 @@ async function load(){
   }));
  }catch(e){wrap.innerHTML='<div class="empty">Could not load saved tickets.</div>';}
 }
-document.getElementById('newBtn').addEventListener('click',()=>window.sabbole.openNewTicket());
+document.getElementById('newBtn').addEventListener('click',()=>window.sabbole.openNewTicket(null, 'ticket-list'));
 // Apply saved theme
 async function applyNewTicketTheme() {
     try {

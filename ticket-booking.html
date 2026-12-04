@@ -401,15 +401,50 @@ function fillTicket(ticket) {
     const from = ticket.fromStationCode || ticket.fromStation || '-';
     const to = ticket.toStationCode || ticket.toStation || '-';
     const trainNumber = ticket.trainNumber || '-';
-    const travelClass = ticket.travelClass || '-';
-    const quota = ticket.quota || '-';
 
-    $('stationHeading').textContent = from + ' - ' + to + ' ['+trainNumber+']';
+    function getClassCode(value) {
+        const map = {
+            'AC First Class (1A)': '1A',
+            'AC 2 Tier (2A)': '2A',
+            'AC 3 Tier (3A)': '3A',
+            'AC 3 Economy (3E)': '3E',
+            'Sleeper (SL)': 'SL',
+            'Second Sitting (2S)': '2S',
+            'AC Chair car (CC)': 'CC',
+            'Vistadome AC (EV)': 'EV',
+            'Exec. Chair Car (EC)': 'EC',
+            'Anubhuti Class (EA)': 'EA',
+            'First Class (FC)': 'FC',
+            'Vistadome Chair Car (VC)': 'VC',
+            'Visatodome Non Ac (VS)': 'VS'
+        };
 
-    $('classQuota').textContent = travelClass+':'+quota;
+        return map[value] || value || '-';
+    }
+
+    function getQuotaCode(value) {
+        const map = {
+            'GENERAL': 'GN',
+            'TATKAL': 'TQ',
+            'PREMIUM TATKAL': 'PT',
+            'LADIES': 'LD',
+            'LOWER BERTH/SR.CITIZEN': 'SR'
+        };
+
+        return map[String(value || '').toUpperCase()] || value || '-';
+    }
+
+    const travelClass = getClassCode(ticket.travelClass);
+    const quota = getQuotaCode(ticket.quota);
+
+    $('stationHeading').textContent =
+        from + ' - ' + to + ' [' + trainNumber + ']';
+
+    $('classQuota').textContent = travelClass + ':' + quota;
     $('dateInfo').textContent = ticket.journeyDate || '-';
 
     $('proxyProfileId').value = ticket.proxyProfileId || '';
+
     const paymentSelect = $('paymentProfileId');
 
     const savedPayment = Array.from(paymentSelect.options).find(

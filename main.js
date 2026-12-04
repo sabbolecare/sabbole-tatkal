@@ -753,11 +753,323 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
         });
 
         console.log(
-            '[SABBOLE CHROME] Search Trains Button Focused.'
+            '[SABBOLE CHROME] Search Trains Button Clicked. Waiting for Train List...'
+        );
+
+        sendStatus('CHROME: WAITING FOR TRAIN LIST PAGE');
+
+        await page.waitForFunction(() => {
+
+            return (
+                location.href.includes('/nget/booking/train-list') &&
+                document.querySelector('#divMain > div > app-train-list')
+            );
+
+        }, {
+            timeout: 60000,
+            polling: 250
+        });
+
+        await page.waitForFunction(() => {
+
+            const trainList = document.querySelector(
+                '#divMain > div > app-train-list'
+            );
+
+            return trainList &&
+                trainList.querySelectorAll(
+                    '.tbis-div app-train-avl-enq'
+                ).length > 0;
+
+        }, {
+            timeout: 60000,
+            polling: 250
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Train List Page Loaded Successfully.'
+        );
+
+        sendStatus('CHROME: TRAIN LIST PAGE LOADED');
+        // STEP 10: Saved Train Number Check
+
+        const savedTrainNumber = String(
+            bookingData?.ticket?.trainNumber || ''
+        ).trim();
+
+        if (!/^\d{5}$/.test(savedTrainNumber)) {
+            throw new Error(
+                `Invalid or missing Train Number: ${savedTrainNumber}`
+            );
+        }
+
+        const trainCheck = await page.evaluate((trainNumber) => {
+
+            // const trainItems = Array.from(
+            //     document.querySelectorAll(
+            //         '#divMain > div > app-train-list .tbis-div app-train-avl-enq'
+            //     )
+            // );
+            const trainItems = Array.from(
+                document.querySelectorAll('app-train-avl-enq')
+            );
+            const matchedTrain = trainItems.find(item => {
+
+                const heading = item.querySelector('div.train-heading');
+
+                if (!heading) return false;
+
+                const match = heading.innerText.match(/\b\d{5}\b/);
+
+                return match && match[0] === trainNumber;
+            });
+
+            return {
+                found: !!matchedTrain,
+                trainNumber,
+                totalTrains: trainItems.length
+            };
+
+        }, savedTrainNumber);
+
+        console.log(
+            '[SABBOLE CHROME] Train Number Check:',
+            trainCheck
+        );
+
+        if (!trainCheck.found) {
+
+            sendStatus(
+                `CHROME: TRAIN ${savedTrainNumber} NOT FOUND`
+            );
+
+            throw new Error(
+                `Train Number ${savedTrainNumber} not found.`
+            );
+        }
+
+        console.log(
+            '[SABBOLE CHROME] Saved Train Number Found:',
+            savedTrainNumber
+        );
+        // STEP 11: Saved Class Availability Check
+
+        const savedClass = String(
+            bookingData?.ticket?.travelClass || ''
+        ).trim();
+
+        const classMatch = savedClass.match(/\(([^)]+)\)\s*$/);
+
+        const savedClassCode = (
+            classMatch ? classMatch[1] : savedClass
+        ).trim().toUpperCase();
+
+        if (!savedClassCode) {
+            throw new Error('Saved Travel Class missing.');
+        }
+
+        const classCheck = await page.evaluate(({
+            trainNumber,
+            classCode
+        }) => {
+
+            const trainItems = Array.from(
+                document.querySelectorAll(
+                    '#divMain > div > app-train-list .tbis-div app-train-avl-enq'
+                )
+            );
+
+            const selectedTrain = trainItems.find(item => {
+
+                const heading = item.querySelector('div.train-heading');
+
+                if (!heading) return false;
+
+                const match = heading.innerText.match(/\b\d{5}\b/);
+
+                return match && match[0] === trainNumber;
+            });
+
+            if (!selectedTrain) {
+                return {
+                    found: false,
+                    message: 'Saved train not found.'
+                };
+            }
+
+            const classCells = Array.from(
+                selectedTrain.querySelectorAll('table tr td div.pre-avl')
+            );
+
+            const matchedCell = classCells.find(cell => {
+
+                const label = cell.querySelector('div strong');
+
+                return (
+                    label?.innerText.trim().toUpperCase() === classCode
+                );
+            });
+
+            return {
+                found: !!matchedCell,
+                trainNumber,
+                classCode,
+                availableClasses: classCells.map(cell =>
+                    cell.querySelector('div strong')?.innerText.trim() || ''
+                )
+            };
+
+        }, {
+            trainNumber: savedTrainNumber,
+            classCode: savedClassCode
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Class Availability Check:',
+            classCheck
+        );
+
+        if (!classCheck.found) {
+
+            sendStatus(
+                `CHROME: CLASS ${savedClassCode} NOT FOUND IN TRAIN ${savedTrainNumber}`
+            );
+
+            throw new Error(
+                `Class ${savedClassCode} not found in Train ${savedTrainNumber}.`
+            );
+        }
+
+        console.log(
+            '[SABBOLE CHROME] Saved Class Found:',
+            savedClassCode
         );
 
         sendStatus(
-            'CHROME: JOURNEY DETAILS FILLED - SEARCH TRAINS READY'
+            `CHROME: TRAIN ${savedTrainNumber} AND CLASS ${savedClassCode} FOUND`
+        );
+        // STEP 12: Select Saved Train Class
+
+        const classSelected = await page.evaluate(({
+            trainNumber,
+            classCode
+        }) => {
+
+            const trainItems = Array.from(
+                document.querySelectorAll(
+                    '#divMain > div > app-train-list .tbis-div app-train-avl-enq'
+                )
+            );
+
+            const selectedTrain = trainItems.find(item => {
+
+                const heading = item.querySelector('div.train-heading');
+
+                if (!heading) return false;
+
+                const match = heading.innerText.match(/\b\d{5}\b/);
+
+                return match && match[0] === trainNumber;
+            });
+
+            if (!selectedTrain) {
+                return 'TRAIN_NOT_FOUND';
+            }
+
+            const classCell = Array.from(
+                selectedTrain.querySelectorAll(
+                    'table tr td div.pre-avl'
+                )
+            ).find(cell =>
+                cell.querySelector('div strong')
+                    ?.innerText.trim().toUpperCase() === classCode
+            );
+
+            if (!classCell) {
+                return 'CLASS_NOT_FOUND';
+            }
+
+            classCell.click();
+
+            return 'CLASS_CLICKED';
+
+        }, {
+            trainNumber: savedTrainNumber,
+            classCode: savedClassCode
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Class Selection Result:',
+            classSelected
+        );
+
+        if (classSelected !== 'CLASS_CLICKED') {
+            throw new Error(
+                `Saved class selection failed: ${classSelected}`
+            );
+        }
+
+        sendStatus(
+            `CHROME: CLASS ${savedClassCode} SELECTED`
+        );
+        // STEP 13: Wait for Journey Date Availability
+
+        await page.waitForFunction(({
+            trainNumber,
+            classCode
+        }) => {
+
+            const trainItems = Array.from(
+                document.querySelectorAll(
+                    '#divMain > div > app-train-list .tbis-div app-train-avl-enq'
+                )
+            );
+
+            const selectedTrain = trainItems.find(item => {
+
+                const heading = item.querySelector('div.train-heading');
+
+                if (!heading) return false;
+
+                const match = heading.innerText.match(/\b\d{5}\b/);
+
+                return match && match[0] === trainNumber;
+            });
+
+            if (!selectedTrain) return false;
+
+            const classCell = Array.from(
+                selectedTrain.querySelectorAll(
+                    'table tr td div.pre-avl'
+                )
+            ).find(cell =>
+                cell.querySelector('div strong')
+                    ?.innerText.trim().toUpperCase() === classCode
+            );
+
+            if (!classCell) return false;
+
+            return !!classCell.querySelector(
+                'input, button, .pre-avl, .avl'
+            ) || classCell.getClientRects().length > 0;
+
+        }, {
+            timeout: 15000,
+            polling: 250
+        }, {
+            trainNumber: savedTrainNumber,
+            classCode: savedClassCode
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Selected Class Availability Section Ready.'
+        );
+
+        sendStatus(
+            `CHROME: CLASS ${savedClassCode} AVAILABILITY SECTION READY`
+        );
+        sendStatus(
+            `CHROME: TRAIN ${savedTrainNumber} FOUND`
         );
     } catch (error) {
 
@@ -951,7 +1263,8 @@ function createMainWindow() {
         frame: false,
         show: false
     }, 'dashboard.html');
-
+    // Dashboard ko hamesha sabhi normal windows ke upar rakho
+    mainWindow.setAlwaysOnTop(true, 'screen-saver');
     // DASHBOARD READY - CLOSE LOADING WINDOW
     mainWindow.once('ready-to-show', () => {
         mainReady = true;
@@ -1032,7 +1345,26 @@ function openSingleton(current, setter, options, file) {
     setter(win);
     return win;
 }
+function closeManagerWindows(options = {}) {
 
+    const keepTicketList = options.keepTicketList === true;
+
+    const windowsToClose = [
+        ticketWindow,
+        keepTicketList ? null : ticketListWindow,
+        idWindow,
+        proxyWindow,
+        paymentWindow,
+        settingsWindow
+    ];
+
+    for (const win of windowsToClose) {
+
+        if (win && !win.isDestroyed()) {
+            win.close();
+        }
+    }
+}
 function openIdWindow() {
     idWindow = openSingleton(idWindow, value => { idWindow = value; }, {
         width: 820, height: 650, minWidth: 250, minHeight: 500,
@@ -1198,7 +1530,9 @@ function createNewPairWindow(
         x: pairX,
         y: pairY
     }, 'ticket-booking.html');
-    newWindow.setAlwaysOnTop(true);
+    newWindow.setAlwaysOnTop(true, 'screen-saver');
+    newWindow.show();
+    newWindow.focus();
 
 // सभी टिकटों के खुले Pair में इस्तेमाल हो रही IDs
 const usedIrctcIds = new Set(
@@ -1391,7 +1725,7 @@ async function openIrctcBookingWindow(
         height: 768,
         minWidth: 300,
         minHeight: 400,
-        show: false,
+        // show: false,
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
         webPreferences: {
@@ -1585,9 +1919,43 @@ function openSettingsWindow() {
         title: 'SABBOLE Tatkal - Settings'
     }, 'settings-manager.html');
 }
-ipcMain.handle('sabbole:open-id-manager', () => { openIdWindow(); return true; });
-ipcMain.handle('sabbole:open-new-ticket', (_event, ticketId) => { openNewTicketWindow(typeof ticketId === 'string' ? ticketId : null); return true; });
-ipcMain.handle('sabbole:open-ticket-list', () => { openTicketListWindow(); return true; });
+ipcMain.handle('sabbole:open-id-manager', () => {
+
+    closeManagerWindows();
+
+    openIdWindow();
+
+    return true;
+});
+ipcMain.handle('sabbole:open-new-ticket', (_event, ticketId, source) => {
+
+    if (source === 'ticket-list') {
+        // Ticket List ko khula rehne do
+        closeManagerWindows({
+            keepTicketList: true
+        });
+    } else {
+        // Dashboard se khulne par sabhi manager windows close
+        closeManagerWindows();
+    }
+
+    openNewTicketWindow(
+        typeof ticketId === 'string' ? ticketId : null
+    );
+
+    return true;
+});
+ipcMain.handle('sabbole:open-ticket-list', () => {
+
+    // Ticket List ko khula rehne do, baaki manager windows close karo
+    closeManagerWindows({
+        keepTicketList: true
+    });
+
+    openTicketListWindow();
+
+    return true;
+});
 ipcMain.handle(
     'sabbole:open-irctc-booking',
     async (event, ticketId, proxyProfileId, irctcId, paymentId) => {
@@ -1677,13 +2045,30 @@ ipcMain.handle('sabbole:close-ticket-booking', (event) => {
     return true;
 });
 
-ipcMain.handle('sabbole:open-proxy-manager', () => { openProxyWindow(); return true; });
-ipcMain.handle('sabbole:open-payment-manager', () => { openPaymentWindow(); return true; });
-ipcMain.handle('sabbole:open-settings', () => {
-    openSettingsWindow();
+ipcMain.handle('sabbole:open-proxy-manager', () => {
+
+    closeManagerWindows();
+
+    openProxyWindow();
+
     return true;
 });
+ipcMain.handle('sabbole:open-payment-manager', () => {
 
+    closeManagerWindows();
+
+    openPaymentWindow();
+
+    return true;
+});
+ipcMain.handle('sabbole:open-settings', () => {
+
+    closeManagerWindows();
+
+    openSettingsWindow();
+
+    return true;
+});
 ipcMain.handle('sabbole:ids:list', () => readProfiles().map(publicProfile));
 // ===============================
 // PAIR IRCTC ID SELECTION
@@ -2071,7 +2456,16 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             child.once('spawn', resolve);
             child.once('error', reject);
         });
+        // Chrome ke upar Pair Window ko hamesha visible rakho
+        const pairOwner = ticketBookingWindows.get(pairWindowId);
 
+        if (
+            pairOwner?.window &&
+            !pairOwner.window.isDestroyed()
+        ) {
+            pairOwner.window.setAlwaysOnTop(true, 'screen-saver');
+            pairOwner.window.showInactive();
+        }
         // Chrome Debugging Port प्राप्त करो
         const debugPort = await waitForChromeDebugPort(profilePath);
 

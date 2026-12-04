@@ -34,7 +34,8 @@ contextBridge.exposeInMainWorld('sabboleUpdate', {
 });
 contextBridge.exposeInMainWorld('sabbole', {
     openIdManager: () => ipcRenderer.invoke('sabbole:open-id-manager'),
-    openNewTicket: (ticketId) => ipcRenderer.invoke('sabbole:open-new-ticket', ticketId),
+    openNewTicket: (ticketId, source = 'dashboard') =>
+    ipcRenderer.invoke('sabbole:open-new-ticket', ticketId, source),
     openTicketList: () => ipcRenderer.invoke('sabbole:open-ticket-list'),
     onTicketsChanged: callback => {
         ipcRenderer.on('sabbole:tickets:changed', () => callback());
