@@ -1403,7 +1403,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
     const workArea = screen.getPrimaryDisplay().workArea;
 
     const windowWidth = 250;
-    const windowHeight = 385;
+    const windowHeight = 200;
 
     // इसी टिकट की सभी Pair Windows खोजें
     const ticketPairs = [...ticketBookingWindows.entries()]
@@ -1565,24 +1565,54 @@ ticketBookingWindows.set(pairWindowId, {
     newWindow.on('close', (event) => {
 
         // PAIR 1 को तभी बंद होने दें जब बाकी सभी Pair बंद हों
-        if (Number(pairNumber) === 1) {
+        newWindow.on('close', (event) => {
 
-            const otherPairsOpen = [...ticketBookingWindows.entries()]
-                .some(([id, entry]) =>
-                    id !== pairWindowId &&
-                    entry.ticketId === ticketId &&
-                    !entry.window.isDestroyed()
-                );
+            const currentPairEntry =
+                ticketBookingWindows.get(pairWindowId);
 
-            if (otherPairsOpen) {
-                event.preventDefault();
+            // Booking Success के कारण बंद हो रही Pair को अनुमति दें
+            if (currentPairEntry?.allowCloseAfterBookingSuccess) {
                 return;
             }
-        }
+
+            // PAIR 1 को तभी बंद होने दें जब बाकी सभी Pair बंद हों
+            if (Number(pairNumber) === 1) {
+
+                const otherPairsOpen = [...ticketBookingWindows.entries()]
+                    .some(([id, entry]) =>
+                        id !== pairWindowId &&
+                        entry.ticketId === ticketId &&
+                        entry.window &&
+                        !entry.window.isDestroyed()
+                    );
+
+                if (otherPairsOpen) {
+                    event.preventDefault();
+                    return;
+                }
+            }
+        });
     });
 
     newWindow.on('closed', () => {
-        ticketBookingWindows.delete(pairWindowId);
+
+        // इसी Pair का IRCTC Browser प्राप्त करना
+        const irctcWindow = irctcBookingWindows.get(pairWindowId);
+
+        // केवल इसी Pair का Browser बंद करना
+        if (irctcWindow && !irctcWindow.isDestroyed()) {
+            irctcWindow.close();
+        }
+
+        // केवल इसी Pair की Browser mapping हटाना
+        if (irctcBookingWindows.get(pairWindowId) === irctcWindow) {
+            irctcBookingWindows.delete(pairWindowId);
+        }
+
+        // केवल इसी Pair का record हटाना
+        if (ticketBookingWindows.get(pairWindowId)?.window === newWindow) {
+            ticketBookingWindows.delete(pairWindowId);
+        }
     });
 
 
@@ -1725,7 +1755,7 @@ async function openIrctcBookingWindow(
         height: 768,
         minWidth: 300,
         minHeight: 400,
-        show: false,
+        show: false, // Show & Hide Mode
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
         webPreferences: {
@@ -1740,14 +1770,35 @@ async function openIrctcBookingWindow(
     irctcBookingWindows.set(pairWindowId, newWindow);
     console.log('[SABBOLE] Booking Browser created:', pairWindowId);
     // ===============================
-// PAIR LIVE IRCTC STATUS
-// ===============================
-
+    // PAIR LIVE IRCTC STATUS
+    // ===============================
     function sendPairIrctcStatus(message) {
         const owner = ticketBookingWindows.get(pairWindowId);
 
         if (!owner?.window || owner.window.isDestroyed()) {
             return;
+        }
+
+        // Countdown के दौरान दूसरे status messages रोकें
+        const isPassengerCountdown =
+            /^\d+s - PASSENGER PAGE SUBMITTING\.\.\.$/.test(message);
+
+        if (
+            owner.passengerCountdownActive &&
+            !isPassengerCountdown &&
+            message !== 'please wait...'
+        ) {
+            return;
+        }
+
+        // Countdown शुरू
+        if (message.startsWith('45s - PASSENGER PAGE SUBMITTING')) {
+            owner.passengerCountdownActive = true;
+        }
+
+        // Countdown पूरा
+        if (message === 'please wait...') {
+            owner.passengerCountdownActive = false;
         }
 
         owner.window.webContents.send(
@@ -1777,6 +1828,14 @@ async function openIrctcBookingWindow(
     }
 
     newWindow.webContents.on('ipc-message', (_event, channel, details) => {
+        // ===============================
+        // IRCTC STATUS → SAME PAIR WINDOW
+        // ===============================
+
+        if (channel === 'sabbole:irctc:status') {
+            sendPairIrctcStatus(details);
+            return;
+        }
         // ===============================
         // SABBOLE QR CODE HIDE
         // ===============================
@@ -1863,6 +1922,11 @@ async function openIrctcBookingWindow(
                 console.log('[SABBOLE BOOKING] Invalid booking result received.');
                 return;
             }
+            if (owner.bookingSuccessReceived) {
+                return;
+            }
+
+            owner.bookingSuccessReceived = true;
 
             const owner = ticketBookingWindows.get(pairWindowId);
 
@@ -1888,12 +1952,65 @@ async function openIrctcBookingWindow(
                     totalAmount: details.totalAmount
                 }
             );
+            // केवल इसी Ticket की बाकी Pair Windows बंद करें
+            for (const [otherPairWindowId, otherPair] of ticketBookingWindows.entries()) {
 
+                if (
+                    otherPairWindowId === pairWindowId ||
+                    otherPair.ticketId !== ticketId ||
+                    !otherPair.window ||
+                    otherPair.window.isDestroyed()
+                ) {
+                    continue;
+                }
+
+                // Booking Success के लिए Close Protection bypass
+                otherPair.allowCloseAfterBookingSuccess = true;
+
+                otherPair.window.close();
+            }
+
+            console.log(
+                '[SABBOLE BOOKING] Other Pairs closed for ticket:',
+                ticketId
+            );
             console.log(
                 '[SABBOLE BOOKING] PNR and Fare forwarded to Pair:',
                 pairEntry.pairNumber,
                 details.pnr,
                 details.totalAmount
+            );
+
+            return;
+        }
+        // =====================================
+        // NO SEAT AVAILABLE → SAME PAIR WINDOW
+        // =====================================
+
+        if (channel === 'sabbole:irctc:no-seat-available') {
+
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (
+                !owner?.window ||
+                owner.window.isDestroyed() ||
+                owner.ticketId !== ticketId
+            ) {
+                console.log('[SABBOLE] Matching Pair Window not available.');
+                return;
+            }
+
+            owner.window.webContents.send(
+                'sabbole:pair:no-seat-available',
+                {
+                    ticketId: ticketId,
+                    pairNumber: pairEntry.pairNumber
+                }
+            );
+
+            console.log(
+                '[SABBOLE] No Seat Available forwarded to Pair:',
+                pairEntry.pairNumber
             );
 
             return;
@@ -1914,14 +2031,16 @@ async function openIrctcBookingWindow(
         }
     });
 
-    // IRCTC के SPA URL परिवर्तन को पकड़ना
-    // ===============================
-    // IRCTC LIVE PAGE STATUS
-    // ===============================
 
-    // Browser में loading शुरू
+    // =====================================
+    // IRCTC LIVE PAGE STATUS
+    // =====================================
+
+    // नया Page Loading शुरू
     newWindow.webContents.on('did-start-loading', () => {
-        sendPairIrctcStatus('IRCTC PAGE LOADING...');
+        if (newWindow.isDestroyed()) return;
+
+        sendPairIrctcStatus('PAGE LOADING...');
     });
 
     // Main page successfully loaded
@@ -1929,12 +2048,8 @@ async function openIrctcBookingWindow(
         if (newWindow.isDestroyed()) return;
 
         const url = newWindow.webContents.getURL();
-        const title = newWindow.webContents.getTitle();
 
-        sendPairIrctcStatus(
-            `PAGE: ${title || 'IRCTC'}`
-        );
-
+        // Booking data भेजने का पुराना सिस्टम सुरक्षित
         sendBookingDataIfReady(url);
     });
 
@@ -1944,34 +2059,20 @@ async function openIrctcBookingWindow(
 
         console.log('[SABBOLE] Page navigation:', url);
 
-        if (url.includes('/nget/train-search')) {
-            sendPairIrctcStatus('IRCTC - JOURNEY SEARCH PAGE');
-        } else {
-            sendPairIrctcStatus('IRCTC - PAGE CHANGED');
-        }
-
         sendBookingDataIfReady(url);
     });
 
     // IRCTC SPA के अंदर URL बदलने पर
-    newWindow.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
-        if (!isMainFrame) return;
+    newWindow.webContents.on(
+        'did-navigate-in-page',
+        (_event, url, isMainFrame) => {
+            if (!isMainFrame || newWindow.isDestroyed()) return;
 
-        console.log('[SABBOLE] In-page navigation:', url);
+            console.log('[SABBOLE] In-page navigation:', url);
 
-        if (url.includes('/nget/train-search')) {
-            sendPairIrctcStatus('IRCTC - JOURNEY SEARCH PAGE');
-        } else {
-            sendPairIrctcStatus('IRCTC - PAGE CHANGED');
+            sendBookingDataIfReady(url);
         }
-
-        sendBookingDataIfReady(url);
-    });
-
-    // Page title बदलने पर
-    newWindow.webContents.on('page-title-updated', (_event, title) => {
-        sendPairIrctcStatus(`PAGE: ${title || 'IRCTC'}`);
-    });
+    );
 
     // Page load error
     newWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -2005,7 +2106,7 @@ async function openIrctcBookingWindow(
     });
 
     try {
-        newWindow.webContents.openDevTools({ mode: 'detach' });
+        // newWindow.webContents.openDevTools({ mode: 'detach' });
         await newWindow.loadURL('https://www.irctc.co.in/');
     } catch (error) {
         if (!newWindow.isDestroyed()) {

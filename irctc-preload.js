@@ -395,6 +395,8 @@ function startReviewBookingWatcher() {
 
     reviewBookingWatcherStarted = true;
 
+    let reviewStatusSent = false;
+
     console.log('[SABBOLE REVIEW] Waiting for Review Booking page...');
 
     const reviewWatcher = setInterval(async () => {
@@ -404,6 +406,15 @@ function startReviewBookingWatcher() {
             '/nget/booking/reviewBooking'
         ) {
             return;
+        }
+
+        if (!reviewStatusSent) {
+            reviewStatusSent = true;
+
+            ipcRenderer.send(
+                'sabbole:irctc:status',
+                'REVIEW PAGE SUBMITTING...'
+            );
         }
 
         const button = getVisibleContinueButton();
@@ -535,6 +546,8 @@ async function waitForPassengerDetailsPage(timeout = 30000) {
         if (nameInputs.length > 0 && ageInputs.length > 0) {
             console.log('[SABBOLE PASSENGER] Passenger Details page detected.');
 
+            startPassengerCountdown();
+
             return true;
         }
 
@@ -544,6 +557,52 @@ async function waitForPassengerDetailsPage(timeout = 30000) {
     console.log('[SABBOLE PASSENGER] Passenger Details page timeout.');
 
     return false;
+}
+// =======================================
+// SABBOLE PASSENGER PAGE COUNTDOWN
+// =======================================
+
+let passengerCountdownStarted = false;
+
+function startPassengerCountdown() {
+    if (passengerCountdownStarted) return;
+
+    passengerCountdownStarted = true;
+
+    let remainingSeconds = 45;
+
+    console.log('[SABBOLE COUNTDOWN] Started: 45 seconds');
+
+    // तुरंत पहली value Pair में भेजो
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        remainingSeconds + 's - PASSENGER PAGE SUBMITTING...'
+    );
+
+    const countdownTimer = setInterval(() => {
+        remainingSeconds--;
+
+        if (remainingSeconds > 0) {
+            ipcRenderer.send(
+                'sabbole:irctc:status',
+                remainingSeconds + 's - PASSENGER PAGE SUBMITTING...'
+            );
+
+            console.log(
+                '[SABBOLE COUNTDOWN]',
+                remainingSeconds + 's'
+            );
+        } else {
+            clearInterval(countdownTimer);
+
+            ipcRenderer.send(
+                'sabbole:irctc:status',
+                'please wait...'
+            );
+
+            console.log('[SABBOLE COUNTDOWN] Finished: please wait...');
+        }
+    }, 1000);
 }
 // यात्रियों की संख्या के अनुसार Passenger Rows जोड़ना
 // पहले Passenger का बॉक्स तैयार होने की जाँच
@@ -1355,7 +1414,10 @@ async function waitForJourneyForm(timeout = 600000) {
 
 // IRCTC Journey में From और To Station भरना
 async function fillJourneyStations(form) {
-    
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'JOURNEY DETAILS FILLING...'
+    );
     const fromInput = form.querySelector('input#origin');
     const toInput = form.querySelector('input#destination');
 
@@ -1435,7 +1497,10 @@ async function fillJourneyStations(form) {
     if (searchButton && !searchButton.disabled) {
         console.log('[SABBOLE JOURNEY] Search Trains button found and enabled.');
         console.log('[SABBOLE JOURNEY] Clicking Search Trains button...');
-
+        ipcRenderer.send(
+            'sabbole:irctc:status',
+            'JOURNEY DETAILS SUBMITTING...'
+        );
         searchButton.click();
 
         console.log('[SABBOLE JOURNEY] Search Trains button clicked.');
@@ -1526,6 +1591,10 @@ async function fillJourneyStations(form) {
             const classContainer =
                 classSection?.parentElement?.parentElement;
                 if (!classContainer) {
+                    ipcRenderer.send(
+                        'sabbole:irctc:status',
+                        `ERROR: TRAVEL CLASS NOT MATCHED - ${selectedTravelClass || 'MISSING'}`
+                    );
                     console.log(
                         '[SABBOLE JOURNEY] Required Travel Class not found:',
                         selectedTravelClass
@@ -1546,6 +1615,10 @@ async function fillJourneyStations(form) {
 
                     return false;
                 }
+                ipcRenderer.send(
+                    'sabbole:irctc:status',
+                    'BOOKING START...'
+                );
             // STEP 5: Saved Travel Class पर क्लिक करना
             if (classContainer) {
                 console.log(
@@ -1708,6 +1781,13 @@ async function fillJourneyStations(form) {
                 '[SABBOLE JOURNEY] Train not found:',
                 targetTrainNumber
             );
+
+            ipcRenderer.send(
+                'sabbole:irctc:status',
+                `ERROR: TRAIN NUMBER NOT MATCHED - ${targetTrainNumber || 'MISSING'}`
+            );
+
+            return false;
         }
     } else {
         console.log('[SABBOLE JOURNEY] Search Trains button not found or disabled.');
@@ -1921,7 +2001,10 @@ async function startIrctcLoginFlow() {
         }
 
         loginFlowStarted = true;
-
+        ipcRenderer.send(
+            'sabbole:irctc:status',
+            'LOGIN PROCESSING...'
+        );
         console.log('[SABBOLE FLOW] Login process initialized');
         // STEP 1: English Alert बंद करना
         // STEP 1: English Alert बंद करना
@@ -2047,7 +2130,10 @@ async function startIrctcLoginFlow() {
                             journeyFlowStarted = false;
                             return;
                         }
-
+                        ipcRenderer.send(
+                            'sabbole:irctc:status',
+                            'PAGE LOADING...'
+                        );
                         console.log(
                             '[SABBOLE JOURNEY] Login detected. Starting journey details.'
                         );
@@ -2141,6 +2227,12 @@ async function checkBookPayButtonReadiness(timeout = 30000) {
                 console.log(
                     '[SABBOLE BOOK & PAY] Button is READY. Manual action required.'
                 );
+
+                ipcRenderer.send(
+                    'sabbole:irctc:status',
+                    'PAYMENT PROCESSING START...'
+                );
+
                 button.click();
                 return true;
             }
@@ -2185,7 +2277,10 @@ function startPaymentGatewayWatcher() {
         clearInterval(paymentWatcher);
 
         console.log('[SABBOLE PAYMENT] Payment Options page detected.');
-
+        ipcRenderer.send(
+            'sabbole:irctc:status',
+            'PLEASE WAIT...'
+        );
         await new Promise(resolve => setTimeout(resolve, 1500));
 
         const selected = await selectPreferredPaymentGateway();
@@ -2353,7 +2448,7 @@ startPaytmQrCodeWatcher();
 // =======================================
 
 let lastBookingResultKey = '';
-
+let paymentVerifyingStatusSent = false;
 function detectIrctcBookingResult() {
     const currentUrl = location.href;
 
@@ -2371,7 +2466,14 @@ function detectIrctcBookingResult() {
 
     const bookingSuccess =
         /Congratulations!\s*,?\s*You have successfully booked a ticket/i.test(bodyText);
+    if (!paymentVerifyingStatusSent) {
+        paymentVerifyingStatusSent = true;
 
+        ipcRenderer.send(
+            'sabbole:irctc:status',
+            'PAYMENT VERIFYING...'
+        );
+    }
     if (!bookingSuccess) return;
 
     // PNR निकालना
@@ -2380,6 +2482,12 @@ function detectIrctcBookingResult() {
     if (!pnrMatch) return;
 
     const pnr = pnrMatch[1];
+
+    // PNR मिलने पर Pair Window में Status भेजना
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'PNR HITTING...'
+    );
 
     // Train Details
     const trainHeader = document.querySelector('.train-Header');
@@ -2479,5 +2587,70 @@ function startIrctcBookingResultWatcher() {
 }
 
 startIrctcBookingResultWatcher();
+// =====================================
+// SABBOLE - NO SEAT AVAILABLE HANDLER
+// =====================================
 
+let noSeatHandled = false;
+
+function detectNoSeatAvailable() {
+
+    if (noSeatHandled) return;
+
+    const noButton = document.querySelector(
+        'button[class="loginButton col-md-5 col-sm-5 col-xs-5 pull-left"]'
+    );
+
+    if (!noButton) return;
+
+    const buttonText = noButton.innerText.trim().toLowerCase();
+
+    const isVisible =
+        noButton.getClientRects().length > 0 &&
+        getComputedStyle(noButton).visibility !== 'hidden' &&
+        getComputedStyle(noButton).display !== 'none';
+
+    if (buttonText !== 'no' || !isVisible) return;
+
+    noSeatHandled = true;
+
+    console.log('[SABBOLE] No seat available popup detected.');
+
+    noButton.click();
+
+    ipcRenderer.send(
+        'sabbole:irctc:no-seat-available'
+    );
+
+    console.log('[SABBOLE] No button clicked.');
+}
+
+function startNoSeatWatcher() {
+
+    function startObserver() {
+
+        if (!document.documentElement) {
+            requestAnimationFrame(startObserver);
+            return;
+        }
+
+        const observer = new MutationObserver(() => {
+            detectNoSeatAvailable();
+        });
+
+        observer.observe(document.documentElement, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            characterData: true
+        });
+
+        detectNoSeatAvailable();
+
+        console.log('[SABBOLE] No Seat Watcher Started.');
+    }
+
+    startObserver();
+}
+startNoSeatWatcher();
 ipcRenderer.send('sabbole:irctc:preload-ready');

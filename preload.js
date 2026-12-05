@@ -106,6 +106,25 @@ contextBridge.exposeInMainWorld('sabbole', {
             );
         };
     },
+    // =====================================
+    // NO SEAT AVAILABLE
+    // =====================================
+
+    onNoSeatAvailable: callback => {
+        const listener = (_event, data) => callback(data);
+
+        ipcRenderer.on(
+            'sabbole:pair:no-seat-available',
+            listener
+        );
+
+        return () => {
+            ipcRenderer.removeListener(
+                'sabbole:pair:no-seat-available',
+                listener
+            );
+        };
+    },
     onBookingWindowClosed: callback => {
         const listener = () => callback();
         ipcRenderer.on('sabbole:booking-window:closed', listener);

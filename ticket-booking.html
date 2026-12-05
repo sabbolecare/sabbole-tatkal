@@ -28,15 +28,18 @@
     --input:#f5f7fb;
 }
 
-* { box-sizing:border-box; }
-
+*, *::before, *::after {
+    box-sizing:border-box;
+}
 body {
     margin:0;
     padding:0;
+    width:100%;
+    min-width:0;
     background:transparent;
     color:var(--text);
-    font:11px 'Segoe UI',Arial,sans-serif;
-    border-radius:9px;
+    font-family:Arial,sans-serif;
+    box-sizing:border-box;
     overflow:hidden;
 }
 .pair {position:relative;
@@ -56,15 +59,25 @@ body {
     background:#14243c;
     border-bottom:1px solid var(--line);
     min-height:34px;
+
+    /* Window Drag Enable */
+    -webkit-app-region: drag;
 }
 
+/* Buttons पर Drag Disable */
+.top button {
+    -webkit-app-region: no-drag;
+}
 .station-heading {
-    font-size:13px;
-    font-weight:800;
-    letter-spacing:.4px;
+    flex:1;
+    min-width:0;
     overflow:hidden;
     text-overflow:ellipsis;
     white-space:nowrap;
+    color:#ffffff;
+    font-size:12px;
+    font-weight:900;
+    letter-spacing:.4px;
 }
 
 .top-right {
@@ -87,94 +100,123 @@ body {
     line-height:23px;
     cursor:pointer;
 }
-
+.top .pair-btn {
+    height:23px;
+    min-width:48px;
+    padding:0 8px;
+    border:0;
+    border-radius:5px;
+    color:white;
+    font-size:9px;
+    font-weight:800;
+    cursor:pointer;
+    white-space:nowrap;
+    flex-shrink:0;
+}
 .status {
-    padding:5px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:5px;
+    background:transparent;
     text-align:center;
+}
+
+#pairStatus {
+    display:block;
+    width:100%;
+    padding:5px 8px;
     background:#18385d;
     color:#dcecff;
+    font-size:12px;
     font-weight:800;
-    letter-spacing:.5px;
-    font-size:10px;
+    letter-spacing:.3px;
+    text-align:center;
+    white-space: nowrap;
+    overflow-wrap:anywhere;
 }
 
-.content {
-    padding:7px;
-}
-
-.info-grid {
-    display:grid;
-    grid-template-columns:repeat(4,1fr);
-    gap:5px;
-    margin-bottom:5px;
-}
-
-.info {
-    min-width:0;
-    background:var(--input);
-    border:1px solid var(--line);
-    border-radius:6px;
-    padding:4px 8px;
-}
-
-
-.info-value {
-    display:block;
-    overflow:hidden;
-    text-overflow:ellipsis;
+#pairClock {
+    display:inline-block;
+    width:max-content;
+    padding:4px 10px;
+    border-radius:5px;
+    background:#263b52;
+    color:#ffffff;
+    font-size:14px;
+    font-weight:900;
+    text-align:center;
     white-space:nowrap;
+    font-variant-numeric:tabular-nums;
+}
+.content {
+    display: flex;flex-direction: column;align-items: center;justify-content: center;gap: 5px;
+    padding:0 5px 5px;
+}
+.details-row {
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+    align-items:center;
+    gap:6px;
+    color:var(--text);
     font-size:11px;
     font-weight:800;
 }
 
-.fields {
-    display:grid;
-    grid-template-columns:repeat(3,minmax(0,1fr));
-    gap:5px;
-}
-
-.field {
+.details-row > * {
+    width:100%;
     min-width:0;
+    justify-self:stretch;
 }
 
-
+.fare-row {
+    display:flex;
+    justify-content:flex-end;
+    align-items:center;
+    min-height:17px;
+    padding:0 4px;
+    color:var(--muted);
+    font-size:10px;
+    font-weight:700;
+}
 select {
     width:100%;
-    padding:6px 5px;
+    padding:5px 6px;
     border:1px solid var(--line);
     border-radius:6px;
     background:var(--input);
     color:var(--text);
     outline:none;
-    font-size:10px;
+    font-size:11px;
     font-weight:600;
     min-width:0;
 }
-
 select:focus {
     border-color:#1764e8;
 }
-
 .button-row {
     display:grid;
-    grid-template-columns:repeat(3,minmax(0,1fr));
-    gap:5px;
-    margin-top:8px;
+    grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);
+    gap:8px;
+    width:100%;
 }
 
 .action-btn {
+    display:flex;
+    align-items:center;
+    justify-content:center;
     width:100%;
     min-width:0;
-    padding: 5px;
+    padding:5px;
     border:0;
     border-radius:6px;
     color:white;
-    font-size:10px;
-    font-weight:800;
+    font-size:14px;
+    font-weight:900;
     cursor:pointer;
     white-space:nowrap;
 }
-
 .action-btn:disabled {
     opacity:.6;
     cursor:wait;
@@ -185,24 +227,11 @@ select:focus {
 }
 
 .software-btn {
-    background:linear-gradient(110deg,#16864e,#20b96d);
+    background:linear-gradient(110deg,rgb(151, 2, 82), deeppink);
 }
 
 .pair-btn {
     background:linear-gradient(110deg,#7442a5,#965bd0);
-}
-
-.message {
-    min-height:16px;
-    margin-top:6px;
-    text-align:center;
-    color:#1ea141;
-    font-size:10px;
-    overflow-wrap:anywhere;
-}
-
-@media(max-width:390px) {
-    .info-grid { grid-template-columns:repeat(2,1fr); }
 }
 </style>
 </head>
@@ -212,50 +241,53 @@ select:focus {
 <div class="pair">
 
     <div class="top">
-        <div class="station-heading" id="stationHeading">FROM - TO</div>
+
+        <div class="station-heading" id="stationHeading">
+            FROM - TO
+        </div>
 
         <div class="top-right">
-            <button type="button" class="close-btn" id="closeBtn">×</button>
+
+            <button type="button" class="pair-btn" id="pairBtn">
+                PAIR 1
+            </button>
+
+            <button type="button" class="close-btn" id="closeBtn">
+                ×
+            </button>
+
         </div>
+
     </div>
 
-    <div class="status" id="pairStatus">READY - STANDBY</div>
+    <div class="status">
+
+        <span id="pairStatus">READY - STANDBY</span>
+
+        <span id="pairClock">--:--:-- --</span>
+
+    </div>
 
     <div class="content">
 
-        <div class="info-grid">
-
-            <div class="info">
-                <strong class="info-value" id="classQuota">-</strong>
-            </div>
-
-            <div class="info">
-                <strong class="info-value" id="dateInfo">-</strong>
-            </div>
-            <div class="info">
-                <strong class="info-value" id="totalFare">FARE: -</strong>
-            </div>
+        <div class="details-row">
+            <strong id="quotaInfo">-</strong>
+            <strong id="classInfo">-</strong>
+            <strong id="dateInfo">-</strong>
         </div>
 
-        <div class="fields">
+        <div class="details-row">
 
-            <div class="field">
-                <select id="irctcProfileId">
-                    <option value="">IRCTC ID</option>
-                </select>
-            </div>
+            <select id="irctcProfileId">
+                <option value="">IRCTC ID</option>
+            </select>
 
-            <div class="field">
-                <select id="proxyProfileId">
-                    <option value="">Proxy</option>
-                </select>
-            </div>
-
-            <div class="field">
-                <select id="paymentProfileId">
-                    <option value="">Payment</option>
-                </select>
-            </div>
+            <select id="proxyProfileId">
+                <option value="">Proxy</option>
+            </select>
+            <select id="paymentProfileId">
+                <option value="">Select Payment</option>
+            </select>
 
         </div>
 
@@ -269,13 +301,11 @@ select:focus {
                 SABBOLE
             </button>
 
-            <button type="button" class="action-btn pair-btn" id="pairBtn">
-                PAIR 1
-            </button>
-
         </div>
-
-        <div class="message" id="message" role="status"></div>
+        
+        <div class="fare-row">
+            <strong id="totalFare">FARE: -</strong>
+        </div>
     </div>
 </div>
 
@@ -333,6 +363,21 @@ let currentTicketId = null;
 let currentPairNumber = 1;
 let currentSelectedIrctcId = '';
 let bookingResultReceived = false;
+// LIVE CLOCK - HOURS:MINUTES:SECONDS AM/PM
+function updatePairClock() {
+    const now = new Date();
+    $('pairClock').textContent =
+        now.toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true
+        });
+}
+updatePairClock();
+let pairClockInterval = setInterval(() => {
+    updatePairClock();
+}, 1000);
 $('closeBtn').addEventListener('click', async () => {
     try {
         const closed = await window.sabbole.closeTicketBooking();
@@ -344,14 +389,20 @@ $('closeBtn').addEventListener('click', async () => {
         setStatus(error.message || 'Unable to close Pair Window.', true);
     }
 });
-
 function setStatus(message, error = false) {
-    $('message').textContent = message;
-    $('message').style.color = error ? '#ff9da5' : '#1ea141';
+    $('pairStatus').textContent = message;
+
+    $('pairStatus').style.color =
+        error ? '#ff9da5' : '#1ea141';
+
+    $('pairStatus').style.background =
+        error ? '#4a1d27' : '#18385d';
 }
 
 function setPairStatus(message) {
     $('pairStatus').textContent = message;
+    $('pairStatus').style.color = '#dcecff';
+    $('pairStatus').style.background = '#18385d';
 }
 // ===============================
 // LIVE IRCTC STATUS FROM MAIN
@@ -380,20 +431,50 @@ window.sabbole.onBookingResult(data => {
 
     // Booking Success Lock
     bookingResultReceived = true;
-
+    if (pairClockInterval) {
+        clearInterval(pairClockInterval);
+        pairClockInterval = null;
+    }
     // PNR और Success Message
-    setPairStatus(
-        'BOOKED SUCCESSFULLY | PNR: ' + data.pnr
+    setStatus(
+        'Booked By SABBOLE | PNR: ' + data.pnr
     );
 
     // Total Fare
     $('totalFare').textContent =
         'FARE: ' + (data.totalAmount || '-');
 
-    setStatus('Ticket successfully booked.');
+    setStatus('BOOKED SUCCESSFULLY | PNR: ' + data.pnr);
 
     console.log(
         '[SABBOLE BOOKING] PNR and Fare received:',
+        data
+    );
+});
+// =====================================
+// NO SEAT AVAILABLE - PAIR STATUS
+// =====================================
+
+window.sabbole.onNoSeatAvailable(data => {
+
+    if (
+        !data ||
+        data.ticketId !== currentTicketId ||
+        Number(data.pairNumber) !== Number(currentPairNumber)
+    ) {
+        return;
+    }
+
+    // पुराने IRCTC Status को रोकें
+    bookingResultReceived = true;
+
+    // Pair Status में संदेश दिखाएँ
+    $('totalFare').textContent = 'FARE: -';
+
+    setStatus('No seat available!', true);
+
+    console.log(
+        '[SABBOLE] No seat available received:',
         data
     );
 });
@@ -525,7 +606,8 @@ function fillTicket(ticket) {
     $('stationHeading').textContent =
         from + ' - ' + to + ' [' + trainNumber + ']';
 
-    $('classQuota').textContent = travelClass + ':' + quota;
+    $('classInfo').textContent = travelClass;
+    $('quotaInfo').textContent = quota;
     $('dateInfo').textContent = ticket.journeyDate || '-';
 
     $('proxyProfileId').value = ticket.proxyProfileId || '';
@@ -667,7 +749,7 @@ $('pairBtn').addEventListener('click', async () => {
 
         await window.sabbole.openTicketBooking(currentTicketId);
 
-        setStatus('Next Pair Window requested.');
+        setStatus('Next Pair Open.');
 
     } catch (error) {
         setStatus(error.message || 'Unable to open Pair Window.', true);
