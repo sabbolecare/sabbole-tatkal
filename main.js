@@ -1403,7 +1403,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
     const workArea = screen.getPrimaryDisplay().workArea;
 
     const windowWidth = 250;
-    const windowHeight = 185;
+    const windowHeight = 385;
 
     // इसी टिकट की सभी Pair Windows खोजें
     const ticketPairs = [...ticketBookingWindows.entries()]
@@ -1725,7 +1725,7 @@ async function openIrctcBookingWindow(
         height: 768,
         minWidth: 300,
         minHeight: 400,
-        // show: false,
+        show: false,
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
         webPreferences: {
@@ -1777,7 +1777,127 @@ async function openIrctcBookingWindow(
     }
 
     newWindow.webContents.on('ipc-message', (_event, channel, details) => {
+        // ===============================
+        // SABBOLE QR CODE HIDE
+        // ===============================
 
+        if (channel === 'sabbole:irctc:qr-code-hidden') {
+
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (!owner?.window || owner.window.isDestroyed()) {
+                console.log('[SABBOLE QR] Pair Window not available.');
+                return;
+            }
+
+            owner.window.webContents.send(
+                'sabbole:pair:qr-code-hidden',
+                {
+                    ticketId: ticketId,
+                    pairNumber: pairEntry.pairNumber
+                }
+            );
+
+            console.log(
+                '[SABBOLE QR] QR hide signal forwarded to Pair:',
+                pairEntry.pairNumber
+            );
+
+            return;
+        }
+                // ===============================
+        // IRCTC QR CODE → SAME PAIR WINDOW
+        // ===============================
+        if (channel === 'sabbole:irctc:qr-code') {
+
+            const qrDataUrl =
+                typeof details === 'string'
+                    ? details
+                    : details?.dataUrl;
+
+            if (
+                typeof qrDataUrl !== 'string' ||
+                !/^data:image\/(png|jpeg|webp);base64,/i.test(qrDataUrl) ||
+                qrDataUrl.length > 4 * 1024 * 1024
+            ) {
+                console.log('[SABBOLE QR] Invalid QR image received.');
+                return;
+            }
+
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (!owner?.window || owner.window.isDestroyed()) {
+                console.log('[SABBOLE QR] Pair Window not available.');
+                return;
+            }
+
+            owner.window.webContents.send(
+                'sabbole:pair:qr-code',
+                {
+                    ticketId: ticketId,
+                    pairNumber: pairEntry.pairNumber,
+                    dataUrl: qrDataUrl
+                }
+            );
+
+            console.log(
+                '[SABBOLE QR] QR forwarded to Pair:',
+                pairEntry.pairNumber
+            );
+
+            return;
+        }
+        // ===============================
+        // IRCTC BOOKING RESULT → SAME PAIR
+        // ===============================
+
+        if (channel === 'sabbole:irctc:booking-result') {
+
+            if (
+                !details ||
+                details.bookingSuccess !== true ||
+                !/^\d{10}$/.test(String(details.pnr || '')) ||
+                typeof details.totalAmount !== 'string' ||
+                !details.totalAmount.trim()
+            ) {
+                console.log('[SABBOLE BOOKING] Invalid booking result received.');
+                return;
+            }
+
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (
+                !owner?.window ||
+                owner.window.isDestroyed() ||
+                owner.ticketId !== ticketId
+            ) {
+                console.log('[SABBOLE BOOKING] Matching Pair Window not available.');
+                return;
+            }
+
+            owner.window.webContents.send(
+                'sabbole:pair:booking-result',
+                {
+                    ticketId: ticketId,
+                    pairNumber: pairEntry.pairNumber,
+                    bookingSuccess: true,
+                    pnr: details.pnr,
+                    trainName: details.trainName || '',
+                    transactionId: details.transactionId || '',
+                    ticketFare: details.ticketFare || '',
+                    totalAmount: details.totalAmount
+                }
+            );
+
+            console.log(
+                '[SABBOLE BOOKING] PNR and Fare forwarded to Pair:',
+                pairEntry.pairNumber,
+                details.pnr,
+                details.totalAmount
+            );
+
+            return;
+        }
         if (channel === 'sabbole:irctc:preload-ready') {
 
             const currentUrl = newWindow.webContents.getURL();
@@ -3372,8 +3492,8 @@ function openUpdatePrompt(info) {
     const { screen } = require('electron');
     const workArea = screen.getPrimaryDisplay().workArea;
 
-    const popupWidth = 400;
-    const popupHeight = 400;
+    const popupWidth = 425;
+    const popupHeight = 425;
 
     updateWindow = new BrowserWindow({
         width: popupWidth,

@@ -69,6 +69,43 @@ contextBridge.exposeInMainWorld('sabbole', {
             ipcRenderer.removeListener('sabbole:pair:irctc-status', listener);
         };
     },
+    onPaymentQrCode: callback => {
+        const listener = (_event, data) => callback(data);
+
+        ipcRenderer.on('sabbole:pair:qr-code', listener);
+
+        return () => {
+            ipcRenderer.removeListener('sabbole:pair:qr-code', listener);
+        };
+    },
+    onPaymentQrCodeHidden: callback => {
+        const listener = (_event, data) => callback(data);
+
+        ipcRenderer.on('sabbole:pair:qr-code-hidden', listener);
+
+        return () => {
+            ipcRenderer.removeListener(
+                'sabbole:pair:qr-code-hidden',
+                listener
+            );
+        };
+    },
+    // ===============================
+    // IRCTC BOOKING RESULT
+    // ===============================
+
+    onBookingResult: callback => {
+        const listener = (_event, data) => callback(data);
+
+        ipcRenderer.on('sabbole:pair:booking-result', listener);
+
+        return () => {
+            ipcRenderer.removeListener(
+                'sabbole:pair:booking-result',
+                listener
+            );
+        };
+    },
     onBookingWindowClosed: callback => {
         const listener = () => callback();
         ipcRenderer.on('sabbole:booking-window:closed', listener);
@@ -87,11 +124,12 @@ contextBridge.exposeInMainWorld('sabbole', {
     openSettings: () => ipcRenderer.invoke('sabbole:open-settings'),
     getVersion: () => ipcRenderer.invoke('sabbole:get-version')
 });
+
 contextBridge.exposeInMainWorld('sabboleIds', {
     list: () => ipcRenderer.invoke('sabbole:ids:list'),
     add: data => ipcRenderer.invoke('sabbole:ids:add', data),
     update: data => ipcRenderer.invoke('sabbole:ids:update', data),
-    delete: id => ipcRenderer.invoke('sabbole:ids:delete', id)
+    delete: id => ipcRenderer.invoke('sabbole:ids:delete', id),
 });
 
 

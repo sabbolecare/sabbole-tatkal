@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
 <title>SABBOLE Pair</title>
 
 <style>
@@ -39,7 +39,7 @@ body {
     border-radius:9px;
     overflow:hidden;
 }
-.pair {
+.pair {position:relative;
     width:100%;
     margin:auto;
     border:1px solid var(--line);
@@ -232,7 +232,9 @@ select:focus {
             <div class="info">
                 <strong class="info-value" id="dateInfo">-</strong>
             </div>
-
+            <div class="info">
+                <strong class="info-value" id="totalFare">FARE: -</strong>
+            </div>
         </div>
 
         <div class="fields">
@@ -274,8 +276,53 @@ select:focus {
         </div>
 
         <div class="message" id="message" role="status"></div>
-
     </div>
+</div>
+
+<div id="sabbolePaymentQrBox" style="
+    display:none;
+    position:absolute;
+    inset:0;
+    z-index:999999;
+    background:rgba(0,0,0,0.94);
+    align-items:center;
+    justify-content:center;
+    border-radius:9px;
+">
+    <button
+        id="sabboleClosePaymentQr"
+        type="button"
+        style="
+            position:absolute;
+            top:7px;
+            right:7px;
+            width:27px;
+            height:27px;
+            border:0;
+            border-radius:5px;
+            background:#ef4444;
+            color:white;
+            font-size:20px;
+            line-height:25px;
+            cursor:pointer;
+            z-index:2;
+        "
+    >×</button>
+
+    <img
+        id="sabbolePaymentQrImage"
+        alt="Payment QR"
+        style="
+            width:180px;
+            height:180px;
+            max-width:85%;
+            max-height:85%;
+            object-fit:contain;
+            background:white;
+            padding:5px;
+            border-radius:6px;
+        "
+    >
 </div>
 
 <script>
@@ -285,6 +332,7 @@ let currentTicket = null;
 let currentTicketId = null;
 let currentPairNumber = 1;
 let currentSelectedIrctcId = '';
+let bookingResultReceived = false;
 $('closeBtn').addEventListener('click', async () => {
     try {
         const closed = await window.sabbole.closeTicketBooking();
@@ -310,7 +358,44 @@ function setPairStatus(message) {
 // ===============================
 
 window.sabbole.onIrctcStatus(message => {
+
+    // Booking successful होने के बाद पुराना status ignore करें
+    if (bookingResultReceived) return;
+
     setPairStatus(message);
+});
+// ===============================
+// IRCTC BOOKING RESULT - PNR & FARE
+// ===============================
+
+window.sabbole.onBookingResult(data => {
+
+    if (!data || data.ticketId !== currentTicketId) {
+        return;
+    }
+
+    if (data.bookingSuccess !== true) {
+        return;
+    }
+
+    // Booking Success Lock
+    bookingResultReceived = true;
+
+    // PNR और Success Message
+    setPairStatus(
+        'BOOKED SUCCESSFULLY | PNR: ' + data.pnr
+    );
+
+    // Total Fare
+    $('totalFare').textContent =
+        'FARE: ' + (data.totalAmount || '-');
+
+    setStatus('Ticket successfully booked.');
+
+    console.log(
+        '[SABBOLE BOOKING] PNR and Fare received:',
+        data
+    );
 });
 // ===============================
 // PAIR IRCTC ID SELECTION
@@ -466,6 +551,10 @@ async function loadTicket(data) {
         }
 
         currentTicketId = ticketId;
+        bookingResultReceived = false;
+        // पुराने Booking Result को Reset करें
+        $('totalFare').textContent = 'FARE: -';
+        setPairStatus('READY - STANDBY');
         currentPairNumber = data?.pairNumber || 1;
 
         $('pairBtn').textContent = 'PAIR ' + currentPairNumber;
@@ -604,6 +693,48 @@ window.sabboleTheme.onChanged(theme => {
         'data-theme',
         theme || 'dark'
     );
+});
+document.addEventListener('DOMContentLoaded', () => {
+
+    const qrBox = document.getElementById('sabbolePaymentQrBox');
+    const qrImage = document.getElementById('sabbolePaymentQrImage');
+    const closeButton = document.getElementById('sabboleClosePaymentQr');
+
+    // Main process से QR Code receive करना
+    if (window.sabbole?.onPaymentQrCode) {
+
+        window.sabbole.onPaymentQrCode((data) => {
+
+            if (!data || !data.dataUrl) return;
+
+            qrImage.src = data.dataUrl;
+            qrBox.style.display = 'flex';
+
+            console.log('[SABBOLE QR] Payment QR received:', data.ticketId);
+        });
+    }
+    // Gateway से QR हटने पर Pair Window में भी QR हटाएँ
+    if (window.sabbole?.onPaymentQrCodeHidden) {
+
+        window.sabbole.onPaymentQrCodeHidden((data) => {
+
+            if (!data) return;
+
+            qrImage.src = '';
+            qrBox.style.display = 'none';
+
+            console.log(
+                '[SABBOLE QR] Payment QR hidden:',
+                data.ticketId
+            );
+        });
+    }
+    // QR popup बंद करना
+    closeButton.addEventListener('click', () => {
+        qrBox.style.display = 'none';
+        qrImage.src = '';
+    });
+
 });
 </script>
 

@@ -6,7 +6,10 @@ let loginFlowStarted = false;
 let journeyFlowStarted = false;
 let finalBookingClicked = false;
 let reviewBookingWatcherStarted = false;
+let paymentGatewayWatcherStarted = false;
+let paymentGatewaySelectionRunning = false;
 // Screen size ke hisaab se visible Continue button dhoondhna
+
 function getVisibleContinueButton() {
     const buttons = Array.from(
         document.querySelectorAll(
@@ -25,14 +28,343 @@ function getVisibleContinueButton() {
             Number(style.opacity) > 0 &&
             rect.width > 0 &&
             rect.height > 0 &&
-            rect.bottom > 0 &&
-            rect.right > 0 &&
-            rect.top < window.innerHeight &&
-            rect.left < window.innerWidth &&
             !button.disabled
         );
     }) || null;
 }
+
+// Payment Page पर दिखाई देने वाले elements पहचानना
+function isPaymentElementVisible(element) {
+    if (!element || !element.isConnected) return false;
+
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+
+    return (
+        style.display !== 'none' &&
+        style.visibility !== 'hidden' &&
+        Number(style.opacity) > 0 &&
+        rect.width > 0 &&
+        rect.height > 0
+    );
+}
+
+// Payment Category ढूंढना
+function findPaymentCategory(categoryName) {
+    return Array.from(
+        document.querySelectorAll('.bank-type')
+    ).find(element =>
+        isPaymentElementVisible(element) &&
+        element.innerText.trim() === categoryName
+    ) || null;
+}
+
+// Category के अंदर Payment Provider ढूंढना
+function findPaymentProvider(providerName) {
+    const normalize = value => String(value || '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ');
+
+    return Array.from(
+        document.querySelectorAll('.border-all.no-pad')
+    ).filter(isPaymentElementVisible).find(element => {
+        const firstLine = element.innerText
+            .trim()
+            .split('\n')[0]
+            .trim();
+
+        return normalize(firstLine) === normalize(providerName);
+    }) || null;
+}
+
+// एक Payment Gateway को सुरक्षित तरीके से Select और Verify करना
+
+async function trySelectPaymentGateway(categoryName, providerName) {
+    console.log('[SABBOLE PAYMENT] Trying gateway:', {
+        category: categoryName,
+        provider: providerName
+    });
+
+    let provider = findPaymentProvider(providerName);
+
+    if (!provider) {
+        const category = findPaymentCategory(categoryName);
+
+        if (!category) {
+            console.log('[SABBOLE PAYMENT] Category unavailable:', categoryName);
+            return false;
+        }
+
+        category.click();
+
+        console.log('[SABBOLE PAYMENT] Category clicked:', categoryName);
+
+        // Small screen: Continue button दिखाई देने पर click करें
+        let continueButton = null;
+        const continueStart = Date.now();
+
+        while (Date.now() - continueStart < 5000) {
+            continueButton = Array.from(
+                document.querySelectorAll('button.mob-bot-btn.search_btn')
+            ).find(button =>
+                button.textContent.trim().toLowerCase() === 'continue' &&
+                !button.disabled &&
+                button.getBoundingClientRect().width > 0 &&
+                button.getBoundingClientRect().height > 0
+            );
+
+            if (continueButton) break;
+
+            // अगर provider सीधे visible हो गया तो Continue जरूरी नहीं
+            provider = findPaymentProvider(providerName);
+            if (provider) break;
+
+            await new Promise(resolve => setTimeout(resolve, 200));
+        }
+
+        if (continueButton) {
+            continueButton.click();
+
+            console.log('[SABBOLE PAYMENT] Small screen Continue clicked.');
+
+            // Continue के बाद provider आने का इंतजार
+            const providerStart = Date.now();
+
+            while (Date.now() - providerStart < 10000) {
+                provider = findPaymentProvider(providerName);
+
+                if (provider) break;
+
+                await new Promise(resolve => setTimeout(resolve, 200));
+            }
+        } else if (!provider) {
+            console.log('[SABBOLE PAYMENT] Continue button not found.');
+        }
+    }
+
+    if (!provider) {
+        console.log('[SABBOLE PAYMENT] Provider unavailable:', providerName);
+        return false;
+    }
+
+    if (provider.classList.contains('dull-back')) {
+        console.log('[SABBOLE PAYMENT] Gateway already selected:', providerName);
+        return true;
+    }
+
+    provider.click();
+
+    console.log('[SABBOLE PAYMENT] Provider clicked:', providerName);
+
+    const verifyStart = Date.now();
+
+    while (Date.now() - verifyStart < 5000) {
+        const updatedProvider = findPaymentProvider(providerName);
+
+        if (
+            updatedProvider &&
+            updatedProvider.classList.contains('dull-back')
+        ) {
+            console.log('[SABBOLE PAYMENT] Gateway selection verified:', providerName);
+            return true;
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 200));
+    }
+
+    console.log('[SABBOLE PAYMENT] Gateway selection not verified:', providerName);
+    return false;
+}
+
+
+// Saved Payment Code को IRCTC Category और Provider से Map करना
+function getPaymentGatewayDetails(paymentCode) {
+    const code = String(paymentCode || '')
+        .trim()
+        .toUpperCase();
+
+    const gatewayMap = {
+        // Paytm का पहला Gateway
+        PAYTMVPAUPI: {
+            category: 'Multiple Payment Service',
+            provider: 'Paytm'
+        },
+        PAYTMVPAUPIQR: {
+            category: 'Multiple Payment Service',
+            provider: 'Paytm'
+        },
+
+        // Paytm का दूसरा Gateway
+        PAYTMUPI: {
+            category: 'BHIM/ UPI/ USSD',
+            provider: 'Paytm UPI'
+        },
+        PAYTMUPIQR: {
+            category: 'BHIM/ UPI/ USSD',
+            provider: 'Paytm UPI'
+        },
+
+        // PhonePe
+        PHONEPEUPI: {
+            category: 'Multiple Payment Service',
+            provider: 'PhonePe'
+        },
+        PHONEPEUPIID: {
+            category: 'Multiple Payment Service',
+            provider: 'PhonePe'
+        },
+        MOBUPI: {
+            category: 'Multiple Payment Service',
+            provider: 'PhonePe'
+        },
+
+        // PayU
+        PAYUUPI: {
+            category: 'Multiple Payment Service',
+            provider: 'PayU'
+        },
+        PAYUUPIQR: {
+            category: 'Multiple Payment Service',
+            provider: 'PayU'
+        },
+
+        // IRCTC iPay UPI
+        IRCUPI: {
+            category: 'IRCTC iPay (Credit Card/Debit Card/UPI)',
+            provider: 'IRCTC iPay New'
+        },
+
+        // IRCTC iPay Cards
+        IRCTC_DC: {
+            category: 'IRCTC iPay (Credit Card/Debit Card/UPI)',
+            provider: 'Credit cards/Debit cards/Netbanking/UPI (Powered by IRCTC)'
+        },
+
+        // IRCTC eWallet
+        IRCWA: {
+            category: 'E-Wallet (Instant Payment)',
+            provider: 'Note: An amount of ₹ 10 + Applicable GST will be deducted as IRCTC eWallet service charge.'
+        },
+
+        // HDFC
+        HDFCDB: {
+            category: 'Payment Gateway / Credit Card / Debit Card',
+            provider: 'Visa/Master Card(Powered By HDFC BANK)'
+        },
+
+        // Amazon Pay
+        AMZPAYWAL: {
+            category: 'Multiple Payment Service',
+            provider: 'Amazonpay'
+        },
+        AMZPAYBAL: {
+            category: 'Wallets / Cash Card',
+            provider: 'Amazonpay Wallet'
+        }
+    };
+
+    return gatewayMap[code] || null;
+}
+
+// Primary और Backup Payment के अनुसार Gateway Fallback
+async function selectPreferredPaymentGateway() {
+    if (paymentGatewaySelectionRunning) {
+        console.log('[SABBOLE PAYMENT] Selection already running.');
+        return false;
+    }
+
+    paymentGatewaySelectionRunning = true;
+
+    try {
+        const ticket = bookingData?.ticket || {};
+
+        const primaryCode = String(
+            ticket.paymentPreference || ''
+        ).trim().toUpperCase();
+
+        const backupCode = String(
+            ticket.backupPaymentPreference || ''
+        ).trim().toUpperCase();
+
+        console.log('[SABBOLE PAYMENT] Starting selection:', {
+            primaryCode,
+            backupCode
+        });
+
+        const attemptedCodes = new Set();
+
+        async function tryCode(code) {
+            if (!code || attemptedCodes.has(code)) return false;
+
+            attemptedCodes.add(code);
+
+            const gateway = getPaymentGatewayDetails(code);
+
+            if (!gateway) {
+                console.log('[SABBOLE PAYMENT] Unknown payment code:', code);
+                return false;
+            }
+
+            console.log('[SABBOLE PAYMENT] Checking:', code, gateway);
+
+            return await trySelectPaymentGateway(
+                gateway.category,
+                gateway.provider
+            );
+        }
+
+        // Primary Paytm होने पर विशेष fallback क्रम
+        const isPaytmPrimary = [
+            'PAYTMVPAUPI',
+            'PAYTMVPAUPIQR'
+        ].includes(primaryCode);
+
+        if (isPaytmPrimary) {
+            const paytmFallbackCodes = [
+                'PAYTMVPAUPI',
+                'PAYTMVPAUPIQR',
+                'PAYTMUPIQR',
+                'PHONEPEUPI',
+                'PAYUUPI'
+            ];
+
+            for (const code of paytmFallbackCodes) {
+                if (await tryCode(code)) {
+                    console.log('[SABBOLE PAYMENT] Gateway selected:', code);
+                    return true;
+                }
+            }
+
+        } else {
+            // अन्य Primary Payment पहले आजमाएँ
+            if (await tryCode(primaryCode)) {
+                console.log('[SABBOLE PAYMENT] Primary gateway selected.');
+                return true;
+            }
+        }
+
+        // सभी मामलों में आखिरी विकल्प Saved Backup Payment
+        if (backupCode && await tryCode(backupCode)) {
+            console.log('[SABBOLE PAYMENT] Backup gateway selected:', backupCode);
+            return true;
+        }
+
+        console.log(
+            '[SABBOLE PAYMENT] No configured available gateway found.'
+        );
+
+        return false;
+
+    } catch (error) {
+        console.error('[SABBOLE PAYMENT] Selection error:', error);
+        return false;
+
+    } finally {
+        paymentGatewaySelectionRunning = false;
+    }
+}
+
 // Review Booking page par Continue button click karna
 async function clickReviewBookingContinueButton() {
     console.log('[SABBOLE REVIEW] Checking Review Booking page...');
@@ -214,44 +546,34 @@ async function waitForPassengerDetailsPage(timeout = 30000) {
     return false;
 }
 // यात्रियों की संख्या के अनुसार Passenger Rows जोड़ना
+// पहले Passenger का बॉक्स तैयार होने की जाँच
 async function preparePassengerRows() {
-    const passengers = bookingData?.ticket?.passengers || [];
-
-    if (passengers.length === 0) {
-        console.log('[SABBOLE PASSENGER] No passenger data found.');
-        return false;
-    }
-
     const nameSelector =
         'p-autocomplete[formcontrolname="passengerName"] input';
 
-    let currentRows = document.querySelectorAll(nameSelector).length;
+    console.log('[SABBOLE PASSENGER] Checking first passenger row...');
 
-    console.log('[SABBOLE PASSENGER] Required:', passengers.length);
-    console.log('[SABBOLE PASSENGER] Current:', currentRows);
+    const startTime = Date.now();
 
-    while (currentRows < passengers.length) {
-        const addPassengerLink = Array.from(
-            document.querySelectorAll('a')
-        ).find(link =>
-            link.innerText.includes('+ Add Passenger')
-        );
+    while (Date.now() - startTime < 10000) {
+        const currentRows = document.querySelectorAll(nameSelector).length;
 
-        if (!addPassengerLink) {
-            console.log('[SABBOLE PASSENGER] Add Passenger link not found.');
-            return false;
+        if (currentRows >= 1) {
+            console.log(
+                '[SABBOLE PASSENGER] First passenger row is ready.'
+            );
+
+            return true;
         }
 
-        addPassengerLink.click();
-
-        await new Promise(resolve => setTimeout(resolve, 500));
-
-        currentRows = document.querySelectorAll(nameSelector).length;
+        await new Promise(resolve => setTimeout(resolve, 250));
     }
 
-    console.log('[SABBOLE PASSENGER] All passenger rows are ready.');
+    console.log(
+        '[SABBOLE PASSENGER] First passenger row not found.'
+    );
 
-    return true;
+    return false;
 }
 // Passenger input में value भरने का helper
 function setPassengerInputValue(input, value) {
@@ -290,19 +612,19 @@ function setPassengerSelectValue(select, value) {
 async function fillPassengerDetails() {
     const passengers = bookingData?.ticket?.passengers || [];
 
-    const nameInputs = document.querySelectorAll(
+    let nameInputs = document.querySelectorAll(
         'p-autocomplete[formcontrolname="passengerName"] input'
     );
 
-    const ageInputs = document.querySelectorAll(
+    let ageInputs = document.querySelectorAll(
         'input[formcontrolname="passengerAge"]'
     );
 
-    const genderSelects = document.querySelectorAll(
+    let genderSelects = document.querySelectorAll(
         'select[formcontrolname="passengerGender"]'
     );
 
-    const berthSelects = document.querySelectorAll(
+    let berthSelects = document.querySelectorAll(
         'select[formcontrolname="passengerBerthChoice"]'
     );
     const foodSelects = Array.from(
@@ -312,17 +634,32 @@ async function fillPassengerDetails() {
             /Catering Service Option/i.test(option.textContent)
         )
     );
+
+    let nationalitySelects = document.querySelectorAll(
+        'select[formcontrolname="passengerNationality"]'
+    );
+
     if (
         passengers.length === 0 ||
-        nameInputs.length < passengers.length ||
-        ageInputs.length < passengers.length ||
-        genderSelects.length < passengers.length ||
-        berthSelects.length < passengers.length ||
-        foodSelects.length < passengers.length
+        nameInputs.length < 1 ||
+        ageInputs.length < 1 ||
+        genderSelects.length < 1 ||
+        nationalitySelects.length < 1 ||
+        berthSelects.length < 1
     ) {
-        console.log('[SABBOLE PASSENGER] Passenger fields are incomplete.');
+        console.log('[SABBOLE PASSENGER] First passenger fields are incomplete.', {
+            passengers: passengers.length,
+            names: nameInputs.length,
+            ages: ageInputs.length,
+            genders: genderSelects.length,
+            nationalities: nationalitySelects.length,
+            berths: berthSelects.length
+        });
+
         return false;
     }
+
+    console.log('[SABBOLE PASSENGER] Food fields detected:', foodSelects.length);
 
     const genderMap = {
         Male: 'M',
@@ -339,8 +676,22 @@ async function fillPassengerDetails() {
         'Side Upper': 'SU'
     };
 
+    
     for (let i = 0; i < passengers.length; i++) {
         const passenger = passengers[i];
+
+        // Current passenger row उपलब्ध है या नहीं
+        if (
+            !nameInputs[i] ||
+            !ageInputs[i] ||
+            !genderSelects[i] ||
+            !berthSelects[i]
+        ) {
+            console.log(
+                `[SABBOLE PASSENGER] Passenger ${i + 1} fields not found.`
+            );
+            return false;
+        }
 
         setPassengerInputValue(nameInputs[i], passenger.name);
         setPassengerInputValue(ageInputs[i], passenger.age);
@@ -358,8 +709,17 @@ async function fillPassengerDetails() {
         console.log(
             `[SABBOLE PASSENGER] Passenger ${i + 1} details filled.`
         );
+
         // Passenger Food Preference Select
-        const foodSelect = foodSelects[i];
+        const passengerRow = nameInputs[i].closest('.row');
+
+        const foodSelect = passengerRow
+            ? Array.from(passengerRow.querySelectorAll('select')).find(select =>
+                Array.from(select.options).some(option =>
+                    /Catering Service Option/i.test(option.textContent)
+                )
+            )
+            : null;
 
         const foodValueMap = {
             'veg': 'V',
@@ -392,22 +752,109 @@ async function fillPassengerDetails() {
                     selected
                 }
             );
+        } else if (!foodSelect) {
+            console.log(
+                `[SABBOLE PASSENGER] Passenger ${i + 1}: Food option unavailable. Skipping.`
+            );
         } else {
             console.log(
-                `[SABBOLE PASSENGER] Food preference not selected:`,
+                `[SABBOLE PASSENGER] Unknown food preference:`,
                 {
                     passenger: i + 1,
-                    savedFood,
-                    foodSelectFound: Boolean(foodSelect)
+                    savedFood
                 }
             );
         }
 
-        console.log(
-            `[SABBOLE PASSENGER] Passenger ${i + 1} details filled.`
-        );
         await new Promise(resolve => setTimeout(resolve, 200));
+
+        // अगले Passenger के लिए अब एक नई row जोड़ें
+        if (i < passengers.length - 1) {
+            const expectedRows = i + 2;
+
+            const addPassengerLink = Array.from(
+                document.querySelectorAll('a')
+            ).find(link =>
+                link.innerText.includes('+ Add Passenger') &&
+                link.getClientRects().length > 0
+            );
+
+            if (!addPassengerLink) {
+                console.log(
+                    `[SABBOLE PASSENGER] Add Passenger link not found for Passenger ${expectedRows}.`
+                );
+                return false;
+            }
+
+            addPassengerLink.click();
+
+            console.log(
+                `[SABBOLE PASSENGER] Add Passenger clicked for Passenger ${expectedRows}.`
+            );
+
+            let rowAdded = false;
+            const rowStart = Date.now();
+
+            while (Date.now() - rowStart < 10000) {
+                const currentCount = document.querySelectorAll(
+                    'p-autocomplete[formcontrolname="passengerName"] input'
+                ).length;
+
+                if (currentCount >= expectedRows) {
+                    rowAdded = true;
+                    break;
+                }
+
+                await new Promise(resolve => setTimeout(resolve, 200));
+            }
+
+            if (!rowAdded) {
+                console.log(
+                    `[SABBOLE PASSENGER] Passenger ${expectedRows} row creation timeout.`
+                );
+                return false;
+            }
+
+            // नई row आने के बाद सभी field lists refresh करें
+            nameInputs = document.querySelectorAll(
+                'p-autocomplete[formcontrolname="passengerName"] input'
+            );
+
+            ageInputs = document.querySelectorAll(
+                'input[formcontrolname="passengerAge"]'
+            );
+
+            genderSelects = document.querySelectorAll(
+                'select[formcontrolname="passengerGender"]'
+            );
+
+            berthSelects = document.querySelectorAll(
+                'select[formcontrolname="passengerBerthChoice"]'
+            );
+
+            nationalitySelects = document.querySelectorAll(
+                'select[formcontrolname="passengerNationality"]'
+            );
+
+            if (
+                nameInputs.length < expectedRows ||
+                ageInputs.length < expectedRows ||
+                genderSelects.length < expectedRows ||
+                berthSelects.length < expectedRows ||
+                nationalitySelects.length < expectedRows
+            ) {
+                console.log(
+                    `[SABBOLE PASSENGER] Passenger ${expectedRows} row fields are incomplete.`
+                );
+                return false;
+            }
+
+            console.log(
+                `[SABBOLE PASSENGER] Passenger ${expectedRows} row is ready.`
+            );
+        }
     }
+
     // Mobile Number भरना
     const mobileInput = document.querySelector(
         'input[formcontrolname="mobileNumber"]'
@@ -1637,6 +2084,127 @@ async function startIrctcLoginFlow() {
     }
 }
 
+// Book & Pay Button की Readiness Check करना
+async function checkBookPayButtonReadiness(timeout = 30000) {
+    console.log('[SABBOLE BOOK & PAY] Searching for Book & Pay button...');
+
+    const startTime = Date.now();
+
+    while (Date.now() - startTime < timeout) {
+        const buttons = Array.from(
+            document.querySelectorAll('button')
+        );
+
+        const button = buttons.find(element => {
+            const text = element.innerText
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase();
+
+            const style = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+
+            const visible =
+                style.display !== 'none' &&
+                style.visibility !== 'hidden' &&
+                Number(style.opacity) > 0 &&
+                rect.width > 0 &&
+                rect.height > 0;
+
+            const isPayBook =
+                /pay\s*&\s*book|pay\s+and\s+book|book\s*&\s*pay|book\s+and\s+pay/.test(text);
+
+            return isPayBook && visible;
+        });
+
+        if (button) {
+            const style = getComputedStyle(button);
+            const rect = button.getBoundingClientRect();
+
+            const visible =
+                style.display !== 'none' &&
+                style.visibility !== 'hidden' &&
+                Number(style.opacity) > 0 &&
+                rect.width > 0 &&
+                rect.height > 0;
+
+            const enabled = !button.disabled;
+
+            console.log('[SABBOLE BOOK & PAY] Button detected:', {
+                text: button.innerText.trim(),
+                className: button.className,
+                visible,
+                enabled
+            });
+
+            if (visible && enabled) {
+                console.log(
+                    '[SABBOLE BOOK & PAY] Button is READY. Manual action required.'
+                );
+                button.click();
+                return true;
+            }
+
+            console.log(
+                '[SABBOLE BOOK & PAY] Button found but not ready.'
+            );
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 300));
+    }
+
+    console.log(
+        '[SABBOLE BOOK & PAY] Button not ready. Timeout reached.'
+    );
+
+    return false;
+}
+
+// Payment Options Page को बिना Reload Detect करना
+function startPaymentGatewayWatcher() {
+    if (paymentGatewayWatcherStarted) return;
+
+    paymentGatewayWatcherStarted = true;
+
+    console.log('[SABBOLE PAYMENT] Waiting for Payment Options page...');
+
+    const paymentWatcher = setInterval(async () => {
+
+        if (
+            window.location.pathname !==
+            '/nget/payment/bkgPaymentOptions'
+        ) {
+            return;
+        }
+
+        if (!bookingData?.ticket) {
+            console.log('[SABBOLE PAYMENT] Waiting for booking data...');
+            return;
+        }
+
+        clearInterval(paymentWatcher);
+
+        console.log('[SABBOLE PAYMENT] Payment Options page detected.');
+
+        await new Promise(resolve => setTimeout(resolve, 1500));
+
+        const selected = await selectPreferredPaymentGateway();
+
+        if (selected) {
+            console.log(
+                '[SABBOLE PAYMENT] Preferred payment gateway selected and verified.'
+            );
+            // Book & Pay Button की Readiness Check
+            await checkBookPayButtonReadiness();
+        } else {
+            console.log(
+                '[SABBOLE PAYMENT] No configured gateway could be selected. Manual selection required.'
+            );
+        }
+
+    }, 500);
+}
+
 // Main process से Booking Data प्राप्त करना
 ipcRenderer.on('sabbole:irctc:booking-data', (_event, data) => {
     console.error('[SABBOLE DEBUG 1] EVENT RECEIVED');
@@ -1647,7 +2215,22 @@ ipcRenderer.on('sabbole:irctc:booking-data', (_event, data) => {
     }
 
     bookingData = data;
+    startPaymentGatewayWatcher();
+    console.log('[SABBOLE PAYMENT DATA]', {
+        primaryPayment: bookingData?.ticket?.paymentPreference,
 
+        backupPayment: bookingData?.ticket?.backupPaymentPreference,
+
+        paymentMethodId: bookingData?.paymentMethod?.id,
+
+        paymentMethodKeys: Object.keys(
+            bookingData?.paymentMethod || {}
+        ),
+
+        ticketPaymentKeys: Object.keys(
+            bookingData?.ticket || {}
+        ).filter(key => /pay|gateway/i.test(key))
+    });
     console.error('[SABBOLE DEBUG 3] DATA SAVED');
 
     ipcRenderer.send('sabbole:irctc:data-received', {
@@ -1662,5 +2245,239 @@ ipcRenderer.on('sabbole:irctc:booking-data', (_event, data) => {
 
     startIrctcLoginFlow();
 });
+// ===============================
+// SABBOLE IRCTC QR CODE DETECTION
+// ===============================
+
+let lastQrCodeDataUrl = '';
+let qrHiddenSent = false;
+
+function sendQrCodeToMain(dataUrl) {
+    if (
+        typeof dataUrl !== 'string' ||
+        !/^data:image\/(png|jpeg|webp);base64,/i.test(dataUrl)
+    ) {
+        return;
+    }
+
+    if (dataUrl === lastQrCodeDataUrl) return;
+
+    lastQrCodeDataUrl = dataUrl;
+    qrHiddenSent = false;
+
+    ipcRenderer.send('sabbole:irctc:qr-code', {
+        dataUrl: dataUrl
+    });
+
+    console.log('[SABBOLE QR] QR Code detected and sent.');
+}
+
+function sendQrCodeHidden() {
+    if (qrHiddenSent) return;
+
+    lastQrCodeDataUrl = '';
+    qrHiddenSent = true;
+
+    ipcRenderer.send('sabbole:irctc:qr-code-hidden');
+
+    console.log('[SABBOLE QR] QR Code hidden signal sent.');
+}
+
+// ===============================
+// PAYTM QR CODE AUTO DETECTION
+// ===============================
+
+function detectPaytmQrCode() {
+    const qrImage = document.querySelector(
+        '#ptm-qr img[data-key="qr-code"]'
+    );
+
+    // QR element गायब होने पर Pair से भी QR हटाओ
+    if (!qrImage) {
+        sendQrCodeHidden();
+        return;
+    }
+
+    const qrDataUrl = qrImage.getAttribute('src');
+
+    // QR image का src हटने पर Pair से QR हटाओ
+    if (!qrDataUrl) {
+        sendQrCodeHidden();
+        return;
+    }
+
+    if (!qrImage.complete || qrImage.naturalWidth === 0) {
+        return;
+    }
+
+    sendQrCodeToMain(qrDataUrl);
+}
+
+
+function startPaytmQrCodeWatcher() {
+    console.log('[SABBOLE QR] Starting Paytm QR watcher...');
+
+    function startObserver() {
+        const target = document.documentElement;
+
+        if (!target) {
+            console.log('[SABBOLE QR] Document element not ready. Retrying...');
+            requestAnimationFrame(startObserver);
+            return;
+        }
+
+        const observer = new MutationObserver(() => {
+            detectPaytmQrCode();
+        });
+
+        observer.observe(target, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['src']
+        });
+
+        detectPaytmQrCode();
+
+        console.log('[SABBOLE QR] Paytm QR observer started.');
+    }
+
+    startObserver();
+}
+
+
+startPaytmQrCodeWatcher();
+
+// =======================================
+// SABBOLE IRCTC BOOKING RESULT DETECTION
+// =======================================
+
+let lastBookingResultKey = '';
+
+function detectIrctcBookingResult() {
+    const currentUrl = location.href;
+
+    const isIrctcBookingPage =
+        currentUrl.startsWith('https://www.irctc.co.in/') &&
+        (
+            currentUrl.includes('booking/train-ticket') ||
+            currentUrl.includes('eticket') ||
+            currentUrl.includes('booking-confirm')
+        );
+
+    if (!isIrctcBookingPage) return;
+
+    const bodyText = document.body?.innerText || '';
+
+    const bookingSuccess =
+        /Congratulations!\s*,?\s*You have successfully booked a ticket/i.test(bodyText);
+
+    if (!bookingSuccess) return;
+
+    // PNR निकालना
+    const pnrMatch = bodyText.match(/PNR\s*:\s*(\d{10})/i);
+
+    if (!pnrMatch) return;
+
+    const pnr = pnrMatch[1];
+
+    // Train Details
+    const trainHeader = document.querySelector('.train-Header');
+    const trainName = trainHeader?.innerText
+        ?.split('\n')[0]
+        ?.trim() || '';
+
+    // Payment Details Container
+    const containers = Array.from(
+        document.querySelectorAll('.border-all.form-group')
+    );
+
+    const paymentContainer = containers.find(container =>
+        /Payment Details/i.test(container.innerText) &&
+        /Total Amount/i.test(container.innerText)
+    );
+
+    if (!paymentContainer) return;
+
+    const fareRows = Array.from(
+        paymentContainer.querySelectorAll('.line-def')
+    );
+
+    function getAmount(label) {
+        const row = fareRows.find(item =>
+            item.querySelector('.pull-left')
+                ?.innerText.trim()
+                .toLowerCase() === label.toLowerCase()
+        );
+
+        return row?.querySelector('.pull-right')
+            ?.innerText.trim() || '';
+    }
+
+    const totalAmount = getAmount('Total Amount');
+    const ticketFare = getAmount('Ticket Fare');
+
+    if (!totalAmount) return;
+
+    // Transaction ID
+    const transactionId = getAmount('Transaction ID');
+
+    const resultKey = `${pnr}_${transactionId}`;
+
+    // Duplicate result रोकना
+    if (resultKey === lastBookingResultKey) return;
+
+    lastBookingResultKey = resultKey;
+
+    const bookingResult = {
+        bookingSuccess: true,
+        pnr,
+        trainName,
+        transactionId,
+        ticketFare,
+        totalAmount,
+        pageUrl: currentUrl
+    };
+
+    console.log(
+        '[SABBOLE BOOKING] Booking result detected:',
+        bookingResult
+    );
+
+    ipcRenderer.send(
+        'sabbole:irctc:booking-result',
+        bookingResult
+    );
+}
+
+// Page पर बदलाव होने पर booking result check करना
+function startIrctcBookingResultWatcher() {
+    function startObserver() {
+        if (!document.documentElement) {
+            requestAnimationFrame(startObserver);
+            return;
+        }
+
+        const observer = new MutationObserver(() => {
+            detectIrctcBookingResult();
+        });
+
+        observer.observe(document.documentElement, {
+            childList: true,
+            subtree: true,
+            characterData: true
+        });
+
+        detectIrctcBookingResult();
+
+        console.log(
+            '[SABBOLE BOOKING] Booking result watcher started.'
+        );
+    }
+
+    startObserver();
+}
+
+startIrctcBookingResultWatcher();
 
 ipcRenderer.send('sabbole:irctc:preload-ready');
