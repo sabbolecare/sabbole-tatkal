@@ -1402,7 +1402,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
     const { screen, BrowserWindow } = require('electron');
     const workArea = screen.getPrimaryDisplay().workArea;
 
-    const windowWidth = 250;
+    const windowWidth = 260;
     const windowHeight = 200;
 
     // इसी टिकट की सभी Pair Windows खोजें
@@ -1751,10 +1751,10 @@ async function openIrctcBookingWindow(
     await irctcSession.closeAllConnections();
 
     const newWindow = new BrowserWindow({
-        width: 724,
+        width: 768,
         height: 768,
-        minWidth: 300,
-        minHeight: 400,
+        minWidth: 420,
+        minHeight: 768,
         show: false, // Show & Hide Mode
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
@@ -1922,12 +1922,7 @@ async function openIrctcBookingWindow(
                 console.log('[SABBOLE BOOKING] Invalid booking result received.');
                 return;
             }
-            if (owner.bookingSuccessReceived) {
-                return;
-            }
-
-            owner.bookingSuccessReceived = true;
-
+            
             const owner = ticketBookingWindows.get(pairWindowId);
 
             if (
@@ -1938,6 +1933,14 @@ async function openIrctcBookingWindow(
                 console.log('[SABBOLE BOOKING] Matching Pair Window not available.');
                 return;
             }
+
+            if (owner.bookingSuccessReceived) {
+                console.log('[SABBOLE BOOKING] Duplicate booking result ignored.');
+                return;
+            }
+
+            owner.bookingSuccessReceived = true;
+
 
             owner.window.webContents.send(
                 'sabbole:pair:booking-result',
@@ -2037,11 +2040,11 @@ async function openIrctcBookingWindow(
     // =====================================
 
     // नया Page Loading शुरू
-    newWindow.webContents.on('did-start-loading', () => {
-        if (newWindow.isDestroyed()) return;
+    // newWindow.webContents.on('did-start-loading', () => {
+    //     if (newWindow.isDestroyed()) return;
 
-        sendPairIrctcStatus('PAGE LOADING...');
-    });
+    //     sendPairIrctcStatus('PAGE LOADING...');
+    // });
 
     // Main page successfully loaded
     newWindow.webContents.on('did-finish-load', () => {
