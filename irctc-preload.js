@@ -22,753 +22,6 @@ let passengerSubmitRetryRunning = false;
 let passengerRouteWatcher = null;
 // Screen size ke hisaab se visible Continue button dhoondhna
 
-function findElementByText(tagName, targetText) {
-  const element = document.querySelectorAll(tagName);
-  for (const elements of element) {
-    if (elements.textContent && elements.textContent.includes(targetText)) {
-      return elements;
-    }
-  }
-  return null;
-}
-function randomNumber(min, max) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-function randomDelay(min, max) {
-  return new Promise(res => setTimeout(res, randomNumber(min, max)));
-}
-function waitForScrollEnd() {
-  return new Promise(resolve => {
-    let lastPos = window.scrollY;
-    let stableCount = 0;
-    function check() {
-      const currentPos = window.scrollY;
-      if (Math.abs(currentPos - lastPos) <= 1) {
-        stableCount++;
-        if (stableCount >= 5) return resolve();
-      } else {
-        stableCount = 0;
-      }
-      lastPos = currentPos;
-      requestAnimationFrame(check);
-    }
-    requestAnimationFrame(check);
-  });
-}
-async function humanLikeTyping(element, text) {
-  if (!element) return;
-  // -------------------------
-  // 1) Scroll into view
-  // -------------------------
-  const rect = element.getBoundingClientRect();
-  const isVisible = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
-  if (!isVisible) {
-      element.scrollIntoView({behavior: "smooth", block: "center", inline: "center"});
-      await waitForScrollEnd();
-  }
-  // -------------------------
-  // 2) Blur old element & focus new
-  // -------------------------
-  const old = document.activeElement;
-  if (old && old !== element && typeof old.blur === "function") {
-    old.blur();
-  }
-  if (typeof element.focus === "function") {
-    element.focus({preventScroll: true});
-    element.dispatchEvent(new FocusEvent("focus", {bubbles: false}));
-    await randomDelay(50, 100);
-  }
-  // -------------------------
-  // 3) Clear existing text (backspace style)
-  // -------------------------
-  if (element.value && element.value.length > 0) {
-    for (let i = element.value.length - 1; i >= 0; i--) {
-      element.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
-      element.value = element.value.slice(0, -1);
-      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      element.dispatchEvent(new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }));
-      await randomDelay(25, 50);
-    }
-  }
-  await randomDelay(50, 100);
-  // -------------------------
-  // 4) Type text naturally
-  // -------------------------
-  for (let char of text) {
-    let finalChar = char;
-    // 5% Mistake chance
-    if (Math.random() < 0.05) {
-      let wrong = generateSimilarChar(char);
-      // Wrong key
-      element.dispatchEvent(new KeyboardEvent("keydown", { key: wrong, bubbles: true }));
-      element.value += wrong;
-      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      element.dispatchEvent(new KeyboardEvent("keyup", { key: wrong, bubbles: true }));
-      await randomDelay(100, 200);
-      // Correction (Backspace)
-      element.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
-      element.value = element.value.slice(0, -1);
-      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      element.dispatchEvent(new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }));
-      await randomDelay(75, 150);
-    }
-    // Correct key
-    element.dispatchEvent(new KeyboardEvent("keydown", { key: finalChar, bubbles: true }));
-    element.value += finalChar;
-    element.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    element.dispatchEvent(new KeyboardEvent("keyup", { key: finalChar, bubbles: true }));
-    await randomDelay(75, 150);
-    if (Math.random() < 0.2) {
-      await randomDelay(100, 300);
-    }
-  }
-  element.dispatchEvent(new Event("change", { bubbles: true }));
-}
-function generateSimilarChar(correct) {
-  const closeKeys = {
-    "a": "qwsz",
-    "b": "vghn",
-    "c": "xdfv",
-    "d": "serfcx",
-    "e": "wsdfr",
-    "f": "drtgcv",
-    "g": "ftyhbv",
-    "h": "gyujnb",
-    "i": "uokjl",
-    "j": "uikmnh",
-    "k": "ijolm",
-    "l": "kop",
-    "m": "njk",
-    "n": "bhjm",
-    "o": "ipkl",
-    "p": "ol",
-    "q": "wa",
-    "r": "etdf",
-    "s": "wedxz",
-    "t": "ryfgh",
-    "u": "yihj",
-    "v": "cfgb",
-    "w": "qase",
-    "x": "zsdc",
-    "y": "tugh",
-    "z": "asx",
-    // Number row neighbors
-    "1": "024",
-    "2": "0135",
-    "3": "246",
-    "4": "1357",
-    "5": "2468",
-    "6": "3579",
-    "7": "468",
-    "8": "579",
-    "9": "068",
-    "0": "129"
-  };
-  correct = correct.toLowerCase();
-  if (!closeKeys[correct]) return correct;
-  const options = closeKeys[correct];
-  return options[Math.floor(Math.random() * options.length)];
-}
-
-async function simulateClick(element) {
-  if (!element) return false;
-  if (element.tagName.toLowerCase() === "li") {
-    const span = element.querySelector("span");
-    if (span) element = span;
-  }
-  const rect = element.getBoundingClientRect();
-  const isVisible = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
-  if (!isVisible) {
-      element.scrollIntoView({behavior: "smooth", block: "center", inline: "center"});
-      await waitForScrollEnd();
-  }
-  const r = element.getBoundingClientRect();
-  const padding = 10;
-  const targetX = r.left + padding + Math.random() * (r.width - padding * 2);
-  const targetY = r.top + padding + Math.random() * (r.height - padding * 2);
-  const overshootX = targetX + (Math.random() > 0.5 ? 12 : -12);
-  const overshootY = targetY + (Math.random() > 0.5 ? 12 : -12);
-  function fire(type, x, y) {
-    element.dispatchEvent(new MouseEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      view: window,
-      clientX: x,
-      clientY: y,
-      screenX: window.screenX + x,
-      screenY: window.screenY + y,
-      pageX: window.scrollX + x,
-      pageY: window.scrollY + y,
-      // pointerType: "mouse",
-      // isPrimary: true,
-      button: 0,
-      detail: 1
-    }));
-  }
-  async function curvedMove(fromX, fromY, toX, toY, steps = 22 + Math.random() * 12) {
-    for (let i = 0; i < steps; i++) {
-      const t = i / steps;
-      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      const curveOffset = (Math.random() - 0.5) * 25;
-      const x = (fromX + (toX - fromX) * ease) + Math.random() * 0.8 * (Math.random() > 0.5 ? 1 : -1);
-      const y = (fromY + (toY - fromY) * ease) + curveOffset * 0.05;
-      fire("pointermove", x, y);
-      fire("mousemove", x, y);
-      await randomDelay(3, 6);
-    }
-  }
-  const old = document.activeElement;
-  if(old && old !== element && typeof old.blur === "function") {
-    old.blur();
-  }
-  await curvedMove(0, 0, overshootX, overshootY);
-  fire("mouseenter", overshootX, overshootY);
-  fire("mouseover", overshootX, overshootY);
-  await curvedMove(overshootX, overshootY, targetX, targetY);
-  fire("mousemove", targetX, targetY);
-  element.focus?.();
-  element.dispatchEvent(new Event("focus", {bubbles: true}));
-  fire("pointerdown", targetX, targetY);
-  fire("mousedown", targetX, targetY);
-  await randomDelay(3, 6);
-  fire("pointerup", targetX, targetY);
-  fire("mouseup", targetX, targetY);
-  fire("click", targetX, targetY);
-  const tag = element.tagName.toLowerCase();
-  const type = (element.type || "").toLowerCase();
-  if (type === "checkbox") {
-    element.checked = !element.checked;
-    element.dispatchEvent(new Event("input", {bubbles: true}));
-    element.dispatchEvent(new Event("change", {bubbles: true}));
-  }
-  if (type === "radio") {
-    element.checked = true;
-    element.dispatchEvent(new Event("input", {bubbles: true}));
-    element.dispatchEvent(new Event("change", {bubbles: true}));
-  }
-  if (type !== "submit" && tag === "button") {
-    const form = element.closest("form");
-    if (form) {
-      form.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
-    }
-  }
-  if (tag === "a" && element.href) {
-    window.location.href = element.href;
-  }
-  element.focus?.();
-  element.dispatchEvent(new Event("focus", {bubbles: true}));
-  return true;
-}
-
-async function simulateFastClick(element) {
-  if (!element) return false;
-  if (!element.isConnected) return false;
-
-  // =========================================================
-  // LI -> SPAN
-  // =========================================================
-  if (element.tagName.toLowerCase() === "li") {
-    const span = element.querySelector("span");
-    if (span) element = span;
-  }
-
-  if (!element || !element.isConnected) {
-    return false;
-  }
-
-  // =========================================================
-  // BASIC ELEMENT STATE
-  // =========================================================
-  const tag = element.tagName.toLowerCase();
-  const type = (element.type || "").toLowerCase();
-
-  if (
-    element.disabled ||
-    element.getAttribute("aria-disabled") === "true"
-  ) {
-    return false;
-  }
-
-  // =========================================================
-  // CHECK VISIBILITY
-  // =========================================================
-  let rect = element.getBoundingClientRect();
-
-  const isVisible =
-    rect.width > 0 &&
-    rect.height > 0 &&
-    rect.bottom > 0 &&
-    rect.top < window.innerHeight &&
-    rect.right > 0 &&
-    rect.left < window.innerWidth;
-
-  // =========================================================
-  // SCROLL INTO VIEW
-  // =========================================================
-  if (!isVisible) {
-    element.scrollIntoView({
-      behavior: "smooth",
-      block: "center",
-      inline: "center"
-    });
-
-    await waitForScrollEnd();
-
-    if (!element.isConnected) {
-      return false;
-    }
-  }
-
-  // =========================================================
-  // GET FINAL RECT
-  // =========================================================
-  rect = element.getBoundingClientRect();
-
-  if (
-    rect.width <= 0 ||
-    rect.height <= 0
-  ) {
-    return false;
-  }
-
-  const padding = Math.min(
-    10,
-    rect.width / 4,
-    rect.height / 4
-  );
-
-  const targetX =
-    rect.left +
-    padding +
-    Math.random() *
-      Math.max(0, rect.width - padding * 2);
-
-  const targetY =
-    rect.top +
-    padding +
-    Math.random() *
-      Math.max(0, rect.height - padding * 2);
-
-  const overshootX =
-    targetX +
-    (Math.random() > 0.5 ? 12 : -12);
-
-  const overshootY =
-    targetY +
-    (Math.random() > 0.5 ? 12 : -12);
-
-  // =========================================================
-  // SAVE ORIGINAL STATE
-  // =========================================================
-  const checkboxWasChecked =
-    type === "checkbox"
-      ? element.checked
-      : null;
-
-  const radioWasChecked =
-    type === "radio"
-      ? element.checked
-      : null;
-
-  // =========================================================
-  // EVENT HELPER
-  // =========================================================
-  function fire(eventType, x, y) {
-    if (!element.isConnected) return;
-
-    element.dispatchEvent(
-      new MouseEvent(eventType, {
-        bubbles: true,
-        cancelable: true,
-        view: window,
-
-        clientX: x,
-        clientY: y,
-
-        screenX: window.screenX + x,
-        screenY: window.screenY + y,
-
-        pageX: window.scrollX + x,
-        pageY: window.scrollY + y,
-
-        button: 0,
-        buttons: 1,
-        detail: 1
-      })
-    );
-  }
-
-  // =========================================================
-  // POINTER EVENT HELPER
-  // =========================================================
-  function firePointer(eventType, x, y) {
-    if (!element.isConnected) return;
-
-    try {
-      element.dispatchEvent(
-        new PointerEvent(eventType, {
-          bubbles: true,
-          cancelable: true,
-          view: window,
-
-          clientX: x,
-          clientY: y,
-
-          screenX: window.screenX + x,
-          screenY: window.screenY + y,
-
-          pointerId: 1,
-          pointerType: "mouse",
-          isPrimary: true,
-
-          button: eventType === "pointerdown" ? 0 : 0,
-          buttons: eventType === "pointerup" ? 0 : 1
-        })
-      );
-    } catch {
-      // Fallback for environments where PointerEvent
-      // is unavailable.
-      fire(
-        eventType.replace("pointer", "mouse"),
-        x,
-        y
-      );
-    }
-  }
-
-  // =========================================================
-  // CURVED POINTER MOVEMENT
-  // =========================================================
-  async function curvedMove(
-    fromX,
-    fromY,
-    toX,
-    toY,
-    steps = 5 + Math.random() * 4
-  ) {
-    steps = Math.max(1, Math.floor(steps));
-
-    for (let i = 0; i < steps; i++) {
-      if (!element.isConnected) return;
-
-      const t = (i + 1) / steps;
-
-      const ease =
-        t < 0.5
-          ? 4 * t * t * t
-          : 1 - Math.pow(-2 * t + 2, 3) / 2;
-
-      const curveOffset =
-        (Math.random() - 0.5) * 25;
-
-      const x =
-        fromX +
-        (toX - fromX) * ease +
-        Math.random() *
-          0.8 *
-          (Math.random() > 0.5 ? 1 : -1);
-
-      const y =
-        fromY +
-        (toY - fromY) * ease +
-        curveOffset * 0.05;
-
-      firePointer("pointermove", x, y);
-      fire("mousemove", x, y);
-
-      // Browser ko event processing ka chance
-      await new Promise(resolve =>
-        requestAnimationFrame(resolve)
-      );
-    }
-  }
-
-  // =========================================================
-  // REMOVE OLD FOCUS
-  // =========================================================
-  const old = document.activeElement;
-
-  if (
-    old &&
-    old !== element &&
-    typeof old.blur === "function"
-  ) {
-    try {
-      old.blur();
-    } catch (err) {
-      console.warn("Old element blur error:", err);
-    }
-  }
-
-  // =========================================================
-  // MOVE TO ELEMENT
-  // =========================================================
-  await curvedMove(
-    0,
-    0,
-    overshootX,
-    overshootY
-  );
-
-  if (!element.isConnected) return false;
-
-  // =========================================================
-  // MOUSE ENTER / OVER
-  // =========================================================
-  fire("mouseenter", overshootX, overshootY);
-  fire("mouseover", overshootX, overshootY);
-
-  // =========================================================
-  // MOVE TO FINAL POSITION
-  // =========================================================
-  await curvedMove(
-    overshootX,
-    overshootY,
-    targetX,
-    targetY
-  );
-
-  if (!element.isConnected) return false;
-
-  fire("mousemove", targetX, targetY);
-
-  // =========================================================
-  // FOCUS
-  // =========================================================
-  try {
-    element.focus?.();
-  } catch (err) {
-    console.warn("Element focus error:", err);
-  }
-
-  // =========================================================
-  // CLICK EVENT SEQUENCE
-  // =========================================================
-  firePointer(
-    "pointerdown",
-    targetX,
-    targetY
-  );
-
-  fire(
-    "mousedown",
-    targetX,
-    targetY
-  );
-
-  firePointer(
-    "pointerup",
-    targetX,
-    targetY
-  );
-
-  fire(
-    "mouseup",
-    targetX,
-    targetY
-  );
-
-  fire(
-    "click",
-    targetX,
-    targetY
-  );
-
-  // =========================================================
-  // CHECKBOX HANDLING
-  // =========================================================
-  if (
-    type === "checkbox" &&
-    element.isConnected
-  ) {
-    const desiredState =
-      !checkboxWasChecked;
-
-    // Agar event handler ne already toggle kar diya
-    // hai to dobara toggle nahi karenge.
-    if (
-      element.checked !== desiredState
-    ) {
-      const descriptor =
-        Object.getOwnPropertyDescriptor(
-          HTMLInputElement.prototype,
-          "checked"
-        );
-
-      if (descriptor?.set) {
-        descriptor.set.call(
-          element,
-          desiredState
-        );
-      } else {
-        element.checked = desiredState;
-      }
-
-      element.dispatchEvent(
-        new Event("input", {
-          bubbles: true
-        })
-      );
-
-      element.dispatchEvent(
-        new Event("change", {
-          bubbles: true
-        })
-      );
-    }
-  }
-
-  // =========================================================
-  // RADIO HANDLING
-  // =========================================================
-  if (
-    type === "radio" &&
-    element.isConnected &&
-    !element.checked
-  ) {
-    const descriptor =
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "checked"
-      );
-
-    if (descriptor?.set) {
-      descriptor.set.call(
-        element,
-        true
-      );
-    } else {
-      element.checked = true;
-    }
-
-    element.dispatchEvent(
-      new Event("input", {
-        bubbles: true
-      })
-    );
-
-    element.dispatchEvent(
-      new Event("change", {
-        bubbles: true
-      })
-    );
-  }
-
-  // =========================================================
-  // BUTTON FORM HANDLING
-  // =========================================================
-  if (
-    tag === "button" &&
-    type !== "submit" &&
-    element.isConnected
-  ) {
-    const form = element.closest("form");
-
-    if (form) {
-      form.dispatchEvent(
-        new Event("submit", {
-          bubbles: true,
-          cancelable: true
-        })
-      );
-    }
-  }
-
-  // =========================================================
-  // ANCHOR HANDLING
-  // =========================================================
-  // Existing behavior preserve kiya gaya hai.
-  if (
-    tag === "a" &&
-    element.href &&
-    element.isConnected
-  ) {
-    window.location.href = element.href;
-  }
-
-  // =========================================================
-  // FINAL FOCUS
-  // =========================================================
-  if (element.isConnected) {
-    try {
-      element.focus?.();
-    } catch (err) {
-      console.warn(
-        "Final element focus error:",
-        err
-      );
-    }
-  }
-  return true;
-}
-
-async function loginButton() {
-    const root = document.querySelector('app-main-page');
-  let searchRoots = [];
-  if (root instanceof HTMLElement) {
-    searchRoots.push(root);
-  }
-  searchRoots.push(document);
-  for (const r of searchRoots) {
-    // =========================================================
-    // 1️⃣ LARGE SCREEN
-    // LOGIN / REGISTER <a> visible hai
-    // =========================================================
-    const textLogin = Array.from(r.querySelectorAll('a.search_btn.loginText.ng-star-inserted')).find(a => a.offsetParent !== null);
-    if (textLogin) {
-      await simulateClick(textLogin, "🔒 लॉगिन बटन पर क्लिक किया गया।");
-      return true;
-    }
-    // =========================================================
-    // 2️⃣ SMALL SCREEN
-    // USER ICON visible hai
-    // =========================================================
-    const iconLogin = Array.from(r.querySelectorAll('i.fa-user')).map(i => i.closest('a')).find(a => a && a.offsetParent !== null);
-    if (iconLogin) {
-      await simulateClick(iconLogin, "🔐 लॉगिन आइकन पर क्लिक किया गया।");
-      return true;
-    }
-    // =========================================================
-    // 3️⃣ MIDDLE SCREEN
-    // HAMBURGER MENU visible hai
-    // =========================================================
-    const menuIcon = Array.from(r.querySelectorAll('i.fa-align-justify')).map(i => i.closest('a')).find(a => a && a.offsetParent !== null);
-    if (menuIcon) {
-      // पहले hamburger/menu पर click
-      await simulateClick(menuIcon, "☰ मेनू बटन पर क्लिक किया गया।");
-      // Menu खुलने के बाद थोड़ा wait
-      await randomDelay(100, 150);
-      // =======================================================
-      // Menu के अंदर LOGIN / REGISTER button ढूंढना
-      // =======================================================
-      const menuLogin = Array.from(r.querySelectorAll('button.search_btn')).find(button => {
-        if (button.offsetParent === null) {
-          return false;
-        }
-        const text = (button.textContent || '').replace(/\s+/g, ' ').trim().toUpperCase();
-        return text.includes('LOGIN / REGISTER');
-      });
-      if (menuLogin) {
-        await simulateClick(menuLogin, "🔒 मेनू से LOGIN / REGISTER पर क्लिक किया गया।");
-        return true;
-      }
-      // अगर root में नहीं मिला तो पूरे document में दोबारा खोजें
-      const documentMenuLogin = Array.from(document.querySelectorAll('button.search_btn')).find(button => {
-        if (button.offsetParent === null) {
-          return false;
-        }
-        const text = (button.textContent || '').replace(/\s+/g, ' ').trim().toUpperCase();
-        return text.includes('LOGIN / REGISTER');
-      });
-      if (documentMenuLogin) {
-        await simulateClick(documentMenuLogin, "🔒 मेनू से LOGIN / REGISTER पर क्लिक किया गया।");
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 function getVisibleContinueButton() {
 
     // केवल Passenger page पर Continue खोजें
@@ -898,7 +151,7 @@ async function trySelectPaymentGateway(categoryName, providerName) {
             return false;
         }
 
-        await simulateFastClick(category);
+        category.click();
 
         console.log('[SABBOLE PAYMENT] Category clicked:', categoryName);
 
@@ -926,7 +179,7 @@ async function trySelectPaymentGateway(categoryName, providerName) {
         }
 
         if (continueButton) {
-            await simulateFastClick(continueButton);
+            continueButton.click();
 
             console.log('[SABBOLE PAYMENT] Small screen Continue clicked.');
 
@@ -955,7 +208,7 @@ async function trySelectPaymentGateway(categoryName, providerName) {
         return true;
     }
 
-    await simulateFastClick(provider);
+    provider.click();
 
     console.log('[SABBOLE PAYMENT] Provider clicked:', providerName);
 
@@ -1229,7 +482,7 @@ async function clickReviewBookingContinueButton() {
 
     console.log('[SABBOLE REVIEW] Continue button found.');
 
-    await simulateFastClick(button);
+    button.click();
 
     console.log('[SABBOLE REVIEW] Continue button clicked. Waiting for next page...');
 
@@ -1307,7 +560,7 @@ function startReviewBookingWatcher() {
             seatStatusSent = true;
             ipcRenderer.send(
                 'sabbole:irctc:status',
-                '⚠️ AVAILABLITY: ' + seatStatus
+                '⚠️ सीट की मौजूदा स्थिति: ' + seatStatus
             );
         }
         if (!button) {
@@ -1341,7 +594,7 @@ function startReviewBookingWatcher() {
 
             ipcRenderer.send(
                 'sabbole:irctc:status',
-                '🔴 NO SEAT AVAILABLE'
+                '🔴 कोई सीट उपलब्ध नहीं है।'
             );
 
             clearInterval(reviewWatcher);
@@ -1368,7 +621,7 @@ async function clickPassengerContinueButton() {
 
     console.log('[SABBOLE CONTINUE] Button found:', button.innerText.trim());
 
-    await simulateFastClick(button);
+    button.click();
 
     console.log('[SABBOLE CONTINUE] Continue button clicked.');
 
@@ -1435,7 +688,7 @@ function startPassengerSubmitObserver() {
                 popupTimer = true;
 
                 const racAllowed =
-                    !bookingData?.ticket?.racallowed &&
+                    !!bookingData?.ticket?.racallowed &&
                     !!findElementByText('span', 'RAC');
 
                 const splitCoaches =
@@ -1468,12 +721,16 @@ function startPassengerSubmitObserver() {
                         'Confirm berths NOT AVAILABLE,<br>Ticket booking processing canceled by SABBOLE.'
                     );
 
+                    await statusUpdate(
+                        '🔴 <font color="red">कन्फर्म बर्थ उपलब्ध नहीं है।</font>'
+                    );
+
                     const closeButton = document.querySelector(
                         'button[type="button"][icon="fa fa-close"]'
                     );
 
                     if (closeButton) {
-                        await simulateFastClick(closeButton);
+                        await simulateClick(closeButton);
                     }
 
                     popupTimer = false;
@@ -1512,7 +769,7 @@ function startPassengerSubmitObserver() {
                             '[SABBOLE PASSENGER] RAC allowed. Clicking Check...'
                         );
 
-                        await simulateFastClick(checkButton);
+                        await simulateClick(checkButton);
                     }
 
                 } else {
@@ -1530,7 +787,7 @@ function startPassengerSubmitObserver() {
                             '[SABBOLE PASSENGER] Split Coaches confirmation. Clicking Close...'
                         );
 
-                        await simulateFastClick(closeButton);
+                        await simulateClick(closeButton);
                     }
                 }
 
@@ -1568,9 +825,8 @@ function startPassengerSubmitObserver() {
                     '[SABBOLE PASSENGER] Error detected. Preparing retry...'
                 );
 
-                ipcRenderer.send(
-                    'sabbole:irctc:status',
-                    'HIGH LOAD...'
+                await statusUpdate(
+                    '🔁 <font color="red"><b>ERROR</b> आ गया, पुनः प्रयास किया जा रहा है...</font>'
                 );
 
                 const closeErr = document.querySelector(
@@ -1805,7 +1061,7 @@ async function waitAndClickBookNow(selectedTrain) {
             console.log('[SABBOLE BOOKING] Book Now button is enabled.');
             console.log('[SABBOLE BOOKING] Clicking Book Now...');
 
-            await simulateFastClick(bookButton);
+            bookButton.click();
 
             finalBookingClicked = true;
 
@@ -1833,7 +1089,7 @@ function startBookingConfirmationWatcher() {
         bookingConfirmationObserver = null;
     }
 
-    const checkConfirmation = async () => {
+    const checkConfirmation = () => {
 
         const confirmationDialog = Array.from(
             document.querySelectorAll('.ui-dialog')
@@ -1866,7 +1122,7 @@ function startBookingConfirmationWatcher() {
             bookingConfirmationObserver.disconnect();
             bookingConfirmationObserver = null;
 
-            await simulateFastClick(yesButton);
+            yesButton.click();
         }
     };
 
@@ -1931,7 +1187,7 @@ function startPassengerCountdown() {
     // तुरंत पहली value Pair में भेजो
     ipcRenderer.send(
         'sabbole:irctc:status',
-        remainingSeconds + 's - SUBMITTING...'
+        remainingSeconds + 's - PASSENGER PAGE SUBMITTING...'
     );
 
     const countdownTimer = setInterval(() => {
@@ -1940,7 +1196,7 @@ function startPassengerCountdown() {
         if (remainingSeconds > 0) {
             ipcRenderer.send(
                 'sabbole:irctc:status',
-                remainingSeconds + 's - SUBMITTING...'
+                remainingSeconds + 's - PASSENGER PAGE SUBMITTING...'
             );
 
             console.log(
@@ -1952,7 +1208,7 @@ function startPassengerCountdown() {
 
             ipcRenderer.send(
                 'sabbole:irctc:status',
-                'PLEASE WAIT...'
+                'please wait...'
             );
 
             console.log('[SABBOLE COUNTDOWN] Finished: please wait...');
@@ -1988,6 +1244,22 @@ async function preparePassengerRows() {
     );
 
     return false;
+}
+// Passenger input में value भरने का helper
+function setPassengerInputValue(input, value) {
+    if (!input) return false;
+
+    const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value'
+    ).set;
+
+    setter.call(input, String(value ?? ''));
+
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+
+    return true;
 }
 
 // Passenger Select में value चुनने का helper
@@ -2091,8 +1363,8 @@ async function fillPassengerDetails() {
             return false;
         }
 
-        await humanLikeTyping(nameInputs[i], passenger.name);
-        await humanLikeTyping(ageInputs[i], passenger.age);
+        setPassengerInputValue(nameInputs[i], passenger.name);
+        setPassengerInputValue(ageInputs[i], passenger.age);
 
         setPassengerSelectValue(
             genderSelects[i],
@@ -2184,7 +1456,7 @@ async function fillPassengerDetails() {
                 return false;
             }
 
-            await simulateFastClick(addPassengerLink);
+            addPassengerLink.click();
 
             console.log(
                 `[SABBOLE PASSENGER] Add Passenger clicked for Passenger ${expectedRows}.`
@@ -2258,8 +1530,11 @@ async function fillPassengerDetails() {
         'input[formcontrolname="mobileNumber"]'
     );
 
-    if (mobileInput && bookingData?.ticket?.mobileNumber) {
-        await humanLikeTyping(mobileInput, bookingData?.ticket?.mobileNumber);
+    if (mobileInput && bookingData.ticket.mobileNumber) {
+        setPassengerInputValue(
+            mobileInput,
+            bookingData.ticket.mobileNumber
+        );
 
         console.log('[SABBOLE PASSENGER] Mobile number filled.');
     } else {
@@ -2288,7 +1563,7 @@ async function fillPassengerDetails() {
     if (confirmOnlyInput) {
         confirmOnlyInput.checked = Boolean(
             bookingData.ticket.confirmberths &&
-            bookingData?.ticket?.racallowed
+            !bookingData?.ticket?.racallowed
         );
 
         confirmOnlyInput.dispatchEvent(
@@ -2308,7 +1583,7 @@ async function fillPassengerDetails() {
     );
 
     if (insuranceRadio) {
-        await simulateFastClick(insuranceRadio);
+        insuranceRadio.click();
 
         console.log(
             '[SABBOLE PASSENGER] Travel Insurance:',
@@ -2323,7 +1598,7 @@ async function fillPassengerDetails() {
     );
 
     if (loyaltyRadio) {
-        await simulateFastClick(loyaltyRadio);
+        loyaltyRadio.click();
         // Payment Mode को saved paymentPreference के अनुसार चुनना
         const paymentMethodCode = String(
             bookingData?.ticket?.paymentPreference || ''
@@ -2340,7 +1615,7 @@ async function fillPassengerDetails() {
 
         if (paymentRadio) {
             if (!paymentRadio.checked) {
-                await simulateFastClick(paymentRadio);
+                paymentRadio.click();
             }
 
             console.log(
@@ -2522,7 +1797,7 @@ async function retryDateAndBookNow(
 
             return true;
         }
-        await simulateFastClick(classClickTarget);
+        classClickTarget.click();
         console.log('[SABBOLE BOOKING] Class click completed. Waiting for availability update...');
         await new Promise(resolve => setTimeout(resolve, 300));
         console.log(
@@ -2604,7 +1879,7 @@ async function retryDateAndBookNow(
             return true;
         }
         // STEP 4: Journey Date पर क्लिक करें
-        await simulateFastClick(dateCell);
+        dateCell.click();
 
         console.log(
             '[SABBOLE BOOKING] Saved journey date clicked:',
@@ -2765,7 +2040,7 @@ function startBookingErrorWatcher(
         );
 
         if (closeErr) {
-            await simulateFastClick(closeErr);
+            closeErr.click();
             console.log('[SABBOLE BOOKING] Error toast closed.');
         } else {
             console.log('[SABBOLE BOOKING] Error toast close button not found.');
@@ -2975,7 +2250,7 @@ async function selectStationSuggestion(input, station) {
                 matchingOption.innerText.trim()
             );
 
-            await simulateFastClick(matchingOption);
+            matchingOption.click();
 
             await new Promise(resolve => setTimeout(resolve, 700));
 
@@ -3132,97 +2407,65 @@ async function fillJourneyStations(form) {
         'sabbole:irctc:status',
         'JOURNEY DETAILS FILLING...'
     );
-    let lastTxnPopupbtn = document.querySelectorAll('button.btn.btn-primary[type="button"]');
-    if (lastTxnPopupbtn.length > 0 && lastTxnPopupbtn[1]) {
-      await simulateFastClick(lastTxnPopupbtn[1], 'Last Transaction Popup Closed!');
-    }
     if (!form) {
         console.log('[SABBOLE JOURNEY] Journey form not found.');
         return false;
     }
-    const fromStation = bookingData?.ticket?.fromStation || '';
-    const fromInput = form.querySelector("input#origin");
-    if (fromInput && fromStation) {
-      // 1. Station code type karo
-      await humanLikeTyping(fromInput, getStationCode(fromStation));
-      // 2. Autocomplete options render hone ka wait karo
-      let fromOption = null;
-      for (let i = 0; i < 30; i++) {
-        await randomDelay(100, 150);
-        const listId = fromInput.getAttribute("aria-controls");
-        const list = listId? document.getElementById(listId) : document.querySelector("p-autocomplete[formcontrolname='origin'] ul[role='listbox']");
-        const options = list?.querySelectorAll("li[role='option']");
-        // Pehla actual station option select karo
-        fromOption = options? Array.from(options).find(li => li.querySelector("span:not(.disable-selection)") && !li.querySelector(".disable-selection")) : null;
-        if (fromOption) break;
-      }
-      // 3. Pehle station option par click karo
-      if (fromOption) {
-        await randomDelay(300, 500);
-        await simulateClick(fromOption);
-        await randomDelay(500, 800);
-      } else {
-        console.warn("[SABBOLE] From station suggestion not found:", fromStation);
-      }
+    const fromInput = form.querySelector('input#origin');
+    const toInput = form.querySelector('input#destination');
+    if (!fromInput || !toInput) {
+        console.log('[SABBOLE JOURNEY] From/To station input not found.');
+        return false;
     }
+    const fromStation = bookingData?.ticket?.fromStation || '';
     const toStation = bookingData?.ticket?.toStation || '';
-    const toInput = form.querySelector("input#destination");
-    if (toInput && toStation) {
-      // 1. Destination station code type karo
-      await humanLikeTyping(toInput, getStationCode(toStation));
-      // 2. Autocomplete suggestion ka wait karo
-      let toOption = null;
-      for (let i = 0; i < 30; i++) {
-        await randomDelay(100, 150);
-        const listId = toInput.getAttribute("aria-controls");
-        const list = listId? document.getElementById(listId) : document.querySelector("p-autocomplete[formcontrolname='destination'] ul[role='listbox']");
-        const options = list?.querySelectorAll("li[role='option']");
-        // Pehla actual station option select karo
-        toOption = options? Array.from(options).find(li => li.querySelector("span:not(.disable-selection)") && !li.querySelector(".disable-selection")) : null;
-        if (toOption) break;
-      }
-      // 3. Pehle station option par click karo
-      if (toOption) {
-        await randomDelay(300, 500);
-        await simulateClick(toOption);
-        await randomDelay(500, 800);
-      }
+
+    if (!fromStation || !toStation) {
+        console.log('[SABBOLE JOURNEY] Station data missing.');
+        return false;
+    }
+
+    // पहले From Station Select करना
+    const fromSelected = await selectStationSuggestion(
+        fromInput,
+        fromStation
+    );
+
+    if (!fromSelected) {
+        console.log('[SABBOLE JOURNEY] From station selection failed.');
+        return false;
+    }
+
+    // फिर To Station Select करना
+    const toSelected = await selectStationSuggestion(
+        toInput,
+        toStation
+    );
+
+        
+    if (!toSelected) {
+        console.log('[SABBOLE JOURNEY] To station selection failed.');
+        return false;
     }
     console.log('[SABBOLE JOURNEY] Both stations selected successfully.');
-    // STEP 1: Journey Date भरना
-    const dateInput = form.querySelector("input#jDate");
-    const ticketDate = bookingData?.ticket?.journeyDate;
-    if (dateInput && ticketDate) {
-      const formattedDate = ticketDate?.split("-").reverse().join("/");
-      await humanLikeTyping(dateInput, formattedDate);
+
+    // STEP 1: Travel Class और Quota Select करना
+    const classQuotaSelected = await fillJourneyClassAndQuota();
+
+    if (!classQuotaSelected) {
+        console.log('[SABBOLE JOURNEY] Class/Quota selection failed.');
+        return false;
     }
-    // STEP 2: Travel Class और Quota Select करना
-    
-    const classContainer = form.querySelector("#journeyClass");
-    if (classContainer) {
-      const classBtn = classContainer.querySelector("div[role='button']");
-      await randomDelay(150, 300);
-      if (classBtn) await simulateClick(classBtn);
-        const className = bookingData?.ticket?.travelClass;
-      if (className) {
-        const classOption = [...classContainer.querySelectorAll("ul li")].find((el) => el.innerText.trim().toLowerCase() === className.trim().toLowerCase());
-        await randomDelay(150, 300);
-        if (classOption) await simulateClick(classOption);
-      }
-    }
-    const quotaContainer = form.querySelector("#journeyQuota");
-    if (quotaContainer) {
-      await randomDelay(150, 300);
-      const quotaBtn = quotaContainer.querySelector("div[role='button']");
-      if (quotaBtn) await simulateClick(quotaBtn);
-      const quotaName = bookingData?.ticket?.quota;
-      if (quotaName) {
-        const quotaOption = [...quotaContainer.querySelectorAll("ul li")].find((el) => el.innerText.trim().toLowerCase() === quotaName.trim().toLowerCase());
-        await randomDelay(150, 300);
-        if (quotaOption) await simulateClick(quotaOption);
-      }
+
+    // STEP 2: Journey Date भरना
+    const dateFilled = await fillJourneyDate();
+
+    if (!dateFilled) {
+        console.log('[SABBOLE JOURNEY] Date filling failed.');
+        return false;
     }
     // STEP 3: Search Button की जानकारी प्राप्त करना
+
     const visibleButtons = Array.from(
         document.querySelectorAll('button')
     ).filter(button =>
@@ -3242,7 +2485,10 @@ async function fillJourneyStations(form) {
             2
         )
     );
-    const searchButton = form.querySelector('button[type="submit"][class="search_btn train_Search"]');
+    const searchButton = document.querySelector(
+        'button.search_btn.train_Search'
+    );
+
     if (searchButton && !searchButton.disabled) {
         console.log('[SABBOLE JOURNEY] Search Trains button found and enabled.');
         console.log('[SABBOLE JOURNEY] Clicking Search Trains button...');
@@ -3250,11 +2496,11 @@ async function fillJourneyStations(form) {
             'sabbole:irctc:status',
             'JOURNEY DETAILS SUBMITTING...'
         );
-        await simulateClick(searchButton);
+        searchButton.click();
 
         console.log('[SABBOLE JOURNEY] Search Trains button clicked.');
 
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise(resolve => setTimeout(resolve, 5000));
 
         console.log(
             '[SABBOLE JOURNEY] Train list loaded:',
@@ -3381,7 +2627,7 @@ async function fillJourneyStations(form) {
                 }
                 ipcRenderer.send(
                     'sabbole:irctc:status',
-                    'PROCCESSING...'
+                    'BOOKING START...'
                 );
             // STEP 5: Saved Travel Class पर क्लिक करना
             if (classContainer) {
@@ -3390,9 +2636,9 @@ async function fillJourneyStations(form) {
                     selectedTravelClass
                 );
 
-                await simulateFastClick(classContainer);
+                classContainer.click();
 
-                await new Promise(resolve => setTimeout(resolve, 100));
+                await new Promise(resolve => setTimeout(resolve, 2000));
 
                 console.log(
                     '[SABBOLE JOURNEY] Train HTML After Sleeper Click:',
@@ -3448,9 +2694,7 @@ async function fillJourneyStations(form) {
                         console.log('[SABBOLE JOURNEY] Matching Date Cell Found:', dateCell.outerHTML);
                         console.log('[SABBOLE JOURNEY] Clicking Saved Journey Date...');
 
-                        await simulateFastClick(dateCell);
-
-                        await new Promise(resolve => setTimeout(resolve, 100));
+                        dateCell.click();
 
                         console.log(
                             '[SABBOLE JOURNEY] After Saved Date Click:',
@@ -3622,6 +2866,198 @@ async function fillJourneyStations(form) {
     
 }
 
+// IRCTC Dropdown से सही Option Select करना
+async function selectJourneyDropdown(dropdownId, selectedValue) {
+    const dropdown = document.getElementById(dropdownId);
+
+    if (!dropdown || !selectedValue) {
+        console.log('[SABBOLE JOURNEY] Dropdown or value missing:', dropdownId);
+        return false;
+    }
+
+    const normalize = value => String(value || '')
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, ' ');
+
+    const target = normalize(selectedValue);
+
+    // Dropdown खोलना
+    const trigger = dropdown.querySelector(
+        '.ui-dropdown-trigger, .p-dropdown-trigger'
+    ) || dropdown;
+
+    trigger.click();
+
+    // Options आने का इंतजार
+    const startTime = Date.now();
+
+    while (Date.now() - startTime < 10000) {
+        const options = Array.from(
+            document.querySelectorAll('li[role="option"]')
+        ).filter(option =>
+            option.getClientRects().length > 0
+        );
+
+        const match = options.find(option => {
+            const text = normalize(option.innerText);
+
+            return text === target ||
+                text.includes(`(${target})`);
+        });
+
+        if (match) {
+            console.log(
+                '[SABBOLE JOURNEY] Dropdown option found:',
+                match.innerText.trim()
+            );
+
+            match.click();
+
+            return true;
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 200));
+    }
+
+    console.log(
+        '[SABBOLE JOURNEY] Dropdown option not found:',
+        dropdownId,
+        selectedValue
+    );
+
+    return false;
+}
+
+// Ticket Data से Travel Class और Quota Select करना
+async function fillJourneyClassAndQuota() {
+    console.log('[SABBOLE JOURNEY] Selecting class and quota...');
+
+    const ticket = bookingData?.ticket;
+
+    if (!ticket) {
+        console.log('[SABBOLE JOURNEY] Ticket data missing.');
+        return false;
+    }
+
+    const travelClass = String(ticket.travelClass || '').trim();
+    const quota = String(ticket.quota || '').trim();
+
+    if (!travelClass || !quota) {
+        console.log('[SABBOLE JOURNEY] Class or quota missing.');
+        return false;
+    }
+
+    // पहले Travel Class Select करना
+    const classSelected = await selectJourneyDropdown(
+        'journeyClass',
+        travelClass
+    );
+
+    if (!classSelected) {
+        console.log('[SABBOLE JOURNEY] Travel class selection failed.');
+        return false;
+    }
+
+    // फिर Quota Select करना
+    const quotaSelected = await selectJourneyDropdown(
+        'journeyQuota',
+        quota
+    );
+
+    if (!quotaSelected) {
+        console.log('[SABBOLE JOURNEY] Quota selection failed.');
+        return false;
+    }
+
+    console.log('[SABBOLE JOURNEY] Class and quota selected successfully.');
+
+    return true;
+}
+
+// Ticket Data से Journey Date भरना
+async function fillJourneyDate() {
+    console.log('[SABBOLE JOURNEY] Filling journey date...');
+
+    const ticketDate = bookingData?.ticket?.journeyDate;
+
+    if (!ticketDate) {
+        console.log('[SABBOLE JOURNEY] Journey date missing.');
+        return false;
+    }
+
+    // YYYY-MM-DD को DD/MM/YYYY में बदलना
+    const parts = String(ticketDate).split('-');
+
+    if (
+        parts.length !== 3 ||
+        !/^\d{4}$/.test(parts[0]) ||
+        !/^\d{2}$/.test(parts[1]) ||
+        !/^\d{2}$/.test(parts[2])
+    ) {
+        console.log('[SABBOLE JOURNEY] Invalid date format:', ticketDate);
+        return false;
+    }
+
+    const [year, month, day] = parts;
+
+    const date = new Date(
+        Number(year),
+        Number(month) - 1,
+        Number(day)
+    );
+
+    if (
+        date.getFullYear() !== Number(year) ||
+        date.getMonth() !== Number(month) - 1 ||
+        date.getDate() !== Number(day)
+    ) {
+        console.log('[SABBOLE JOURNEY] Invalid calendar date:', ticketDate);
+        return false;
+    }
+
+    const formattedDate = `${day}/${month}/${year}`;
+
+    const dateInput = document.querySelector('#jDate');
+
+    if (!dateInput) {
+        console.log('[SABBOLE JOURNEY] Date input not found.');
+        return false;
+    }
+
+    await typeTextSequentially(dateInput, formattedDate);
+
+    dateInput.blur();
+
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    console.log(
+        '[SABBOLE DATE ANGULAR STATE]',
+        dateInput.closest('p-calendar')?.className
+    );
+    console.log(
+        '[SABBOLE DATE DEBUG HTML]',
+        dateInput.parentElement?.parentElement?.outerHTML
+    );
+
+    console.log(
+        '[SABBOLE DATE DEBUG ATTRIBUTES]',
+        Array.from(dateInput.attributes).map(attr => ({
+            name: attr.name,
+            value: attr.value
+        }))
+    );
+    console.log('[SABBOLE JOURNEY] Journey date filled:', formattedDate);
+    console.log('[SABBOLE DATE DEBUG]', {
+        inputValue: dateInput.value,
+        attributeValue: dateInput.getAttribute('value'),
+        inputType: dateInput.type,
+        datepicker: dateInput.outerHTML
+    });
+    return true;
+    
+}
+
 // IRCTC Login प्रक्रिया
 async function startIrctcLoginFlow() {
     console.log('[SABBOLE FLOW] Function started');
@@ -3639,14 +3075,70 @@ async function startIrctcLoginFlow() {
         );
         console.log('[SABBOLE FLOW] Login process initialized');
         // STEP 1: English Alert बंद करना
-        const confirmBtn = Array.from(document.querySelectorAll('button.btn.btn-primary')).find(btn => btn.innerText.trim() === "English");
-        if (confirmBtn && getComputedStyle(confirmBtn).display !== "none" && !confirmBtn.disabled) {
-            await simulateClick(confirmBtn);
+        // STEP 1: English Alert बंद करना
+        const confirmBtn = Array.from(
+            document.querySelectorAll('button.btn.btn-primary')
+        ).find(btn => btn.innerText.trim() === 'English');
+
+        if (confirmBtn && !confirmBtn.disabled) {
+            const rect = confirmBtn.getBoundingClientRect();
+
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+
+            confirmBtn.focus();
+
+            for (const type of [
+                'pointerdown',
+                'mousedown',
+                'pointerup',
+                'mouseup',
+                'click'
+            ]) {
+                confirmBtn.dispatchEvent(new MouseEvent(type, {
+                    bubbles: true,
+                    cancelable: true,
+                    view: window,
+                    clientX: x,
+                    clientY: y,
+                    button: 0,
+                    detail: 1
+                }));
+            }
+
+            console.log('[SABBOLE] English click sequence dispatched.');
+        } else {
+            console.log('[SABBOLE] English button not found.');
         }
+
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        console.log(
+            '[SABBOLE] English button remaining:',
+            Array.from(document.querySelectorAll('button.btn.btn-primary'))
+                .some(btn => btn.innerText.trim() === 'English')
+        );
         console.log('[SABBOLE FLOW] Alert step completed');
 
-        // STEP 2: LOGIN / REGISTER बटन
-        await loginButton();
+        // STEP 2: LOGIN / REGISTER बटन ढूंढना
+        let loginButton = await waitForElement(
+            'a.search_btn.loginText.ng-star-inserted',
+            5000
+        );
+
+        // Mobile layout में User icon
+        if (!loginButton) {
+            const userIcon = document.querySelector('i.fa-user');
+            loginButton = userIcon?.closest('a');
+        }
+
+        if (!loginButton) {
+            console.log('[SABBOLE] Login button not found.');
+            return;
+        }
+
+        loginButton.click();
+        console.log('[SABBOLE FLOW] Login button clicked');
         console.log('[SABBOLE] Login button clicked.');
 
         // STEP 3: Login form आने का इंतजार
@@ -3673,8 +3165,8 @@ async function startIrctcLoginFlow() {
             return;
         }
 
-        await humanLikeTyping(userInput, username);
-        await humanLikeTyping(passInput, password);
+        setInputValue(userInput, username);
+        setInputValue(passInput, password);
 
         console.log('[SABBOLE] Username and password filled.');
         // STEP 5: SIGN IN बटन की उपलब्धता जाँचना
@@ -3686,13 +3178,17 @@ async function startIrctcLoginFlow() {
         if (signInBtn && !signInBtn.disabled) {
             console.log('[SABBOLE] SIGN IN button found and enabled.');
             console.log('[SABBOLE] Username and password filled successfully.');
-            await simulateClick(signInBtn);
+            signInBtn.click();
             // SIGN IN करने के बाद Journey Details भरना
             if (!journeyFlowStarted) {
                 journeyFlowStarted = true;
 
                 (async () => {
                     try {
+                        console.log(
+                            '[SABBOLE JOURNEY] Waiting for manual login...'
+                        );
+
                         const form = await waitForJourneyForm();
 
                         if (!form) {
@@ -3702,6 +3198,10 @@ async function startIrctcLoginFlow() {
                             journeyFlowStarted = false;
                             return;
                         }
+                        ipcRenderer.send(
+                            'sabbole:irctc:status',
+                            'PAGE LOADING...'
+                        );
                         console.log(
                             '[SABBOLE JOURNEY] Login detected. Starting journey details.'
                         );
@@ -3798,10 +3298,10 @@ async function checkBookPayButtonReadiness(timeout = 30000) {
 
                 ipcRenderer.send(
                     'sabbole:irctc:status',
-                    'PAYMENT PROCESSING...'
+                    'PAYMENT PROCESSING START...'
                 );
 
-                await simulateFastClick(button);
+                button.click();
 
                 console.log(
                     '[SABBOLE BOOK & PAY] Pay & Book button clicked.'
@@ -4166,7 +3666,7 @@ startIrctcBookingResultWatcher();
 
 let noSeatHandled = false;
 
-async function detectNoSeatAvailable() {
+function detectNoSeatAvailable() {
 
     if (noSeatHandled) return;
 
@@ -4189,7 +3689,7 @@ async function detectNoSeatAvailable() {
 
     console.log('[SABBOLE] No seat available popup detected.');
 
-    await simulateFastClick(noButton);
+    noButton.click();
 
     ipcRenderer.send(
         'sabbole:irctc:no-seat-available'

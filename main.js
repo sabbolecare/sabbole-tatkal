@@ -1387,7 +1387,7 @@ function openNewTicketWindow(ticketId = null) {
 
 function openTicketListWindow() {
     ticketListWindow = openSingleton(ticketListWindow, value => { ticketListWindow = value; }, {
-        width: 950, height: 680, minWidth: 680, minHeight: 520,
+        width: 750, height: 650, minWidth: 740, minHeight: 500,
         title: 'SABBOLE Tatkal - Saved Tickets'
     }, 'ticket-list.html');
 }
@@ -1755,7 +1755,7 @@ async function openIrctcBookingWindow(
         height: 768,
         minWidth: 420,
         minHeight: 768,
-        show: false, // Show & Hide Mode
+        // show: false, // Show & Hide Mode
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
         webPreferences: {
@@ -2109,7 +2109,7 @@ async function openIrctcBookingWindow(
     });
 
     try {
-        // newWindow.webContents.openDevTools({ mode: 'detach' });
+        newWindow.webContents.openDevTools({ mode: 'detach' });
         await newWindow.loadURL('https://www.irctc.co.in/');
     } catch (error) {
         if (!newWindow.isDestroyed()) {
