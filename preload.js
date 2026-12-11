@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('sabbole', {
     openTicketBooking: ticketId => ipcRenderer.invoke('sabbole:open-ticket-booking', ticketId),
     setPairIdSelection: id =>
     ipcRenderer.invoke('sabbole:pair:set-id-selection', id),
+    setPairQuotaSelection: quota =>
+    ipcRenderer.invoke('sabbole:pair:set-quota-selection', quota),
     openIrctcBooking: (ticketId, proxyProfileId, irctcId, paymentId) =>
     ipcRenderer.invoke(
         'sabbole:open-irctc-booking',
@@ -201,4 +203,24 @@ contextBridge.exposeInMainWorld('sabboleTheme', {
             callback(theme);
         });
     }
+});
+// =======================================
+// SABBOLE LOGIN & LICENSE API
+// =======================================
+
+contextBridge.exposeInMainWorld('sabboleAuth', {
+
+    getState: () =>
+        ipcRenderer.invoke('sabbole:auth:get-state'),
+    getDashboardLicense: () =>
+        ipcRenderer.invoke('sabbole:dashboard:get-license'),
+    login: (credentials) =>
+        ipcRenderer.invoke('sabbole:auth:login', credentials),
+
+    activate: (data) =>
+        ipcRenderer.invoke('sabbole:auth:activate', data),
+
+    adminSignOut: () =>
+        ipcRenderer.invoke('sabbole:auth:admin-signout')
+
 });

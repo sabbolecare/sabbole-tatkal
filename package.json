@@ -1,6 +1,6 @@
 {
   "name": "sabbole",
-  "version": "1.0.18",
+  "version": "1.0.19",
   "description": "SABBOLE Software",
   "author": "SABBOLE",
   "main": "main.js",
@@ -18,6 +18,12 @@
     "directories": {
       "output": "dist"
     },
+    "extraResources": [
+      {
+        "from": "focus-lock.ps1",
+        "to": "focus-lock.ps1"
+      }
+    ],
     "publish": {
       "provider": "github",
       "owner": "sabbolecare",

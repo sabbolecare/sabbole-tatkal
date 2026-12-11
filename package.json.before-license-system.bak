@@ -1,0 +1,52 @@
+{
+  "name": "sabbole",
+  "version": "1.0.18",
+  "description": "SABBOLE Software",
+  "author": "SABBOLE",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.sabbole.mysoftware",
+    "productName": "SABBOLE",
+    "directories": {
+      "output": "dist"
+    },
+    "extraResources": [
+      {
+        "from": "focus-lock.ps1",
+        "to": "focus-lock.ps1"
+      }
+    ],
+    "publish": {
+      "provider": "github",
+      "owner": "sabbolecare",
+      "repo": "sabbole-tatkal"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "icons/sabbole.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerIcon": "icons/sabbole.ico"
+    }
+  },
+  "allowScripts": {
+    "electron@39.8.10": true
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "proxy-chain": "^3.0.3",
+    "puppeteer-core": "^26.0.0"
+  }
+}

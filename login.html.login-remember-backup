@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<title>SABBOLE Login</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1019;--panel:#121b2a;--panel2:#182438;--line:#29384e;--muted:#aab7ca;--text:#f5f7fb;--accent:#e53945;--accent2:#c92d3b;--ok:#31c48d;--danger:#ff737d}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}body{font-family:'Segoe UI',Arial,sans-serif;background:radial-gradient(circle at 50% 0%,#1d2b41 0,#0b1019 60%);color:var(--text);display:flex;align-items:center;justify-content:center;padding:22px}
+.shell{width:100%;max-width:430px;background:rgba(18,27,42,.97);border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 22px 70px #0008}
+.brand{display:flex;align-items:center;gap:12px;}
+.brand img{width:43px;height:43px;object-fit:contain;border-radius:50%}
+.brand-name{font-weight:900;letter-spacing:2px;font-size:16px}.brand-sub{color:var(--muted);font-size:11px;margin-top:3px;letter-spacing:.6px}
+h1{font-size:22px;margin:0 0 7px}
+.field{margin:14px 0}.field label{display:block;font-size:12px;color:#c4cede;margin-bottom:7px}.field input{width:100%;height:43px;border-radius:9px;border:1px solid var(--line);background:#0d1522;color:white;padding:0 12px;font-size:14px;outline:none}.field input:focus{border-color:#7187a8;box-shadow:0 0 0 3px #7187a822}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.check{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.check input{accent-color:var(--accent);width:15px;height:15px}
+button{border:0;border-radius:9px;min-height:43px;padding:0 16px;font-size:13px;font-weight:700;cursor:pointer}.primary{background:var(--accent);color:white;width:100%;margin-top:16px}.primary:hover{background:var(--accent2)}.secondary{background:#26354b;color:#e9eff8}.secondary:hover{background:#344761}.link{background:transparent;color:#bac9df;padding:7px 0;min-height:30px;font-size:12px}.link:hover{color:white}.small{font-size:11px;color:var(--muted);line-height:1.5}
+.notice{display:none;border-radius:9px;padding:10px 12px;margin:12px 0;font-size:12px;line-height:1.45}.notice.error{display:block;background:#4a2029;color:#ffd8dc;border:1px solid #79313e}.notice.success{display:block;background:#12372f;color:#c9ffeb;border:1px solid #216b58}.remembered{display:none;border:1px solid var(--line);background:#0e1725;border-radius:12px;padding:16px;margin-top:14px}.remembered-user{font-size:16px;font-weight:700;margin:5px 0}.hidden{display:none!important}
+.divider{height:1px;background:var(--line);margin:18px 0}.device{padding:10px;background:#0d1522;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:10px;word-break:break-all;margin:12px 0}.footer{text-align:center;color:#77869d;font-size:10px;margin-top:20px}
+.toprow{display:flex;justify-content:end;align-items:center;}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="brand">
+    <img src="./icons/sabbole.ico" alt="SABBOLE">
+    <div><div class="brand-name">SABBOLE</div><div class="brand-sub" id="loginVersion">Loading version...</div></div>
+  </div>
+
+  <section id="customerLogin">
+    <div id="rememberedPanel" class="remembered">
+      <div class="small">Remembered account on this computer</div>
+      <div class="remembered-user" id="rememberedUsername">--</div>
+      <button class="primary" id="rememberedLogin">LOGIN</button>
+      <button class="link" id="switchAccount">Admin login / Use another account</button>
+    </div>
+    <form id="loginForm" class="hidden">
+      <div class="field"><label for="username">Username</label><input id="username" autocomplete="username" maxlength="32" required></div>
+      <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+      <div class="row"><label class="check"><input id="rememberMe" type="checkbox" checked> Remember Me</label><span class="small">Device-bound login</span></div>
+      <button class="primary" type="submit" id="loginButton">LOGIN</button>
+      <button class="link" type="button" id="backToRemembered">Back to remembered login</button>
+    </form>
+    <div id="loginNotice" class="notice"></div>
+  </section>
+
+  <section id="adminPanel" class="hidden">
+    <div class="toprow"><button class="link" id="adminSignOut">Sign out</button></div>
+    <form id="activationForm">
+      <div class="field"><label for="customerUsername">License Key</label><input id="customerUsername" autocomplete="off" maxlength="32" placeholder="Letters and numbers" required></div>
+      <div class="field"><label for="activationPassword">Activation Password</label><input id="activationPassword" type="password" autocomplete="off" placeholder="**********" required></div>
+      <label class="check"><input id="rememberCustomer" type="checkbox" checked> Remember this customer on this computer</label>
+      <button class="primary" type="submit" id="activateButton">ACTIVATE / RENEW LICENSE</button>
+    </form>
+    <div id="adminNotice" class="notice"></div>
+    <div class="device"><strong>Device ID</strong><br><span id="deviceId">Reading device ID…</span></div>
+    <button class="secondary" style="width:100%" id="returnToCustomer">Return to Customer Login</button>
+  </section>
+  <div class="footer">SABBOLE · Secure local license check</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+
+async function loadLoginVersion() {
+  try {
+    const version = await window.sabbole.getVersion();
+    loginVersion.textContent = 'VERSION ' + version;
+  } catch (error) {
+    loginVersion.textContent = 'VERSION UNAVAILABLE';
+    console.error('[SABBOLE LOGIN] Version error:', error);
+  }
+}
+loadLoginVersion();
+const loginForm = $('loginForm');
+const customerLogin = $('customerLogin');
+const adminPanel = $('adminPanel');
+const loginNotice = $('loginNotice');
+const adminNotice = $('adminNotice');
+let rememberedAvailable = false;
+function showNotice(target, message, type='error') {
+  target.className = 'notice ' + type;
+  target.textContent = message;
+}
+function clearNotice(target) { target.className = 'notice'; target.textContent = ''; }
+function showNormalLogin() {
+  $('rememberedPanel').classList.add('hidden');
+  loginForm.classList.remove('hidden');
+  $('username').focus();
+}
+function showRememberedLogin(username) {
+  rememberedAvailable = true;
+  $('rememberedUsername').textContent = username;
+  $('rememberedPanel').style.display = 'block';
+  $('rememberedPanel').classList.remove('hidden');
+  loginForm.classList.add('hidden');
+}
+async function initialize() {
+  try {
+    const state = await window.sabboleAuth.getState();
+    $('deviceId').textContent = state.deviceId || 'Unavailable';
+    if (state.remembered && state.username) {
+      showRememberedLogin(state.username);
+    } else {
+      showNormalLogin();
+    }
+  } catch (error) {
+    showNormalLogin();
+    showNotice(loginNotice, error.message || 'Unable to initialize login.');
+  }
+}
+$('switchAccount').addEventListener('click', () => { showNormalLogin(); clearNotice(loginNotice); });
+$('backToRemembered').addEventListener('click', () => { if (rememberedAvailable) { loginForm.classList.add('hidden'); $('rememberedPanel').classList.remove('hidden'); } });
+$('rememberedLogin').addEventListener('click', async () => {
+  $('rememberedLogin').disabled = true;
+  clearNotice(loginNotice);
+  try {
+    const result = await window.sabboleAuth.login({ remembered: true });
+    if (!result.ok) showNotice(loginNotice, result.message || 'Login failed.');
+  } catch (error) { showNotice(loginNotice, error.message || 'Login failed.'); }
+  finally { $('rememberedLogin').disabled = false; }
+});
+loginForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  $('loginButton').disabled = true;
+  clearNotice(loginNotice);
+  try {
+    const result = await window.sabboleAuth.login({
+      username: $('username').value.trim(),
+      password: $('password').value,
+      rememberMe: $('rememberMe').checked
+    });
+    if (result.role === 'admin') {
+      customerLogin.classList.add('hidden');
+      adminPanel.classList.remove('hidden');
+      clearNotice(adminNotice);
+    } else if (!result.ok) {
+      showNotice(loginNotice, result.message || 'Login failed.');
+    }
+  } catch (error) { showNotice(loginNotice, error.message || 'Login failed.'); }
+  finally { $('loginButton').disabled = false; }
+});
+$('adminSignOut').addEventListener('click', async () => {
+  await window.sabboleAuth.adminSignOut();
+  adminPanel.classList.add('hidden');
+  customerLogin.classList.remove('hidden');
+  showNormalLogin();
+});
+$('returnToCustomer').addEventListener('click', async () => {
+  await window.sabboleAuth.adminSignOut();
+  adminPanel.classList.add('hidden');
+  customerLogin.classList.remove('hidden');
+  const state = await window.sabboleAuth.getState();
+  if (state.remembered && state.username) showRememberedLogin(state.username); else showNormalLogin();
+});
+$('activationForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  $('activateButton').disabled = true;
+  clearNotice(adminNotice);
+  try {
+    const result = await window.sabboleAuth.activate({
+      username: $('customerUsername').value.trim(),
+      activationPassword: $('activationPassword').value,
+      rememberMe: $('rememberCustomer').checked
+    });
+    if (result.ok) {
+      showNotice(adminNotice, `License activated for ${result.days} days. Expiry: ${result.expiryText}`, 'success');
+      $('customerUsername').value = result.username;
+      $('activationPassword').value = '';
+    } else {
+      showNotice(adminNotice, result.message || 'Activation failed.');
+    }
+  } catch (error) { showNotice(adminNotice, error.message || 'Activation failed.'); }
+  finally { $('activateButton').disabled = false; }
+});
+initialize();
+</script>
+</body>
+</html>

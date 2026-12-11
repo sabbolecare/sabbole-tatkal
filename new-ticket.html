@@ -780,20 +780,16 @@ async function loadPaymentPreferences(){
         const backupSelect = $('backupPaymentPreference');
 
         const methodNames = {
-            PAYTMVPAUPIQR: 'PayTM VPA QR Code',
-            PAYTMUPIQR: 'PayTM QR Code',
-            PAYTMUPIID: 'PayTM UPI ID',
-            PHONEPEUPIQR: 'PhonePe QR Code',
-            PAYUUPIQR: 'PayU QR Code',
-            IRCUPIQR: 'IRCTC QR Code',
+            PAYTMVPAQR: 'PayTM VPA QR Code',
+            PAYTMQR: 'PayTM QR Code',
+            PHONEPEQR: 'PhonePe QR Code',
+            PAYUQR: 'PayU QR Code',
+            IRCQR: 'IRCTC QR Code',
             IRCWA: 'IRCTC e-Wallet',
-            IRCUPIID: 'IRCTC UPI ID',
             IRCTC_DC: 'IPAY DC',
             HDFCDB: 'HDFC Bank Debit Card',
             AMZPAYWAL: 'Amazon Pay Wallet',
-            AMZPAYBAL: 'Amazon Pay Balance',
-            PHONEPEUPIID: 'PhonePe UPI ID',
-            MOBUPIID: 'PhonePe UPI ID'
+            AMZPAYBAL: 'Amazon Pay Balance'
         };
 
         paymentSelect.innerHTML =

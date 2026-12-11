@@ -1,9 +1,13 @@
-
-const { ipcRenderer } = require('electron');
+﻿const { ipcRenderer } = require('electron');
 console.log('[SABBOLE TEST] IRCTC Preload Loaded');
 let bookingData = null;
 let loginFlowStarted = false;
+let verifyUserTaskStarted = false;
 let journeyFlowStarted = false;
+let loadJourneyDetailsTaskStarted = false;
+let selectJourneyTaskStarted = false;
+let fillPassengerDetailsTaskStarted = false;
+let continuePassengerDetailsTaskStarted = false;
 let finalBookingClicked = false;
 let reviewBookingWatcherStarted = false;
 let paymentGatewayWatcherStarted = false;
@@ -21,10 +25,733 @@ let confirmationStop = false;
 let passengerSubmitRetryRunning = false;
 let passengerRouteWatcher = null;
 // Screen size ke hisaab se visible Continue button dhoondhna
+function randomNumber(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+function randomDelay(min, max) {
+  return new Promise(res => setTimeout(res, randomNumber(min, max)));
+}
+function waitForNext(targetTime) {
+  return new Promise((resolve) => { // Format: HH:MM:SS:MS
+      let [h, m, s, ms] = targetTime.split(":").map(Number);
+      if (!ms) ms = 0;
+      const now = new Date();
+      const target = new Date();
+      target.setHours(h);
+      target.setMinutes(m);
+      target.setSeconds(s);
+      target.setMilliseconds(ms);
+      let diff = target.getTime() - now.getTime();
+      // अगर समय गुजर चुका है तो तुरंत return
+      if (diff <= 0) return resolve(true);
+      // exact delay तक wait
+      setTimeout(() => resolve(true), diff);
+  });
+}
+function waitUntil(checkFn) {
+  return new Promise(resolve => {
+    function loop() {
+      try {
+        if (checkFn()) return resolve(true);
+      } catch (e) {
+        console.error('Ignore error & keep retrying', e);
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+  });
+}
+function waitForScrollEnd() {
+  return new Promise(resolve => {
+    let lastPos = window.scrollY;
+    let stableCount = 0;
+    function check() {
+      const currentPos = window.scrollY;
+      if (Math.abs(currentPos - lastPos) <= 1) {
+        stableCount++;
+        if (stableCount >= 5) return resolve();
+      } else {
+        stableCount = 0;
+      }
+      lastPos = currentPos;
+      requestAnimationFrame(check);
+    }
+    requestAnimationFrame(check);
+  });
+}
+async function humanLikeTyping(element, text) {
+  if (!element) return;
+//   ipcRenderer.send('sabbole:focus-lock:start');
+    // -------------------------
+  // STICKY INPUT FOCUS LOCK
+  // -------------------------
+//   window.__sabboleHumanTypingFocusLock = element;
+//   if (!window.__sabboleHumanTypingFocusHandler) {
+//     window.__sabboleHumanTypingFocusHandler = function(event) {
+//       const lockedInput = window.__sabboleHumanTypingFocusLock;
+//       if (!lockedInput || !lockedInput.isConnected) return;
+//       // Input ke bahar mouse click hone par focus lock rakho.
+//       if (
+//         event.target !== lockedInput &&
+//         !lockedInput.contains(event.target)
+//       ) {
+//         event.preventDefault();
+//         lockedInput.focus({ preventScroll: true });
+//       }
+//     };
+//     document.addEventListener(
+//       "mousedown",
+//       window.__sabboleHumanTypingFocusHandler,
+//       true
+//     );
+//   }
+  // -------------------------
+  // 1) Scroll into view
+  // -------------------------
+  const rect = element.getBoundingClientRect();
+  const isVisible = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+  if (!isVisible) {
+      element.scrollIntoView({behavior: "smooth", block: "center", inline: "center"});
+      await waitForScrollEnd();
+  }
+  // -------------------------
+  // 2) Blur old element & focus new
+  // -------------------------
+  const old = document.activeElement;
+  if (old && old !== element && typeof old.blur === "function") {
+    old.blur();
+  }
+  if (typeof element.focus === "function") {
+    element.focus({preventScroll: true});
+    element.dispatchEvent(new FocusEvent("focus", {bubbles: false}));
+    await randomDelay(75, 150);
+  }
+  // -------------------------
+  // 3) Clear existing text (backspace style)
+  // -------------------------
+  if (element.value && element.value.length > 0) {
+    for (let i = element.value.length - 1; i >= 0; i--) {
+      element.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
+      element.value = element.value.slice(0, -1);
+      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }));
+      await randomDelay(50, 100);
+    }
+  }
+  await randomDelay(75, 150);
+  // -------------------------
+  // 4) Type text naturally
+  // -------------------------
+  for (let char of text) {
+    let finalChar = char;
+    // 5% Mistake chance
+    if (Math.random() < 0.05) {
+      let wrong = generateSimilarChar(char);
+      // Wrong key
+      element.dispatchEvent(new KeyboardEvent("keydown", { key: wrong, bubbles: true }));
+      element.value += wrong;
+      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent("keyup", { key: wrong, bubbles: true }));
+      await randomDelay(150, 300);
+      // Correction (Backspace)
+      element.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
+      element.value = element.value.slice(0, -1);
+      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }));
+      await randomDelay(100, 200);
+    }
+    // Correct key
+    element.dispatchEvent(new KeyboardEvent("keydown", { key: finalChar, bubbles: true }));
+    element.value += finalChar;
+    element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    element.dispatchEvent(new KeyboardEvent("keyup", { key: finalChar, bubbles: true }));
+    await randomDelay(100, 200);
+    if (Math.random() < 0.2) {
+      await randomDelay(150, 300);
+    }
+  }
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+}
+function generateSimilarChar(correct) {
+  const closeKeys = {
+    "a": "qwsz",
+    "b": "vghn",
+    "c": "xdfv",
+    "d": "serfcx",
+    "e": "wsdfr",
+    "f": "drtgcv",
+    "g": "ftyhbv",
+    "h": "gyujnb",
+    "i": "uokjl",
+    "j": "uikmnh",
+    "k": "ijolm",
+    "l": "kop",
+    "m": "njk",
+    "n": "bhjm",
+    "o": "ipkl",
+    "p": "ol",
+    "q": "wa",
+    "r": "etdf",
+    "s": "wedxz",
+    "t": "ryfgh",
+    "u": "yihj",
+    "v": "cfgb",
+    "w": "qase",
+    "x": "zsdc",
+    "y": "tugh",
+    "z": "asx",
+    // Number row neighbors
+    "1": "024",
+    "2": "0135",
+    "3": "246",
+    "4": "1357",
+    "5": "2468",
+    "6": "3579",
+    "7": "468",
+    "8": "579",
+    "9": "068",
+    "0": "129"
+  };
+  correct = correct.toLowerCase();
+  if (!closeKeys[correct]) return correct;
+  const options = closeKeys[correct];
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+async function simulateClick(element) {
+  if (!element) return false;
+  if (element.tagName.toLowerCase() === "li") {
+    const span = element.querySelector("span");
+    if (span) element = span;
+  }
+  const rect = element.getBoundingClientRect();
+  const isVisible = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+  if (!isVisible) {
+      element.scrollIntoView({behavior: "smooth", block: "center", inline: "center"});
+      await waitForScrollEnd();
+  }
+  const r = element.getBoundingClientRect();
+  const padding = 10;
+  const targetX = r.left + padding + Math.random() * (r.width - padding * 2);
+  const targetY = r.top + padding + Math.random() * (r.height - padding * 2);
+  const overshootX = targetX + (Math.random() > 0.5 ? 12 : -12);
+  const overshootY = targetY + (Math.random() > 0.5 ? 12 : -12);
+  function fire(type, x, y) {
+    element.dispatchEvent(new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      clientX: x,
+      clientY: y,
+      screenX: window.screenX + x,
+      screenY: window.screenY + y,
+      pageX: window.scrollX + x,
+      pageY: window.scrollY + y,
+      // pointerType: "mouse",
+      // isPrimary: true,
+      button: 0,
+      detail: 1
+    }));
+  }
+  async function curvedMove(fromX, fromY, toX, toY, steps = 22 + Math.random() * 12) {
+    for (let i = 0; i < steps; i++) {
+      const t = i / steps;
+      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const curveOffset = (Math.random() - 0.5) * 25;
+      const x = (fromX + (toX - fromX) * ease) + Math.random() * 0.8 * (Math.random() > 0.5 ? 1 : -1);
+      const y = (fromY + (toY - fromY) * ease) + curveOffset * 0.05;
+      fire("pointermove", x, y);
+      fire("mousemove", x, y);
+      await randomDelay(5, 10);
+    }
+  }
+  const old = document.activeElement;
+  if(old && old !== element && typeof old.blur === "function") {
+    old.blur();
+  }
+  await curvedMove(0, 0, overshootX, overshootY);
+  fire("mouseenter", overshootX, overshootY);
+  fire("mouseover", overshootX, overshootY);
+  await curvedMove(overshootX, overshootY, targetX, targetY);
+  fire("mousemove", targetX, targetY);
+  element.focus?.();
+  element.dispatchEvent(new Event("focus", {bubbles: true}));
+  fire("pointerdown", targetX, targetY);
+  fire("mousedown", targetX, targetY);
+  await randomDelay(5, 10);
+  fire("pointerup", targetX, targetY);
+  fire("mouseup", targetX, targetY);
+  fire("click", targetX, targetY);
+  const tag = element.tagName.toLowerCase();
+  const type = (element.type || "").toLowerCase();
+  if (type === "checkbox") {
+    element.checked = !element.checked;
+    element.dispatchEvent(new Event("input", {bubbles: true}));
+    element.dispatchEvent(new Event("change", {bubbles: true}));
+  }
+  if (type === "radio") {
+    element.checked = true;
+    element.dispatchEvent(new Event("input", {bubbles: true}));
+    element.dispatchEvent(new Event("change", {bubbles: true}));
+  }
+  if (type !== "submit" && tag === "button") {
+    const form = element.closest("form");
+    if (form) {
+      form.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+    }
+  }
+  if (tag === "a" && element.href) {
+    window.location.href = element.href;
+  }
+  element.focus?.();
+  element.dispatchEvent(new Event("focus", {bubbles: true}));
+  return true;
+}
+async function simulateFastClick(element) {
+  if (!element) return false;
+  if (!element.isConnected) return false;
+
+  // =========================================================
+  // LI -> SPAN
+  // =========================================================
+  if (element.tagName.toLowerCase() === "li") {
+    const span = element.querySelector("span");
+    if (span) element = span;
+  }
+
+  if (!element || !element.isConnected) {
+    return false;
+  }
+
+  // =========================================================
+  // BASIC ELEMENT STATE
+  // =========================================================
+  const tag = element.tagName.toLowerCase();
+  const type = (element.type || "").toLowerCase();
+
+  if (
+    element.disabled ||
+    element.getAttribute("aria-disabled") === "true"
+  ) {
+    return false;
+  }
+
+  // =========================================================
+  // CHECK VISIBILITY
+  // =========================================================
+  let rect = element.getBoundingClientRect();
+
+  const isVisible =
+    rect.width > 0 &&
+    rect.height > 0 &&
+    rect.bottom > 0 &&
+    rect.top < window.innerHeight &&
+    rect.right > 0 &&
+    rect.left < window.innerWidth;
+
+  // =========================================================
+  // SCROLL INTO VIEW
+  // =========================================================
+  if (!isVisible) {
+    element.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+      inline: "center"
+    });
+
+    await waitForScrollEnd();
+
+    if (!element.isConnected) {
+      return false;
+    }
+  }
+
+  // =========================================================
+  // GET FINAL RECT
+  // =========================================================
+  rect = element.getBoundingClientRect();
+
+  if (
+    rect.width <= 0 ||
+    rect.height <= 0
+  ) {
+    return false;
+  }
+
+  const padding = Math.min(
+    10,
+    rect.width / 4,
+    rect.height / 4
+  );
+
+  const targetX =
+    rect.left +
+    padding +
+    Math.random() *
+      Math.max(0, rect.width - padding * 2);
+
+  const targetY =
+    rect.top +
+    padding +
+    Math.random() *
+      Math.max(0, rect.height - padding * 2);
+
+  const overshootX =
+    targetX +
+    (Math.random() > 0.5 ? 12 : -12);
+
+  const overshootY =
+    targetY +
+    (Math.random() > 0.5 ? 12 : -12);
+
+  // =========================================================
+  // SAVE ORIGINAL STATE
+  // =========================================================
+  const checkboxWasChecked =
+    type === "checkbox"
+      ? element.checked
+      : null;
+
+  const radioWasChecked =
+    type === "radio"
+      ? element.checked
+      : null;
+
+  // =========================================================
+  // EVENT HELPER
+  // =========================================================
+  function fire(eventType, x, y) {
+    if (!element.isConnected) return;
+
+    element.dispatchEvent(
+      new MouseEvent(eventType, {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+
+        clientX: x,
+        clientY: y,
+
+        screenX: window.screenX + x,
+        screenY: window.screenY + y,
+
+        pageX: window.scrollX + x,
+        pageY: window.scrollY + y,
+
+        button: 0,
+        buttons: 1,
+        detail: 1
+      })
+    );
+  }
+
+  // =========================================================
+  // POINTER EVENT HELPER
+  // =========================================================
+  function firePointer(eventType, x, y) {
+    if (!element.isConnected) return;
+
+    try {
+      element.dispatchEvent(
+        new PointerEvent(eventType, {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+
+          clientX: x,
+          clientY: y,
+
+          screenX: window.screenX + x,
+          screenY: window.screenY + y,
+
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+
+          button: eventType === "pointerdown" ? 0 : 0,
+          buttons: eventType === "pointerup" ? 0 : 1
+        })
+      );
+    } catch {
+      // Fallback for environments where PointerEvent
+      // is unavailable.
+      fire(
+        eventType.replace("pointer", "mouse"),
+        x,
+        y
+      );
+    }
+  }
+
+  // =========================================================
+  // CURVED POINTER MOVEMENT
+  // =========================================================
+  async function curvedMove(
+    fromX,
+    fromY,
+    toX,
+    toY,
+    steps = 5 + Math.random() * 4
+  ) {
+    steps = Math.max(1, Math.floor(steps));
+
+    for (let i = 0; i < steps; i++) {
+      if (!element.isConnected) return;
+
+      const t = (i + 1) / steps;
+
+      const ease =
+        t < 0.5
+          ? 4 * t * t * t
+          : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+      const curveOffset =
+        (Math.random() - 0.5) * 25;
+
+      const x =
+        fromX +
+        (toX - fromX) * ease +
+        Math.random() *
+          0.8 *
+          (Math.random() > 0.5 ? 1 : -1);
+
+      const y =
+        fromY +
+        (toY - fromY) * ease +
+        curveOffset * 0.05;
+
+      firePointer("pointermove", x, y);
+      fire("mousemove", x, y);
+
+      // Browser ko event processing ka chance
+      await new Promise(resolve =>
+        requestAnimationFrame(resolve)
+      );
+    }
+  }
+
+  // =========================================================
+  // REMOVE OLD FOCUS
+  // =========================================================
+  const old = document.activeElement;
+
+  if (
+    old &&
+    old !== element &&
+    typeof old.blur === "function"
+  ) {
+    try {
+      old.blur();
+    } catch (err) {
+      console.warn("Old element blur error:", err);
+    }
+  }
+
+  // =========================================================
+  // MOVE TO ELEMENT
+  // =========================================================
+  await curvedMove(
+    0,
+    0,
+    overshootX,
+    overshootY
+  );
+
+  if (!element.isConnected) return false;
+
+  // =========================================================
+  // MOUSE ENTER / OVER
+  // =========================================================
+  fire("mouseenter", overshootX, overshootY);
+  fire("mouseover", overshootX, overshootY);
+
+  // =========================================================
+  // MOVE TO FINAL POSITION
+  // =========================================================
+  await curvedMove(
+    overshootX,
+    overshootY,
+    targetX,
+    targetY
+  );
+
+  if (!element.isConnected) return false;
+
+  fire("mousemove", targetX, targetY);
+
+  // =========================================================
+  // FOCUS
+  // =========================================================
+  try {
+    element.focus?.();
+  } catch (err) {
+    console.warn("Element focus error:", err);
+  }
+
+  // =========================================================
+  // CLICK EVENT SEQUENCE
+  // =========================================================
+  firePointer(
+    "pointerdown",
+    targetX,
+    targetY
+  );
+
+  fire(
+    "mousedown",
+    targetX,
+    targetY
+  );
+
+  firePointer(
+    "pointerup",
+    targetX,
+    targetY
+  );
+
+  fire(
+    "mouseup",
+    targetX,
+    targetY
+  );
+
+  fire(
+    "click",
+    targetX,
+    targetY
+  );
+
+  // =========================================================
+  // CHECKBOX HANDLING
+  // =========================================================
+  if (
+    type === "checkbox" &&
+    element.isConnected
+  ) {
+    const desiredState =
+      !checkboxWasChecked;
+
+    // Agar event handler ne already toggle kar diya
+    // hai to dobara toggle nahi karenge.
+    if (
+      element.checked !== desiredState
+    ) {
+      const descriptor =
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "checked"
+        );
+
+      if (descriptor?.set) {
+        descriptor.set.call(
+          element,
+          desiredState
+        );
+      } else {
+        element.checked = desiredState;
+      }
+
+      element.dispatchEvent(
+        new Event("input", {
+          bubbles: true
+        })
+      );
+
+      element.dispatchEvent(
+        new Event("change", {
+          bubbles: true
+        })
+      );
+    }
+  }
+
+  // =========================================================
+  // RADIO HANDLING
+  // =========================================================
+  if (
+    type === "radio" &&
+    element.isConnected &&
+    !element.checked
+  ) {
+    const descriptor =
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "checked"
+      );
+
+    if (descriptor?.set) {
+      descriptor.set.call(
+        element,
+        true
+      );
+    } else {
+      element.checked = true;
+    }
+
+    element.dispatchEvent(
+      new Event("input", {
+        bubbles: true
+      })
+    );
+
+    element.dispatchEvent(
+      new Event("change", {
+        bubbles: true
+      })
+    );
+  }
+
+  // =========================================================
+  // BUTTON FORM HANDLING
+  // =========================================================
+  if (
+    tag === "button" &&
+    type !== "submit" &&
+    element.isConnected
+  ) {
+    const form = element.closest("form");
+
+    if (form) {
+      form.dispatchEvent(
+        new Event("submit", {
+          bubbles: true,
+          cancelable: true
+        })
+      );
+    }
+  }
+
+  // =========================================================
+  // ANCHOR HANDLING
+  // =========================================================
+  // Existing behavior preserve kiya gaya hai.
+  if (
+    tag === "a" &&
+    element.href &&
+    element.isConnected
+  ) {
+    window.location.href = element.href;
+  }
+
+  // =========================================================
+  // FINAL FOCUS
+  // =========================================================
+  if (element.isConnected) {
+    try {
+      element.focus?.();
+    } catch (err) {
+      console.warn(
+        "Final element focus error:",
+        err
+      );
+    }
+  }
+  return true;
+}
 
 function getVisibleContinueButton() {
 
-    // केवल Passenger page पर Continue खोजें
+    // à¤•à¥‡à¤µà¤² Passenger page à¤ªà¤° Continue à¤–à¥‹à¤œà¥‡à¤‚
     if (
         window.location.pathname !==
         '/nget/booking/psgninput'
@@ -55,7 +782,7 @@ function getVisibleContinueButton() {
 
     }) || null;
 }
-// केवल Review Booking page का visible Continue button ढूँढना
+// à¤•à¥‡à¤µà¤² Review Booking page à¤•à¤¾ visible Continue button à¤¢à¥‚à¤à¤¢à¤¨à¤¾
 function getVisibleReviewContinueButton() {
 
     if (
@@ -88,7 +815,7 @@ function getVisibleReviewContinueButton() {
 
     }) || null;
 }
-// Payment Page पर दिखाई देने वाले elements पहचानना
+// Payment Page à¤ªà¤° à¤¦à¤¿à¤–à¤¾à¤ˆ à¤¦à¥‡à¤¨à¥‡ à¤µà¤¾à¤²à¥‡ elements à¤ªà¤¹à¤šà¤¾à¤¨à¤¨à¤¾
 function isPaymentElementVisible(element) {
     if (!element || !element.isConnected) return false;
 
@@ -104,7 +831,7 @@ function isPaymentElementVisible(element) {
     );
 }
 
-// Payment Category ढूंढना
+// Payment Category à¤¢à¥‚à¤‚à¤¢à¤¨à¤¾
 function findPaymentCategory(categoryName) {
     return Array.from(
         document.querySelectorAll('.bank-type')
@@ -114,7 +841,6 @@ function findPaymentCategory(categoryName) {
     ) || null;
 }
 
-// Category के अंदर Payment Provider ढूंढना
 function findPaymentProvider(providerName) {
     const normalize = value => String(value || '')
         .trim()
@@ -133,17 +859,80 @@ function findPaymentProvider(providerName) {
     }) || null;
 }
 
-// एक Payment Gateway को सुरक्षित तरीके से Select और Verify करना
+// à¤à¤• Payment Gateway à¤•à¥‹ à¤¸à¥à¤°à¤•à¥à¤·à¤¿à¤¤ à¤¤à¤°à¥€à¤•à¥‡ à¤¸à¥‡ Select à¤”à¤° Verify à¤•à¤°à¤¨à¤¾
 
-async function trySelectPaymentGateway(categoryName, providerName) {
+
+async function trySelectPaymentGateway(categoryName, providerName, navigationState) {
     console.log('[SABBOLE PAYMENT] Trying gateway:', {
         category: categoryName,
-        provider: providerName
+        provider: providerName,
+        screen: navigationState.screen,
+        currentCategory: navigationState.category
     });
 
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    const getContinueButton = () => Array.from(
+        document.querySelectorAll('button.mob-bot-btn.search_btn')
+    ).find(button =>
+        button.textContent.trim().toLowerCase() === 'continue' &&
+        !button.disabled &&
+        isPaymentElementVisible(button)
+    ) || null;
+
+    const getBackArrow = () => document.querySelector('.bank-top-header .fa.fa-long-arrow-left');
+
+    const waitFor = async (callback, timeout = 1000) => {
+        const start = Date.now();
+
+        while (Date.now() - start < timeout) {
+            const result = callback();
+            if (result) return result;
+            await sleep(200);
+        }
+
+        return null;
+    };
+
+    // Provider pehle check karo.
     let provider = findPaymentProvider(providerName);
 
     if (!provider) {
+
+        // Provider screen par hain aur doosri category chahiye.
+        if (navigationState.screen === 'provider' &&
+            navigationState.category !== categoryName) {
+
+            const backArrow = getBackArrow();
+
+            if (!isPaymentElementVisible(backArrow)) {
+                console.log('[SABBOLE PAYMENT] Back Arrow unavailable.');
+                return false;
+            }
+
+            console.log('[SABBOLE PAYMENT] Returning to Payment Type screen.');
+
+            await simulateClick(backArrow);
+
+            // Sirf ek Back click. Dobara Back nahi dabana.
+            await sleep(500);
+
+            navigationState.screen = 'category';
+            navigationState.category = null;
+
+            console.log('[SABBOLE PAYMENT] Payment Type screen assumed.');
+        }
+
+        // Same category hai to dobara category click nahi karna.
+        if (navigationState.screen === 'provider' &&
+            navigationState.category === categoryName) {
+
+            console.log('[SABBOLE PAYMENT] Same category; checking provider directly.');
+
+            return false;
+        }
+
+        // Payment Type screen par required category select karo.
         const category = findPaymentCategory(categoryName);
 
         if (!category) {
@@ -151,51 +940,51 @@ async function trySelectPaymentGateway(categoryName, providerName) {
             return false;
         }
 
-        category.click();
+        await simulateClick(category);
 
-        console.log('[SABBOLE PAYMENT] Category clicked:', categoryName);
+        console.log('[SABBOLE PAYMENT] Payment Type clicked:', categoryName);
 
-        // Small screen: Continue button दिखाई देने पर click करें
-        let continueButton = null;
-        const continueStart = Date.now();
+        navigationState.category = categoryName;
 
-        while (Date.now() - continueStart < 5000) {
-            continueButton = Array.from(
-                document.querySelectorAll('button.mob-bot-btn.search_btn')
-            ).find(button =>
-                button.textContent.trim().toLowerCase() === 'continue' &&
-                !button.disabled &&
-                button.getBoundingClientRect().width > 0 &&
-                button.getBoundingClientRect().height > 0
-            );
+        // Mobile: Continue button; Desktop: provider direct visible.
+        const nextStep = await waitFor(() => {
+            // Mobile screen par Continue ko pehle check karo.
+            const continueButton = getContinueButton();
 
-            if (continueButton) break;
+            if (continueButton) {
+                return { type: 'continue', element: continueButton };
+            }
 
-            // अगर provider सीधे visible हो गया तो Continue जरूरी नहीं
-            provider = findPaymentProvider(providerName);
-            if (provider) break;
+            // Desktop par provider direct visible ho sakta hai.
+            const visibleProvider = findPaymentProvider(providerName);
 
-            await new Promise(resolve => setTimeout(resolve, 200));
+            if (visibleProvider) {
+                return { type: 'provider', element: visibleProvider };
+            }
+
+            return null;
+        }, 500);
+        if (!nextStep) {
+            console.log('[SABBOLE PAYMENT] Provider screen did not open.');
+            return false;
         }
 
-        if (continueButton) {
-            continueButton.click();
+        if (nextStep.type === 'continue') {
+            await simulateClick(nextStep.element);
 
             console.log('[SABBOLE PAYMENT] Small screen Continue clicked.');
 
-            // Continue के बाद provider आने का इंतजार
-            const providerStart = Date.now();
-
-            while (Date.now() - providerStart < 10000) {
-                provider = findPaymentProvider(providerName);
-
-                if (provider) break;
-
-                await new Promise(resolve => setTimeout(resolve, 200));
-            }
-        } else if (!provider) {
-            console.log('[SABBOLE PAYMENT] Continue button not found.');
+            navigationState.screen = 'provider';
+        } else {
+            navigationState.screen = 'provider';
+            provider = nextStep.element;
         }
+
+        // Required provider ka wait.
+        provider = await waitFor(
+            () => findPaymentProvider(providerName),
+            500
+        );
     }
 
     if (!provider) {
@@ -208,32 +997,27 @@ async function trySelectPaymentGateway(categoryName, providerName) {
         return true;
     }
 
-    provider.click();
+    await simulateClick(provider);
 
     console.log('[SABBOLE PAYMENT] Provider clicked:', providerName);
 
-    const verifyStart = Date.now();
-
-    while (Date.now() - verifyStart < 5000) {
+    const verified = await waitFor(() => {
         const updatedProvider = findPaymentProvider(providerName);
 
-        if (
-            updatedProvider &&
+        return updatedProvider &&
             updatedProvider.classList.contains('dull-back')
-        ) {
-            console.log('[SABBOLE PAYMENT] Gateway selection verified:', providerName);
-            return true;
-        }
+            ? updatedProvider
+            : null;
+    }, 500);
 
-        await new Promise(resolve => setTimeout(resolve, 200));
+    if (verified) {
+        console.log('[SABBOLE PAYMENT] Gateway selection verified:', providerName);
+        return true;
     }
 
     console.log('[SABBOLE PAYMENT] Gateway selection not verified:', providerName);
     return false;
 }
-
-
-// Saved Payment Code को IRCTC Category और Provider से Map करना
 
 function getPaymentGatewayDetails(paymentCode) {
     const code = String(paymentCode || '')
@@ -246,6 +1030,10 @@ function getPaymentGatewayDetails(paymentCode) {
             category: 'Multiple Payment Service',
             provider: 'Paytm'
         },
+        PAYTMVPAQR: {
+            category: 'Multiple Payment Service',
+            provider: 'Paytm'
+        },
         PAYTMVPAUPIQR: {
             category: 'Multiple Payment Service',
             provider: 'Paytm'
@@ -253,6 +1041,10 @@ function getPaymentGatewayDetails(paymentCode) {
 
         // Paytm UPI
         PAYTMUPI: {
+            category: 'BHIM/ UPI/ USSD',
+            provider: 'Paytm UPI'
+        },
+        PAYTMQR: {
             category: 'BHIM/ UPI/ USSD',
             provider: 'Paytm UPI'
         },
@@ -267,6 +1059,10 @@ function getPaymentGatewayDetails(paymentCode) {
 
         // PhonePe
         PHONEPEUPI: {
+            category: 'Multiple Payment Service',
+            provider: 'PhonePe'
+        },
+        PHONEPEQR: {
             category: 'Multiple Payment Service',
             provider: 'PhonePe'
         },
@@ -292,6 +1088,10 @@ function getPaymentGatewayDetails(paymentCode) {
             category: 'Multiple Payment Service',
             provider: 'PayU'
         },
+        PAYUQR: {
+            category: 'Multiple Payment Service',
+            provider: 'PayU'
+        },
         PAYUUPIQR: {
             category: 'Multiple Payment Service',
             provider: 'PayU'
@@ -299,6 +1099,10 @@ function getPaymentGatewayDetails(paymentCode) {
 
         // IRCTC iPay UPI
         IRCUPI: {
+            category: 'IRCTC iPay (Credit Card/Debit Card/UPI)',
+            provider: 'IRCTC iPay New'
+        },
+        IRCQR: {
             category: 'IRCTC iPay (Credit Card/Debit Card/UPI)',
             provider: 'IRCTC iPay New'
         },
@@ -320,7 +1124,7 @@ function getPaymentGatewayDetails(paymentCode) {
         // IRCTC eWallet
         IRCWA: {
             category: 'E-Wallet (Instant Payment)',
-            provider: 'Note: An amount of ₹ 10 + Applicable GST will be deducted as IRCTC eWallet service charge.'
+            provider: 'Note: An amount of â‚¹ 10 + Applicable GST will be deducted as IRCTC eWallet service charge.'
         },
 
         // HDFC
@@ -343,6 +1147,11 @@ function getPaymentGatewayDetails(paymentCode) {
     return gatewayMap[code] || null;
 }
 const paymentTestCodes = [
+    'PAYTMVPAQR',
+    'PAYTMQR',
+    'PHONEPEQR',
+    'PAYUQR',
+    'IRCQR',
     'PAYTMVPAUPIQR',
     'PAYTMUPIQR',
     'PAYTMUPIID',
@@ -366,7 +1175,7 @@ for (const code of paymentTestCodes) {
         getPaymentGatewayDetails(code)
     );
 }
-// Primary और Backup Payment के अनुसार Gateway Fallback
+// Primary à¤”à¤° Backup Payment à¤•à¥‡ à¤…à¤¨à¥à¤¸à¤¾à¤° Gateway Fallback
 async function selectPreferredPaymentGateway() {
     if (paymentGatewaySelectionRunning) {
         console.log('[SABBOLE PAYMENT] Selection already running.');
@@ -392,7 +1201,10 @@ async function selectPreferredPaymentGateway() {
         });
 
         const attemptedCodes = new Set();
-
+        const navigationState = {
+            screen: 'category',
+            category: null
+        };
         async function tryCode(code) {
             if (!code || attemptedCodes.has(code)) return false;
 
@@ -409,41 +1221,70 @@ async function selectPreferredPaymentGateway() {
 
             return await trySelectPaymentGateway(
                 gateway.category,
-                gateway.provider
+                gateway.provider,
+                navigationState
             );
         }
 
-        // Primary Paytm होने पर विशेष fallback क्रम
-        const isPaytmPrimary = [
+        
+        // Primary Paytm à¤¹à¥‹à¤¨à¥‡ à¤ªà¤° à¤µà¤¿à¤¶à¥‡à¤· fallback à¤•à¥à¤°à¤®
+        const paytmCodes = [
+            'PAYTMQR',
+            'PAYTMVPAQR',
+            'PAYTMUPI',
+            'PAYTMUPIQR',
+            'PAYTMUPIID',
             'PAYTMVPAUPI',
             'PAYTMVPAUPIQR'
-        ].includes(primaryCode);
+        ];
+
+        const isPaytmPrimary = paytmCodes.includes(primaryCode);
 
         if (isPaytmPrimary) {
             const paytmFallbackCodes = [
+                'PAYTMQR',
+                'PAYTMVPAQR',
+                'PAYTMUPI',
+                'PAYTMUPIQR',
+                'PAYTMUPIID',
                 'PAYTMVPAUPI',
                 'PAYTMVPAUPIQR',
-                'PAYTMUPIQR',
+
+                // PhonePe
+                'PHONEPEQR',
                 'PHONEPEUPI',
-                'PAYUUPI'
+                'PHONEPEUPIQR',
+                'PHONEPEUPIID',
+                'MOBUPI',
+                'MOBUPIID',
+
+                // PayU
+                'PAYUQR',
+                'PAYUUPI',
+                'PAYUUPIQR'
             ];
 
             for (const code of paytmFallbackCodes) {
                 if (await tryCode(code)) {
-                    console.log('[SABBOLE PAYMENT] Gateway selected:', code);
+                    console.log(
+                        '[SABBOLE PAYMENT] Gateway selected:',
+                        code
+                    );
                     return true;
                 }
             }
 
         } else {
-            // अन्य Primary Payment पहले आजमाएँ
+            // Non-Paytm Primary: à¤ªà¤¹à¤²à¥‡ Primary Payment à¤†à¤œà¤®à¤¾à¤à¤
             if (await tryCode(primaryCode)) {
-                console.log('[SABBOLE PAYMENT] Primary gateway selected.');
+                console.log(
+                    '[SABBOLE PAYMENT] Primary gateway selected.'
+                );
                 return true;
             }
         }
 
-        // सभी मामलों में आखिरी विकल्प Saved Backup Payment
+        // à¤¸à¤­à¥€ à¤®à¤¾à¤®à¤²à¥‹à¤‚ à¤®à¥‡à¤‚ à¤†à¤–à¤¿à¤°à¥€ à¤µà¤¿à¤•à¤²à¥à¤ª Saved Backup Payment
         if (backupCode && await tryCode(backupCode)) {
             console.log('[SABBOLE PAYMENT] Backup gateway selected:', backupCode);
             return true;
@@ -482,7 +1323,7 @@ async function clickReviewBookingContinueButton() {
 
     console.log('[SABBOLE REVIEW] Continue button found.');
 
-    button.click();
+    await simulateClick(button);
 
     console.log('[SABBOLE REVIEW] Continue button clicked. Waiting for next page...');
 
@@ -544,12 +1385,31 @@ function startReviewBookingWatcher() {
         }
 
         const button = getVisibleReviewContinueButton();
-        // IRCTC की मौजूदा Seat Status पढ़ना
+        // IRCTC à¤•à¥€ à¤®à¥Œà¤œà¥‚à¤¦à¤¾ Seat Status à¤ªà¤¢à¤¼à¤¨à¤¾
         const seatStatusElement = document.querySelector(
             'div[class="col-xs-12 col-sm-3 text-center ng-star-inserted"] span.hidden-xs span'
         );
 
         const seatStatus = seatStatusElement?.innerText?.trim();
+        // SABBOLE REVIEW DEBUG - Seat Eligibility Snapshot
+        if (!seatStatusSent && seatStatus) {
+            console.log('[SABBOLE REVIEW DEBUG] Seat Eligibility Snapshot:', {
+                seatStatus: seatStatus,
+                racAllowed: Boolean(bookingData?.ticket?.racallowed),
+                confirmOnly: Boolean(bookingData?.ticket?.confirmberths),
+
+                matchingSeatElements: Array.from(
+                    document.querySelectorAll(
+                        '.AVAILABLE, .RAC, .WL, .GNWL'
+                    )
+                ).map(element => ({
+                    className: element.className,
+                    text: element.innerText?.trim()
+                })),
+
+                seatStatusHTML: seatStatusElement.outerHTML
+            });
+        }
         if (!seatStatusElement || !seatStatus) {
             console.log(
                 '[SABBOLE REVIEW] Waiting for seat status to load...'
@@ -560,7 +1420,7 @@ function startReviewBookingWatcher() {
             seatStatusSent = true;
             ipcRenderer.send(
                 'sabbole:irctc:status',
-                '⚠️ सीट की मौजूदा स्थिति: ' + seatStatus
+                'CURRENT AVAILBLITY: ' + seatStatus
             );
         }
         if (!button) {
@@ -578,23 +1438,32 @@ function startReviewBookingWatcher() {
         const confirmOnly = Boolean(
             bookingData?.ticket?.confirmberths
         );
+        // =======================================
+        // SEAT AVAILABILITY CHECK
+        // =======================================
 
-        const available = document.querySelector('.AVAILABLE');
-        const rac = document.querySelector('.RAC');
+        const isAvailable = /^AVAILABLE\b/i.test(seatStatus);
+        const isRac = /\bRAC\s*\d*/i.test(seatStatus);
 
-        // RAC Allowed: AVAILABLE या RAC में से कोई एक होना चाहिए
-        // Confirm Berths Only: केवल AVAILABLE होना चाहिए
-        if (
-            (racAllowed && !available && !rac) ||
-            (!racAllowed && confirmOnly && !available)
-        ) {
+        let eligibleSeat = true;
+
+        // Confirm Berths Only ko sabse pehle priority
+        if (confirmOnly) {
+            eligibleSeat = isAvailable;
+        }
+        // RAC Allowed tabhi apply hoga jab Confirm Only OFF ho
+        else if (racAllowed) {
+            eligibleSeat = isAvailable || isRac;
+        }
+
+        if (!eligibleSeat) {
             console.log(
                 '[SABBOLE REVIEW] No eligible berth available.'
             );
 
             ipcRenderer.send(
                 'sabbole:irctc:status',
-                '🔴 कोई सीट उपलब्ध नहीं है।'
+                'CURRENT AVAILBLITY: ' + seatStatus
             );
 
             clearInterval(reviewWatcher);
@@ -602,10 +1471,11 @@ function startReviewBookingWatcher() {
 
             return;
         }
+
         clearInterval(reviewWatcher);
         reviewBookingWatcherStarted = false;
-        await clickReviewBookingContinueButton();
 
+        await clickReviewBookingContinueButton();
     }, 500);
 }
 // Passenger Details page ka visible Continue button click karna
@@ -621,7 +1491,7 @@ async function clickPassengerContinueButton() {
 
     console.log('[SABBOLE CONTINUE] Button found:', button.innerText.trim());
 
-    button.click();
+    await simulateClick(button);
 
     console.log('[SABBOLE CONTINUE] Continue button clicked.');
 
@@ -632,8 +1502,6 @@ async function clickPassengerContinueButton() {
 // =======================================
 
 function startPassengerSubmitObserver() {
-
-    // पुराना Observer चल रहा हो तो पहले बंद करें
     if (passengerObserver) {
         passengerObserver.disconnect();
         passengerObserver = null;
@@ -665,13 +1533,13 @@ function startPassengerSubmitObserver() {
                     observer.disconnect();
                     passengerObserver = null;
 
-                    // URL checker भी बंद करें
+                    // URL checker à¤­à¥€ à¤¬à¤‚à¤¦ à¤•à¤°à¥‡à¤‚
                     if (passengerRouteWatcher) {
                         clearInterval(passengerRouteWatcher);
                         passengerRouteWatcher = null;
                     }
 
-                    // Retry lock बंद करें
+                    // Retry lock à¤¬à¤‚à¤¦ à¤•à¤°à¥‡à¤‚
                     passengerSubmitRetryRunning = false;
 
                     return;
@@ -721,10 +1589,6 @@ function startPassengerSubmitObserver() {
                         'Confirm berths NOT AVAILABLE,<br>Ticket booking processing canceled by SABBOLE.'
                     );
 
-                    await statusUpdate(
-                        '🔴 <font color="red">कन्फर्म बर्थ उपलब्ध नहीं है।</font>'
-                    );
-
                     const closeButton = document.querySelector(
                         'button[type="button"][icon="fa fa-close"]'
                     );
@@ -739,7 +1603,7 @@ function startPassengerSubmitObserver() {
                     observer.disconnect();
                     passengerObserver = null;
 
-                    // Passenger URL checker भी बंद करें
+                    // Passenger URL checker à¤­à¥€ à¤¬à¤‚à¤¦ à¤•à¤°à¥‡à¤‚
                     if (passengerRouteWatcher) {
                         clearInterval(passengerRouteWatcher);
                         passengerRouteWatcher = null;
@@ -825,10 +1689,6 @@ function startPassengerSubmitObserver() {
                     '[SABBOLE PASSENGER] Error detected. Preparing retry...'
                 );
 
-                await statusUpdate(
-                    '🔁 <font color="red"><b>ERROR</b> आ गया, पुनः प्रयास किया जा रहा है...</font>'
-                );
-
                 const closeErr = document.querySelector(
                     'a.ui-toast-close-icon'
                 );
@@ -838,7 +1698,7 @@ function startPassengerSubmitObserver() {
                     observer.disconnect();
                     passengerObserver = null;
 
-                    await simulateFastClick(closeErr);
+                    await simulateClick(closeErr);
 
                     await randomDelay(250, 500);
 
@@ -857,7 +1717,7 @@ function startPassengerSubmitObserver() {
                         passengerSubmitRetryRunning = false;
                         return;
                     }
-                    // केवल Passenger page पर ही Retry करें
+                    // à¤•à¥‡à¤µà¤² Passenger page à¤ªà¤° à¤¹à¥€ Retry à¤•à¤°à¥‡à¤‚
                     if (
                         window.location.pathname !==
                         '/nget/booking/psgninput'
@@ -883,7 +1743,7 @@ function startPassengerSubmitObserver() {
 
                     let retryClicked = false;
 
-                    // Continue button मिलने तक दोबारा कोशिश करें
+                    // Continue button à¤®à¤¿à¤²à¤¨à¥‡ à¤¤à¤• à¤¦à¥‹à¤¬à¤¾à¤°à¤¾ à¤•à¥‹à¤¶à¤¿à¤¶ à¤•à¤°à¥‡à¤‚
                     while (
                             !retryClicked &&
                             !confirmationStop &&
@@ -891,9 +1751,12 @@ function startPassengerSubmitObserver() {
                         ) {
 
                         retryClicked = await clickPassengerContinueButton();
-
+                        ipcRenderer.send(
+                            'sabbole:irctc:status',
+                            'HIGH LOAD...'
+                        );
                         if (!retryClicked) {
-                            await randomDelay(250, 500);
+                            await randomDelay(100, 300);
                         }
                     }
 
@@ -902,9 +1765,7 @@ function startPassengerSubmitObserver() {
                         console.log(
                             '[SABBOLE PASSENGER] Retry Continue clicked successfully.'
                         );
-
-                        // नया Observer शुरू करें
-                        startPassengerSubmitObserver();
+                        await startPassengerSubmitObserver();
 
                     } else {
 
@@ -934,14 +1795,13 @@ function startPassengerSubmitObserver() {
         childList: true,
         subtree: true
     });
-    // Review Booking page आने पर Passenger Observer बंद करें
-    // पुराने Route Watcher को पहले बंद करें
+    // Review Booking page à¤†à¤¨à¥‡ à¤ªà¤° Passenger Observer à¤¬à¤‚à¤¦ à¤•à¤°à¥‡à¤‚
     if (passengerRouteWatcher) {
         clearInterval(passengerRouteWatcher);
         passengerRouteWatcher = null;
     }
 
-    // Review Booking page आने पर Passenger Observer बंद करें
+    // Review Booking page à¤†à¤¨à¥‡ à¤ªà¤° Passenger Observer à¤¬à¤‚à¤¦ à¤•à¤°à¥‡à¤‚
     passengerRouteWatcher = setInterval(() => {
 
         if (
@@ -967,7 +1827,7 @@ function startPassengerSubmitObserver() {
         '[SABBOLE PASSENGER] Passenger Submit Observer started.'
     );
 }
-// किसी element के आने तक इंतजार
+// à¤•à¤¿à¤¸à¥€ element à¤•à¥‡ à¤†à¤¨à¥‡ à¤¤à¤• à¤‡à¤‚à¤¤à¤œà¤¾à¤°
 async function waitForElement(selector, timeout = 30000, text = '') {
     console.log('[SABBOLE WAIT] Searching:', selector, text);
 
@@ -992,7 +1852,7 @@ async function waitForElement(selector, timeout = 30000, text = '') {
     console.log('[SABBOLE WAIT] Timeout:', text || selector);
     return null;
 }
-// SABBOLE में Book Now बटन का इंतजार और सुरक्षित क्लिक
+// SABBOLE à¤®à¥‡à¤‚ Book Now à¤¬à¤Ÿà¤¨ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤° à¤”à¤° à¤¸à¥à¤°à¤•à¥à¤·à¤¿à¤¤ à¤•à¥à¤²à¤¿à¤•
 async function waitAndClickBookNow(selectedTrain) {
 
     console.log('[SABBOLE BOOKING] Waiting for Book Now button...');
@@ -1005,7 +1865,7 @@ async function waitAndClickBookNow(selectedTrain) {
             return true;
         }
 
-        // DOM से Saved Train को दोबारा खोजना
+        // DOM à¤¸à¥‡ Saved Train à¤•à¥‹ à¤¦à¥‹à¤¬à¤¾à¤°à¤¾ à¤–à¥‹à¤œà¤¨à¤¾
         const targetTrainNumber = String(
             bookingData?.ticket?.trainNumber || ''
         ).trim();
@@ -1061,7 +1921,7 @@ async function waitAndClickBookNow(selectedTrain) {
             console.log('[SABBOLE BOOKING] Book Now button is enabled.');
             console.log('[SABBOLE BOOKING] Clicking Book Now...');
 
-            bookButton.click();
+            await simulateClick(bookButton);
 
             finalBookingClicked = true;
 
@@ -1070,20 +1930,19 @@ async function waitAndClickBookNow(selectedTrain) {
             return true;
         }
 
-        // हर 150ms में दोबारा चेक करना
         await new Promise(resolve => setTimeout(resolve, 150));
     }
 
     console.log(
-        '[SABBOLE BOOKING] Book Now अभी enabled नहीं हुआ। Retry शुरू होगा।'
+        '[SABBOLE BOOKING] Book Now à¤…à¤­à¥€ enabled à¤¨à¤¹à¥€à¤‚ à¤¹à¥à¤†à¥¤ Retry à¤¶à¥à¤°à¥‚ à¤¹à¥‹à¤—à¤¾à¥¤'
     );
 
     return false;
 }
 
+
 function startBookingConfirmationWatcher() {
 
-    // पहले से चल रहा watcher बंद करें
     if (bookingConfirmationObserver) {
         bookingConfirmationObserver.disconnect();
         bookingConfirmationObserver = null;
@@ -1105,24 +1964,18 @@ function startBookingConfirmationWatcher() {
 
         if (!confirmationDialog) return;
 
-        const yesButton = Array.from(
-            confirmationDialog.querySelectorAll(
-                '.ui-dialog-footer button[pbutton]'
-            )
-        ).find(button =>
-            button.innerText.trim() === 'Yes' &&
-            button.getClientRects().length > 0
+        console.log(
+            '[SABBOLE BOOKING] Confirmation popup detected. Waiting for user action.'
         );
 
-        if (yesButton) {
-            console.log(
-                '[SABBOLE BOOKING] Confirmation popup found. Clicking Yes...'
-            );
+        ipcRenderer.send(
+            'sabbole:irctc:status',
+            'BOOKING CONFIRMATION REQUIRED: Please review the IRCTC popup and choose Yes or No manually.'
+        );
 
+        if (bookingConfirmationObserver) {
             bookingConfirmationObserver.disconnect();
             bookingConfirmationObserver = null;
-
-            yesButton.click();
         }
     };
 
@@ -1132,14 +1985,13 @@ function startBookingConfirmationWatcher() {
         childList: true,
         subtree: true
     });
-
-    // Popup पहले से मौजूद हो तो तुरंत जाँचें
     checkConfirmation();
 
     console.log('[SABBOLE BOOKING] Confirmation watcher started.');
 }
-// Passenger Details पेज खुलने का इंतजार
+let waitPassengerPage = false;
 async function waitForPassengerDetailsPage(timeout = 30000) {
+    if(waitPassengerPage) return;
     console.log('[SABBOLE PASSENGER] Waiting for Passenger Details page...');
 
     const startTime = Date.now();
@@ -1184,10 +2036,10 @@ function startPassengerCountdown() {
 
     console.log('[SABBOLE COUNTDOWN] Started: 45 seconds');
 
-    // तुरंत पहली value Pair में भेजो
+    // à¤¤à¥à¤°à¤‚à¤¤ à¤ªà¤¹à¤²à¥€ value Pair à¤®à¥‡à¤‚ à¤­à¥‡à¤œà¥‹
     ipcRenderer.send(
         'sabbole:irctc:status',
-        remainingSeconds + 's - PASSENGER PAGE SUBMITTING...'
+        remainingSeconds + 's - SUBMITTING...'
     );
 
     const countdownTimer = setInterval(() => {
@@ -1196,7 +2048,7 @@ function startPassengerCountdown() {
         if (remainingSeconds > 0) {
             ipcRenderer.send(
                 'sabbole:irctc:status',
-                remainingSeconds + 's - PASSENGER PAGE SUBMITTING...'
+                remainingSeconds + 's - SUBMITTING...'
             );
 
             console.log(
@@ -1208,15 +2060,13 @@ function startPassengerCountdown() {
 
             ipcRenderer.send(
                 'sabbole:irctc:status',
-                'please wait...'
+                'PLEASE WAIT...'
             );
 
-            console.log('[SABBOLE COUNTDOWN] Finished: please wait...');
+            console.log('[SABBOLE COUNTDOWN] Finished: PLEASE WAIT...');
         }
     }, 1000);
 }
-// यात्रियों की संख्या के अनुसार Passenger Rows जोड़ना
-// पहले Passenger का बॉक्स तैयार होने की जाँच
 async function preparePassengerRows() {
     const nameSelector =
         'p-autocomplete[formcontrolname="passengerName"] input';
@@ -1245,7 +2095,7 @@ async function preparePassengerRows() {
 
     return false;
 }
-// Passenger input में value भरने का helper
+
 function setPassengerInputValue(input, value) {
     if (!input) return false;
 
@@ -1262,7 +2112,6 @@ function setPassengerInputValue(input, value) {
     return true;
 }
 
-// Passenger Select में value चुनने का helper
 function setPassengerSelectValue(select, value) {
     if (!select) return false;
 
@@ -1278,8 +2127,351 @@ function setPassengerSelectValue(select, value) {
 
     return true;
 }
-// Passenger Details में यात्रियों की जानकारी भरना
+
+let passengerTimer = '', dataFilling = false;
 async function fillPassengerDetails() {
+  if(dataFilling) return;
+  dataFilling = true;
+//   if (user_data?.journey_details?.boarding && user_data.journey_details.boarding.length > 0) {
+//     const boardingStation = user_data.journey_details.boarding.split("-")[0].trim().toUpperCase().replace(/\s+JN?$/i, "");
+//     const normalizeStation = text => (text || "").replace(/\s+/g, " ").trim().toUpperCase();
+//     const dropdownLabel = Array.from(document.querySelectorAll(".ui-dropdown-label-container")).find(el => el.innerText.includes("Boarding Station"));
+//     const dropdown = dropdownLabel?.closest(".ui-dropdown");
+//     if (dropdown) {
+//       const trigger = dropdown.querySelector(".ui-dropdown-trigger");
+//       if (trigger) {
+//         if (trigger.getAttribute("aria-expanded") !== "true") {
+//           await simulateFastClick(trigger);
+//         }
+//         let options = [];
+//         for (let i = 0; i < 40; i++) {
+//           await randomDelay(100, 150);
+//           options = Array.from(document.querySelectorAll(".ui-dropdown-items-wrapper li.ui-dropdown-item[role='option']"));
+//           if (options.length) break;
+//         }
+//         const target = options.find(option => {
+//           const station = option.querySelector(".ui-menuitem-text strong");
+//           return station && normalizeStation(station.innerText.replace(/\s+JN\.?$/i, "").trim()) === boardingStation;
+//         });
+//         if (target) {
+//           await simulateFastClick(target);
+//         }
+//       }
+//     }
+//   }
+  const e = document.querySelector("app-passenger-input");
+    if (!e) return;
+    const totalPassengers = bookingData?.ticket?.passengers?.length || [];
+    for (let n = 0; n < totalPassengers; n++) {
+        const passenger = bookingData?.ticket?.passengers?.[n];
+        const k = [...e.querySelectorAll("app-passenger")];
+        if (!k[n]) continue;
+        const genderMap = {
+            Male: 'M',
+            Female: 'F',
+            Transgender: 'T'
+        };
+
+        const berthMap = {
+            'No Preference': '',
+            Lower: 'LB',
+            Middle: 'MB',
+            Upper: 'UB',
+            'Side Lower': 'SL',
+            'Side Upper': 'SU',
+            'Window Side': 'WS',
+            'Cabin': '',
+            'Coupe': ''
+        };
+
+        const foodValueMap = {
+            'veg': 'V',
+            'non veg': 'N',
+            'non-veg': 'N',
+            'jain': 'J',
+            'jain meal': 'J',
+            'veg (diabetic)': 'F',
+            'non veg (diabetic)': 'G'
+        };
+
+        const r = k[n];
+        const p_name = r.querySelector("p-autocomplete input");
+        if (p_name) {
+        await humanLikeTyping(p_name, passenger?.name);
+        await waitUntil(() => p_name.value === passenger?.name);
+        }
+        const p_age = r.querySelector("input[formcontrolname='passengerAge']");
+        if (p_age) {
+        await humanLikeTyping(p_age, passenger?.age);
+        await waitUntil(() => p_age.value === passenger?.age);
+        }
+        const p_gender = r.querySelector("select[formcontrolname='passengerGender']");
+        if (p_gender) {
+        const old = document.activeElement;
+        if (old && old !== p_gender && typeof old.blur === "function") {
+            old.blur();
+            await randomDelay(25, 50);
+        }
+        const optionToSelect = [...p_gender.options].find(opt => opt.value === genderMap[passenger.gender] ?? '');
+        if (optionToSelect && !p_gender.disabled) {
+            p_gender.focus();
+            await randomDelay(50, 100);
+            p_gender.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", code: "ArrowDown", keyCode: 40, which: 40, bubbles: true, cancelable: true}));
+            await randomDelay(75, 100);
+            const proto = Object.getPrototypeOf(p_gender);
+            const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set || Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+            if (setter) {
+            setter.call(p_gender, optionToSelect.value);
+            } else {
+            p_gender.value = optionToSelect.value;
+            }
+            p_gender.dispatchEvent(new Event("input", { bubbles: true }));
+            p_gender.dispatchEvent(new Event("change", { bubbles: true }));
+            await randomDelay(50, 100);
+            p_gender.dispatchEvent(new KeyboardEvent("keyup", {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+            await randomDelay(50, 100);
+        }
+        }
+        const p_b_choice = r.querySelector("select[formcontrolname='passengerBerthChoice']");
+        if (p_b_choice && berthMap[passenger.berthPreference]?.length > 0) {
+            const old = document.activeElement;
+            if (old && old !== p_b_choice && typeof old.blur === "function") {
+                old.blur();
+                await randomDelay(25, 50);
+            }
+            const optionToSelect = [...p_b_choice.options].find(opt => opt.value === berthMap[passenger.berthPreference] ?? '');
+            if (optionToSelect && !p_b_choice.disabled) {
+                p_b_choice.focus();
+                await randomDelay(50, 100);
+                p_b_choice.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", code: "ArrowDown", keyCode: 40, which: 40, bubbles: true, cancelable: true}));
+                await randomDelay(75, 100);
+                const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value")?.set;
+                if (setter) {
+                setter.call(p_b_choice, optionToSelect.value);
+                } else {
+                p_b_choice.value = optionToSelect.value;
+                }
+                p_b_choice.dispatchEvent(new Event("input", { bubbles: true }));
+                p_b_choice.dispatchEvent(new Event("change", { bubbles: true }));
+                await randomDelay(50, 100);
+                p_b_choice.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+                await randomDelay(50, 100);
+            }
+        }
+        const p_f_choice = r.querySelector(
+            "select[formcontrolname='passengerFoodChoice']"
+        );
+
+        if (p_f_choice && passenger?.foodChoice?.length > 0) {
+            const old = document.activeElement;
+
+            if (
+                old &&
+                old !== p_f_choice &&
+                typeof old.blur === "function"
+            ) {
+                old.blur();
+                await randomDelay(25, 50);
+            }
+
+            const optionToSelect = [
+                ...p_f_choice.options
+            ].find(opt => opt.value === foodValueMap[String(passenger?.foodChoice || '')]);
+
+            if (optionToSelect && !p_f_choice.disabled) {
+
+                // Focus
+                p_f_choice.focus();
+
+                await randomDelay(50, 100);
+
+                // ArrowDown Keydown
+                p_f_choice.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowDown",
+                        code: "ArrowDown",
+                        keyCode: 40,
+                        which: 40,
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+
+                await randomDelay(75, 100);
+
+                // Native value setter
+                const setter =
+                Object.getOwnPropertyDescriptor(
+                    HTMLSelectElement.prototype,
+                    "value"
+                )?.set;
+
+                if (setter) {
+                    setter.call(p_f_choice, optionToSelect.value);
+                } else {
+                    p_f_choice.value = optionToSelect.value;
+                }
+
+                // Angular-compatible events
+                p_f_choice.dispatchEvent(
+                    new Event("input", { bubbles: true })
+                );
+
+                p_f_choice.dispatchEvent(
+                    new Event("change", { bubbles: true })
+                );
+
+                await randomDelay(50, 100);
+
+                // Enter Keyup
+                p_f_choice.dispatchEvent(
+                new KeyboardEvent("keyup", {
+                    key: "Enter",
+                    code: "Enter",
+                    keyCode: 13,
+                    which: 13,
+                    bubbles: true,
+                    cancelable: true
+                })
+            );
+
+            await randomDelay(50, 100);
+        }
+    }
+    const infantChk = r.querySelector("input[formcontrolname='childBerthFlag']");
+    if (infantChk && typeof passenger?.passengerchildberth === "boolean") {
+      const old = document.activeElement;
+      if (old && old !== infantChk && typeof old.blur === "function") {
+        old.blur();
+        await randomDelay(25, 50);
+      }
+      infantChk.focus();
+      await randomDelay(60, 100);
+      const shouldBeChecked = passenger.passengerchildberth;
+      if (infantChk.checked === shouldBeChecked) {
+        infantChk.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        await randomDelay(25, 50);
+        infantChk.click();
+        infantChk.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+        await randomDelay(75, 100);
+        infantChk.dispatchEvent(new Event("input", { bubbles: true }));
+        infantChk.dispatchEvent(new Event("change", { bubbles: true }));
+        infantChk.blur();
+        await randomDelay(50, 100);
+        if(findElementByText('p-header','Info') && findElementByText('div','No berth will be allotted for child and half of the adult fare will be charged.') && findElementByText('span','OK')){
+          await simulateClick(findElementByText('span','OK'));
+        }
+      }
+      if (shouldBeChecked) {
+        const confirmBtn1 = r.querySelector("p-dialog app-passenger-confirm-dialog button.btn.btn-primary");
+        const confirmBtn2 = r.querySelector("p-dialog p-footer button");
+        const confirmBtn = confirmBtn1?.offsetParent !== null ? confirmBtn1 : confirmBtn2;
+        if (confirmBtn) {
+          await randomDelay(75, 150);
+          confirmBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+          await randomDelay(25, 50);
+          confirmBtn.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+          confirmBtn.click();
+          await randomDelay(25, 50);
+          confirmBtn.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+    }
+    if (n < totalPassengers - 1) {
+      const nextBtn = document.getElementsByClassName("prenext")[0];
+      if (nextBtn) {
+        await simulateClick(nextBtn);
+        await randomDelay(75, 150);
+      }
+    }
+  }
+  // await statusUpdate("✅ All passenger & infant details filled successfully!");
+  const mobileNumber = bookingData?.ticket?.mobileNumber?.trim();
+  if (mobileNumber) {
+    const mobile = e.querySelector("input#mobileNumber") || e.querySelector("input[formcontrolname='mobileNumber'][name='mobileNumber']");
+    if (mobile) {
+      await humanLikeTyping(mobile, mobileNumber);
+    }
+  }
+  const noFood = e.querySelector("input#noFood") || e.querySelector("input[formcontrolname='noFood'][type='checkbox']");
+  if (noFood && typeof user_data?.other_preferences?.noFood === "boolean") {
+    const targetValue = user_data?.other_preferences?.noFood;
+    if (noFood.checked !== targetValue) {
+      noFood.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+      noFood.focus();
+      noFood.dispatchEvent(new Event("focus", {bubbles: true}));
+      noFood.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, cancelable: true, pointerType: "mouse", isPrimary: true, view: window}));
+      noFood.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window}));
+      noFood.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, cancelable: true, pointerType: "mouse", isPrimary: true, view: window}));
+      noFood.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, view: window}));
+      noFood.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window}));
+      noFood.dispatchEvent(new Event("input", { bubbles: true }));
+      noFood.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const waitForConfirm = async () => {
+      for (let i = 0; i < 20; i++) {
+        const dialog = document.querySelector(".ui-confirmdialog");
+        if (dialog && dialog.offsetParent !== null) {
+          const okBtn = Array.from(dialog.querySelectorAll("button")).find(b => b.innerText.trim() === "OK");
+          if (okBtn) {
+            okBtn.scrollIntoView({behavior: "smooth", block: "center", inline: "center"});
+            okBtn.focus?.();
+            okBtn.dispatchEvent(new Event("focus", {bubbles: true}));
+            okBtn.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, cancelable: true, pointerType: "mouse", isPrimary: true, view: window}));
+            okBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window}));
+            okBtn.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, cancelable: true, pointerType: "mouse", isPrimary: true, view: window}));
+            okBtn.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, view: window}));
+            okBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window}));
+          }
+          break;
+        }
+        await new Promise(r => setTimeout(r, 100));
+      }
+    };
+    await waitForConfirm();
+  }
+  const autoUpgradeInput = e.querySelector("input#autoUpgradation") || e.querySelector("input[formcontrolname='autoUpgradationSelected']");
+  const targetValue = bookingData?.ticket?.autoUpgradation;
+  if (autoUpgradeInput && typeof targetValue === "boolean") {
+    if (autoUpgradeInput.checked !== targetValue) {
+      const label = e.querySelector("label[for='autoUpgradation']") || autoUpgradeInput.closest("div")?.querySelector("label");
+      if (label) {
+        await simulateClick(label);
+      }
+    }
+  }
+  const confirmBerthInput = e.querySelector("input#confirmberths") || e.querySelector("input[formcontrolname='bookOnlyIfCnf']");
+  const targetConfirm = bookingData?.ticket?.confirmberths ?? bookingData?.ticket?.racallowed;
+  if (confirmBerthInput && typeof targetConfirm === "boolean") {
+    if (confirmBerthInput.checked !== targetConfirm) {
+      const label = e.querySelector("label[for='confirmberths']") || confirmBerthInput.closest("div")?.querySelector("label");
+      if (label) {
+        await simulateClick(label);
+      }
+    }
+  }
+  const ins = bookingData?.ticket?.travelInsurance?.toLowerCase() === "yes" ? "true" : "false";
+  const insurance = [...e.querySelectorAll("p-radiobutton[formcontrolname='travelInsuranceOpted'] input")].find(input => input.value === ins);
+  if (insurance) {
+    const radioBox = insurance.closest("p-radiobutton")?.querySelector("div[role='radio']");
+    const isSelected = insurance.checked || radioBox?.classList.contains("ui-state-active");
+    if (radioBox && !isSelected) {
+      await simulateClick(radioBox);
+    }
+  }
+    const paymentTypeValue = String(bookingData?.ticket?.paymentPreference || '').trim().toUpperCase().includes('QR') ? '2' : '3';
+  const paymentRadioInput = [...e.querySelectorAll("p-radiobutton[formcontrolname='paymentType'] input[name='paymentType']")].find(input => input.value === paymentTypeValue);
+  if (paymentRadioInput) {
+    const radioBox = paymentRadioInput.closest("p-radiobutton")?.querySelector("div[role='radio']");
+    const isSelected = radioBox?.classList.contains("ui-state-active");
+    if (radioBox && !paymentRadioInput.checked && !isSelected) {
+      await simulateClick(radioBox);
+    }
+  }
+    return true;
+}
+
+async function fillPassengerDetails1() {
     const passengers = bookingData?.ticket?.passengers || [];
 
     let nameInputs = document.querySelectorAll(
@@ -1350,7 +2542,7 @@ async function fillPassengerDetails() {
     for (let i = 0; i < passengers.length; i++) {
         const passenger = passengers[i];
 
-        // Current passenger row उपलब्ध है या नहीं
+        // Current passenger row à¤‰à¤ªà¤²à¤¬à¥à¤§ à¤¹à¥ˆ à¤¯à¤¾ à¤¨à¤¹à¥€à¤‚
         if (
             !nameInputs[i] ||
             !ageInputs[i] ||
@@ -1438,7 +2630,7 @@ async function fillPassengerDetails() {
 
         await new Promise(resolve => setTimeout(resolve, 200));
 
-        // अगले Passenger के लिए अब एक नई row जोड़ें
+        // à¤…à¤—à¤²à¥‡ Passenger à¤•à¥‡ à¤²à¤¿à¤ à¤…à¤¬ à¤à¤• à¤¨à¤ˆ row à¤œà¥‹à¤¡à¤¼à¥‡à¤‚
         if (i < passengers.length - 1) {
             const expectedRows = i + 2;
 
@@ -1456,7 +2648,7 @@ async function fillPassengerDetails() {
                 return false;
             }
 
-            addPassengerLink.click();
+            await simulateClick(addPassengerLink);
 
             console.log(
                 `[SABBOLE PASSENGER] Add Passenger clicked for Passenger ${expectedRows}.`
@@ -1485,7 +2677,7 @@ async function fillPassengerDetails() {
                 return false;
             }
 
-            // नई row आने के बाद सभी field lists refresh करें
+            // à¤¨à¤ˆ row à¤†à¤¨à¥‡ à¤•à¥‡ à¤¬à¤¾à¤¦ à¤¸à¤­à¥€ field lists refresh à¤•à¤°à¥‡à¤‚
             nameInputs = document.querySelectorAll(
                 'p-autocomplete[formcontrolname="passengerName"] input'
             );
@@ -1525,7 +2717,7 @@ async function fillPassengerDetails() {
         }
     }
 
-    // Mobile Number भरना
+    // Mobile Number à¤­à¤°à¤¨à¤¾
     const mobileInput = document.querySelector(
         'input[formcontrolname="mobileNumber"]'
     );
@@ -1540,7 +2732,7 @@ async function fillPassengerDetails() {
     } else {
         console.log('[SABBOLE PASSENGER] Mobile number not found.');
     }
-    // Auto Upgradation सेट करना
+    // Auto Upgradation à¤¸à¥‡à¤Ÿ à¤•à¤°à¤¨à¤¾
     const autoUpgradationInput = document.querySelector(
         'input[formcontrolname="autoUpgradationSelected"]'
     );
@@ -1555,16 +2747,13 @@ async function fillPassengerDetails() {
         );
     }
 
-    // Book Only If Confirmed सेट करना
+    // Book Only If Confirmed à¤¸à¥‡à¤Ÿ à¤•à¤°à¤¨à¤¾
     const confirmOnlyInput = document.querySelector(
         'input[formcontrolname="bookOnlyIfCnf"]'
     );
 
     if (confirmOnlyInput) {
-        confirmOnlyInput.checked = Boolean(
-            bookingData.ticket.confirmberths &&
-            !bookingData?.ticket?.racallowed
-        );
+        confirmOnlyInput.checked = Boolean(bookingData.ticket.confirmberths && !bookingData?.ticket?.racallowed);
 
         confirmOnlyInput.dispatchEvent(
             new Event('change', { bubbles: true })
@@ -1572,7 +2761,7 @@ async function fillPassengerDetails() {
     }
 
     console.log('[SABBOLE PASSENGER] Booking preferences set.');
-    // Travel Insurance सेट करना
+    // Travel Insurance à¤¸à¥‡à¤Ÿ à¤•à¤°à¤¨à¤¾
     const insuranceValue =
         String(bookingData.ticket.travelInsurance || '').toLowerCase() === 'yes'
             ? 'true'
@@ -1583,7 +2772,7 @@ async function fillPassengerDetails() {
     );
 
     if (insuranceRadio) {
-        insuranceRadio.click();
+        await simulateClick(insuranceRadio);
 
         console.log(
             '[SABBOLE PASSENGER] Travel Insurance:',
@@ -1592,21 +2781,16 @@ async function fillPassengerDetails() {
     } else {
         console.log('[SABBOLE PASSENGER] Travel Insurance option not found.');
     }
-    // Loyalty Points में Skip चुनना
+    // Loyalty Points à¤®à¥‡à¤‚ Skip à¤šà¥à¤¨à¤¨à¤¾
     const loyaltyRadio = document.querySelector(
         'input[name="loyalityOperationType"][value="3"]'
     );
 
     if (loyaltyRadio) {
-        loyaltyRadio.click();
-        // Payment Mode को saved paymentPreference के अनुसार चुनना
-        const paymentMethodCode = String(
-            bookingData?.ticket?.paymentPreference || ''
-        ).trim().toUpperCase();
-
-        const isUpiMethod = paymentMethodCode.includes('UPI');
-
-        // UPI = 2, अन्य सभी = 3
+        await simulateClick(loyaltyRadio);
+        // Payment Mode à¤•à¥‹ saved paymentPreference à¤•à¥‡ à¤…à¤¨à¥à¤¸à¤¾à¤° à¤šà¥à¤¨à¤¨à¤¾
+        const paymentMethodCode = String(bookingData?.ticket?.paymentPreference || '').trim().toUpperCase();
+        const isUpiMethod = paymentMethodCode.includes('QR');
         const paymentTypeValue = isUpiMethod ? '2' : '3';
 
         const paymentRadio = document.querySelector(
@@ -1615,7 +2799,7 @@ async function fillPassengerDetails() {
 
         if (paymentRadio) {
             if (!paymentRadio.checked) {
-                paymentRadio.click();
+                await simulateClick(paymentRadio);
             }
 
             console.log(
@@ -1636,7 +2820,7 @@ async function fillPassengerDetails() {
 
     return true;
 }
-// IRCTC Train Date को सही तरीके से पहचानना
+// IRCTC Train Date à¤•à¥‹ à¤¸à¤¹à¥€ à¤¤à¤°à¥€à¤•à¥‡ à¤¸à¥‡ à¤ªà¤¹à¤šà¤¾à¤¨à¤¨à¤¾
 function isMatchingTrainDateCell(element, formattedDate) {
     if (!element || !formattedDate) return false;
 
@@ -1675,7 +2859,7 @@ function isMatchingTrainDateCell(element, formattedDate) {
         actualDate === expectedDate
     );
 }
-// SABBOLE में Class, Journey Date और Book Now को Retry करना
+// SABBOLE à¤®à¥‡à¤‚ Class, Journey Date à¤”à¤° Book Now à¤•à¥‹ Retry à¤•à¤°à¤¨à¤¾
 async function retryDateAndBookNow(
     selectedTrain,
     classContainer,
@@ -1685,7 +2869,7 @@ async function retryDateAndBookNow(
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 
         if (finalBookingClicked) return true;
-        // Passenger Details Page खुल चुका है तो Retry रोकें
+        // Passenger Details Page à¤–à¥à¤² à¤šà¥à¤•à¤¾ à¤¹à¥ˆ à¤¤à¥‹ Retry à¤°à¥‹à¤•à¥‡à¤‚
         if (
             document.querySelector(
                 'p-autocomplete[formcontrolname="passengerName"] input'
@@ -1697,7 +2881,7 @@ async function retryDateAndBookNow(
 
             return true;
         }
-        // हर Retry में ट्रेन को DOM से दोबारा खोजना
+        // à¤¹à¤° Retry à¤®à¥‡à¤‚ à¤Ÿà¥à¤°à¥‡à¤¨ à¤•à¥‹ DOM à¤¸à¥‡ à¤¦à¥‹à¤¬à¤¾à¤°à¤¾ à¤–à¥‹à¤œà¤¨à¤¾
         const targetTrainNumber = String(
             bookingData?.ticket?.trainNumber || ''
         ).trim();
@@ -1723,12 +2907,12 @@ async function retryDateAndBookNow(
         );
 
         
-        // हर Retry में Saved Travel Class को दोबारा खोजना
+        // à¤¹à¤° Retry à¤®à¥‡à¤‚ Saved Travel Class à¤•à¥‹ à¤¦à¥‹à¤¬à¤¾à¤°à¤¾ à¤–à¥‹à¤œà¤¨à¤¾
         const expectedClass = String(
             bookingData?.ticket?.travelClass || ''
         ).trim().toUpperCase();
 
-        // Sleeper (SL) से SL निकालना
+        // Sleeper (SL) à¤¸à¥‡ SL à¤¨à¤¿à¤•à¤¾à¤²à¤¨à¤¾
         const classCode = expectedClass.match(/\(([^)]+)\)/)?.[1]
             ?.trim()
             .toUpperCase() || expectedClass;
@@ -1736,7 +2920,7 @@ async function retryDateAndBookNow(
         console.log('[SABBOLE BOOKING] Expected Class:', expectedClass);
         console.log('[SABBOLE BOOKING] Expected Class Code:', classCode);
 
-        // पहली बार वाली पूरी Class खोजें
+        // à¤ªà¤¹à¤²à¥€ à¤¬à¤¾à¤° à¤µà¤¾à¤²à¥€ à¤ªà¥‚à¤°à¥€ Class à¤–à¥‹à¤œà¥‡à¤‚
         const fullClassCell = Array.from(
             selectedTrain.querySelectorAll(
                 'table tr td div.pre-avl'
@@ -1746,7 +2930,7 @@ async function retryDateAndBookNow(
                 ?.innerText.trim().toUpperCase() === expectedClass
         );
 
-        // क्लिक के बाद वाली छोटी Class खोजें (SL, 3A, 2A आदि)
+        // à¤•à¥à¤²à¤¿à¤• à¤•à¥‡ à¤¬à¤¾à¤¦ à¤µà¤¾à¤²à¥€ à¤›à¥‹à¤Ÿà¥€ Class à¤–à¥‹à¤œà¥‡à¤‚ (SL, 3A, 2A à¤†à¤¦à¤¿)
         const shortClassCell = Array.from(
             selectedTrain.querySelectorAll('strong span')
         ).find(span => {
@@ -1766,7 +2950,7 @@ async function retryDateAndBookNow(
             );
         });
 
-        // जो भी Class मिले, उसी को क्लिक करना है
+        // à¤œà¥‹ à¤­à¥€ Class à¤®à¤¿à¤²à¥‡, à¤‰à¤¸à¥€ à¤•à¥‹ à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¨à¤¾ à¤¹à¥ˆ
         const classClickTarget = fullClassCell || shortClassCell;
 
         if (!classClickTarget) {
@@ -1785,7 +2969,7 @@ async function retryDateAndBookNow(
             classClickTarget.innerText.trim()
         );
 
-        // Class क्लिक करने से पहले Passenger Page चेक करें
+        // Class à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¨à¥‡ à¤¸à¥‡ à¤ªà¤¹à¤²à¥‡ Passenger Page à¤šà¥‡à¤• à¤•à¤°à¥‡à¤‚
         if (
             document.querySelector(
                 'p-autocomplete[formcontrolname="passengerName"] input'
@@ -1797,7 +2981,7 @@ async function retryDateAndBookNow(
 
             return true;
         }
-        classClickTarget.click();
+        await simulateClick(classClickTarget);
         console.log('[SABBOLE BOOKING] Class click completed. Waiting for availability update...');
         await new Promise(resolve => setTimeout(resolve, 300));
         console.log(
@@ -1805,7 +2989,7 @@ async function retryDateAndBookNow(
             expectedClass
         );
 
-        // STEP 2: Loader पूरी तरह हटने का इंतजार
+        // STEP 2: Loader à¤ªà¥‚à¤°à¥€ à¤¤à¤°à¤¹ à¤¹à¤Ÿà¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
         let loaderStart = Date.now();
         let loaderRemoved = false;
 
@@ -1831,7 +3015,7 @@ async function retryDateAndBookNow(
             console.log('[SABBOLE BOOKING] Loader timeout. Retrying next attempt.');
             continue;
         }
-        // Class selection के बाद Train को DOM से दोबारा खोजना
+        // Class selection à¤•à¥‡ à¤¬à¤¾à¤¦ Train à¤•à¥‹ DOM à¤¸à¥‡ à¤¦à¥‹à¤¬à¤¾à¤°à¤¾ à¤–à¥‹à¤œà¤¨à¤¾
         const refreshedTrain = Array.from(
             document.querySelectorAll('app-train-avl-enq')
         ).find(train => {
@@ -1847,9 +3031,9 @@ async function retryDateAndBookNow(
         }
 
         selectedTrain = refreshedTrain;
-        // STEP 3: उसी Journey Date को ढूंढना
-        // हर Retry में Saved Journey Date को दोबारा खोजना
-        // STEP 3: Saved Journey Date को दोबारा खोजें
+        // STEP 3: à¤‰à¤¸à¥€ Journey Date à¤•à¥‹ à¤¢à¥‚à¤‚à¤¢à¤¨à¤¾
+        // à¤¹à¤° Retry à¤®à¥‡à¤‚ Saved Journey Date à¤•à¥‹ à¤¦à¥‹à¤¬à¤¾à¤°à¤¾ à¤–à¥‹à¤œà¤¨à¤¾
+        // STEP 3: Saved Journey Date à¤•à¥‹ à¤¦à¥‹à¤¬à¤¾à¤°à¤¾ à¤–à¥‹à¤œà¥‡à¤‚
         const dateCell = Array.from(
             selectedTrain.querySelectorAll(
                 'div div table td div.pre-avl'
@@ -1866,7 +3050,7 @@ async function retryDateAndBookNow(
             await new Promise(resolve => setTimeout(resolve, 300));
             continue;
         }
-        // Date क्लिक करने से पहले Passenger Page चेक करें
+        // Date à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¨à¥‡ à¤¸à¥‡ à¤ªà¤¹à¤²à¥‡ Passenger Page à¤šà¥‡à¤• à¤•à¤°à¥‡à¤‚
         if (
             document.querySelector(
                 'p-autocomplete[formcontrolname="passengerName"] input'
@@ -1878,8 +3062,8 @@ async function retryDateAndBookNow(
 
             return true;
         }
-        // STEP 4: Journey Date पर क्लिक करें
-        dateCell.click();
+        // STEP 4: Journey Date à¤ªà¤° à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¥‡à¤‚
+        await simulateClick(dateCell);
 
         console.log(
             '[SABBOLE BOOKING] Saved journey date clicked:',
@@ -1887,7 +3071,7 @@ async function retryDateAndBookNow(
         );
         await new Promise(resolve => setTimeout(resolve, 300));
 
-        // STEP 5: Date क्लिक के बाद Loader हटने का इंतजार
+        // STEP 5: Date à¤•à¥à¤²à¤¿à¤• à¤•à¥‡ à¤¬à¤¾à¤¦ Loader à¤¹à¤Ÿà¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
         let dateLoaderStart = Date.now();
         let dateLoaderRemoved = false;
 
@@ -1914,7 +3098,7 @@ async function retryDateAndBookNow(
             continue;
         }
 
-        // STEP 6: Date selection के बाद Train को दोबारा खोजना
+        // STEP 6: Date selection à¤•à¥‡ à¤¬à¤¾à¤¦ Train à¤•à¥‹ à¤¦à¥‹à¤¬à¤¾à¤°à¤¾ à¤–à¥‹à¤œà¤¨à¤¾
         const latestTrain = Array.from(
             document.querySelectorAll('app-train-avl-enq')
         ).find(train => {
@@ -1930,7 +3114,7 @@ async function retryDateAndBookNow(
         }
 
         selectedTrain = latestTrain;
-        // Book Now क्लिक करने से पहले Passenger Page चेक करें
+        // Book Now à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¨à¥‡ à¤¸à¥‡ à¤ªà¤¹à¤²à¥‡ Passenger Page à¤šà¥‡à¤• à¤•à¤°à¥‡à¤‚
         if (
             document.querySelector(
                 'p-autocomplete[formcontrolname="passengerName"] input'
@@ -1942,7 +3126,7 @@ async function retryDateAndBookNow(
 
             return true;
         }
-        // STEP 7: Book Now तैयार होने का इंतजार
+        // STEP 7: Book Now à¤¤à¥ˆà¤¯à¤¾à¤° à¤¹à¥‹à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
         const clicked = await waitAndClickBookNow(selectedTrain);
 
         if (
@@ -1969,13 +3153,13 @@ function startBookingErrorWatcher(
     classContainer,
     formattedDate
 ) {
-    // पहले से चल रहा Error watcher बंद करें
+    // à¤ªà¤¹à¤²à¥‡ à¤¸à¥‡ à¤šà¤² à¤°à¤¹à¤¾ Error watcher à¤¬à¤‚à¤¦ à¤•à¤°à¥‡à¤‚
     if (bookingErrorObserver) {
         bookingErrorObserver.disconnect();
         bookingErrorObserver = null;
     }
 
-    // Passenger page पहले से खुला है तो watcher शुरू न करें
+    // Passenger page à¤ªà¤¹à¤²à¥‡ à¤¸à¥‡ à¤–à¥à¤²à¤¾ à¤¹à¥ˆ à¤¤à¥‹ watcher à¤¶à¥à¤°à¥‚ à¤¨ à¤•à¤°à¥‡à¤‚
     if (
         document.querySelectorAll(
             'p-autocomplete[formcontrolname="passengerName"] input'
@@ -1987,10 +3171,10 @@ function startBookingErrorWatcher(
         return;
     }
 
-    // Error जाँचने वाला मुख्य Function
+    // Error à¤œà¤¾à¤à¤šà¤¨à¥‡ à¤µà¤¾à¤²à¤¾ à¤®à¥à¤–à¥à¤¯ Function
     const checkBookingError = async () => {
 
-        // Passenger page खुलने पर दोनों watcher बंद करें
+        // Passenger page à¤–à¥à¤²à¤¨à¥‡ à¤ªà¤° à¤¦à¥‹à¤¨à¥‹à¤‚ watcher à¤¬à¤‚à¤¦ à¤•à¤°à¥‡à¤‚
         if (
             document.querySelectorAll(
                 'p-autocomplete[formcontrolname="passengerName"] input'
@@ -2007,7 +3191,7 @@ function startBookingErrorWatcher(
 
         if (bookingErrorRetryRunning) return;
 
-        // Passenger page खुल चुका है तो Booking Retry न करें
+        // Passenger page à¤–à¥à¤² à¤šà¥à¤•à¤¾ à¤¹à¥ˆ à¤¤à¥‹ Booking Retry à¤¨ à¤•à¤°à¥‡à¤‚
         if (
             document.querySelector(
                 'p-autocomplete[formcontrolname="passengerName"] input'
@@ -2040,7 +3224,7 @@ function startBookingErrorWatcher(
         );
 
         if (closeErr) {
-            closeErr.click();
+            await simulateClick(closeErr);
             console.log('[SABBOLE BOOKING] Error toast closed.');
         } else {
             console.log('[SABBOLE BOOKING] Error toast close button not found.');
@@ -2084,7 +3268,7 @@ function startBookingErrorWatcher(
         }
     };
 
-    // MutationObserver शुरू करें
+    // MutationObserver à¤¶à¥à¤°à¥‚ à¤•à¤°à¥‡à¤‚
     bookingErrorObserver = new MutationObserver(() => {
         checkBookingError();
     });
@@ -2098,84 +3282,11 @@ function startBookingErrorWatcher(
         '[SABBOLE BOOKING] Error watcher started.'
     );
 
-    // पहले से मौजूद Error तुरंत चेक करें
+    // à¤ªà¤¹à¤²à¥‡ à¤¸à¥‡ à¤®à¥Œà¤œà¥‚à¤¦ Error à¤¤à¥à¤°à¤‚à¤¤ à¤šà¥‡à¤• à¤•à¤°à¥‡à¤‚
     checkBookingError();
 }
 
-// Angular form में input value भरना
-function setInputValue(input, value) {
-    if (!input) return;
-
-    const setter = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        'value'
-    ).set;
-
-    setter.call(input, value);
-
-    input.dispatchEvent(new Event('input', {
-        bubbles: true
-    }));
-
-    input.dispatchEvent(new Event('change', {
-        bubbles: true
-    }));
-}
-// IRCTC Input में एक-एक Character टाइप करना
-async function typeTextSequentially(input, text) {
-    if (!input || !text) return false;
-
-    const setter = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        'value'
-    ).set;
-
-    // Input पर Focus
-    input.focus();
-
-    await new Promise(resolve => setTimeout(resolve, 200));
-
-    // पुराना Text Clear करना
-    setter.call(input, '');
-
-    input.dispatchEvent(new InputEvent('input', {
-        bubbles: true,
-        inputType: 'deleteContentBackward'
-    }));
-
-    await new Promise(resolve => setTimeout(resolve, 150));
-
-    // एक-एक Character टाइप करना
-    for (const char of String(text)) {
-
-        input.dispatchEvent(new KeyboardEvent('keydown', {
-            key: char,
-            bubbles: true
-        }));
-
-        setter.call(input, input.value + char);
-
-        input.dispatchEvent(new InputEvent('input', {
-            bubbles: true,
-            inputType: 'insertText',
-            data: char
-        }));
-
-        input.dispatchEvent(new KeyboardEvent('keyup', {
-            key: char,
-            bubbles: true
-        }));
-
-        await new Promise(resolve => setTimeout(resolve, 100));
-    }
-
-    input.dispatchEvent(new Event('change', {
-        bubbles: true
-    }));
-
-    return true;
-}
-// Station Name से केवल Station Code निकालना
+// Station Name à¤¸à¥‡ à¤•à¥‡à¤µà¤² Station Code à¤¨à¤¿à¤•à¤¾à¤²à¤¨à¤¾
 function getStationCode(station) {
     const value = String(station || '').trim().toUpperCase();
     return /^[A-Z0-9]+$/.test(value) ? value : '';
@@ -2184,95 +3295,7 @@ function getStationCode(station) {
     // return match ? match[1].trim().toUpperCase() : '';
 }
 
-// IRCTC Autocomplete से सही Station Select करना
-async function selectStationSuggestion(input, station) {
-    if (!input || !station) {
-        console.log('[SABBOLE JOURNEY] Station input missing.');
-        return false;
-    }
-
-    const stationCode = getStationCode(station);
-
-    if (!stationCode) {
-        console.log('[SABBOLE JOURNEY] Invalid station code:', station);
-        return false;
-    }
-
-    console.log(
-        '[SABBOLE JOURNEY] Typing station code:',
-        stationCode
-    );
-
-    // एक-एक Character टाइप करना
-    const typed = await typeTextSequentially(input, stationCode);
-
-    if (!typed) return false;
-
-    // Suggestion List का इंतज़ार
-    const startTime = Date.now();
-
-    while (Date.now() - startTime < 15000) {
-
-        const listId = input.getAttribute('aria-controls');
-
-        const list = (
-            listId ? document.getElementById(listId) : null
-        ) || input.closest('p-autocomplete')?.querySelector(
-            'ul[role="listbox"]'
-        );
-
-        const options = Array.from(
-            list?.querySelectorAll('li[role="option"]') || []
-        ).filter(option =>
-            option.getClientRects().length > 0 &&
-            option.getAttribute('aria-disabled') !== 'true' &&
-            option.querySelector('span:not(.disable-selection)') &&
-            !option.classList.contains('disable-selection')
-        );
-
-        const matchingOption = options.find(option => {
-            const optionText = option.innerText
-                .replace(/\s+/g, ' ')
-                .trim()
-                .toUpperCase();
-
-            const codePattern = new RegExp(
-                `-\\s*${stationCode}(?:\\s|\\(|$)`
-            );
-
-            return codePattern.test(optionText);
-        });
-
-        if (matchingOption) {
-
-            console.log(
-                '[SABBOLE JOURNEY] Matching station found:',
-                matchingOption.innerText.trim()
-            );
-
-            matchingOption.click();
-
-            await new Promise(resolve => setTimeout(resolve, 700));
-
-            console.log(
-                '[SABBOLE JOURNEY] Station selected:',
-                stationCode
-            );
-
-            return true;
-        }
-
-        await new Promise(resolve => setTimeout(resolve, 200));
-    }
-
-    console.log(
-        '[SABBOLE JOURNEY] Station suggestion not found:',
-        stationCode
-    );
-
-    return false;
-}
-// IRCTC Login के बाद Journey Form आने का इंतजार
+// IRCTC Login à¤•à¥‡ à¤¬à¤¾à¤¦ Journey Form à¤†à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
 async function waitForJourneyForm(timeout = 600000) {
     console.log('[SABBOLE JOURNEY] Waiting for login completion...');
 
@@ -2319,7 +3342,7 @@ async function waitForJourneyForm(timeout = 600000) {
 
     return null;
 }
-// Booking Time आने तक इंतजार करना
+// Booking Time à¤†à¤¨à¥‡ à¤¤à¤• à¤‡à¤‚à¤¤à¤œà¤¾à¤° à¤•à¤°à¤¨à¤¾
 
 async function waitForBookingOpening() {
 
@@ -2401,7 +3424,7 @@ async function waitForBookingOpening() {
     return true;
 }
 
-// IRCTC Journey में From और To Station भरना
+// IRCTC Journey à¤®à¥‡à¤‚ From à¤”à¤° To Station à¤­à¤°à¤¨à¤¾
 async function fillJourneyStations(form) {
     ipcRenderer.send(
         'sabbole:irctc:status',
@@ -2411,60 +3434,106 @@ async function fillJourneyStations(form) {
         console.log('[SABBOLE JOURNEY] Journey form not found.');
         return false;
     }
+    
     const fromInput = form.querySelector('input#origin');
-    const toInput = form.querySelector('input#destination');
-    if (!fromInput || !toInput) {
+    const fromStation = bookingData?.ticket?.fromStation || '';
+    if (!fromInput) {
         console.log('[SABBOLE JOURNEY] From/To station input not found.');
         return false;
     }
-    const fromStation = bookingData?.ticket?.fromStation || '';
-    const toStation = bookingData?.ticket?.toStation || '';
-
-    if (!fromStation || !toStation) {
+    if (!fromStation) {
         console.log('[SABBOLE JOURNEY] Station data missing.');
         return false;
     }
-
-    // पहले From Station Select करना
-    const fromSelected = await selectStationSuggestion(
-        fromInput,
-        fromStation
-    );
-
-    if (!fromSelected) {
-        console.log('[SABBOLE JOURNEY] From station selection failed.');
+    if (fromInput && fromStation) {
+      // 1. Station code type karo
+      await humanLikeTyping(fromInput, getStationCode(fromStation));
+      // 2. Autocomplete options render hone ka wait karo
+      let fromOption = null;
+      for (let i = 0; i < 30; i++) {
+        await randomDelay(100, 150);
+        const listId = fromInput.getAttribute("aria-controls");
+        const list = listId? document.getElementById(listId) : document.querySelector("p-autocomplete[formcontrolname='origin'] ul[role='listbox']");
+        const options = list?.querySelectorAll("li[role='option']");
+        // Pehla actual station option select karo
+        fromOption = options? Array.from(options).find(li => li.querySelector("span:not(.disable-selection)") && !li.querySelector(".disable-selection")) : null;
+        if (fromOption) break;
+      }
+      // 3. Pehle station option par click karo
+      if (fromOption) {
+        await randomDelay(300, 500);
+        await simulateClick(fromOption);
+        await randomDelay(500, 800);
+      } else {
+        console.warn("[SABBOLE] From station suggestion not found:", fromStation);
+      }
+    }
+    const toInput = form.querySelector('input#destination');
+    if (!toInput) {
+        console.log('[SABBOLE JOURNEY] From/To station input not found.');
         return false;
     }
+    const toStation = bookingData?.ticket?.toStation || '';
 
-    // फिर To Station Select करना
-    const toSelected = await selectStationSuggestion(
-        toInput,
-        toStation
-    );
-
-        
-    if (!toSelected) {
-        console.log('[SABBOLE JOURNEY] To station selection failed.');
+    if (!toStation) {
+        console.log('[SABBOLE JOURNEY] Station data missing.');
         return false;
+    }
+    if (toInput && toStation) {
+      // 1. Destination station code type karo
+      await humanLikeTyping(toInput, getStationCode(toStation));
+      // 2. Autocomplete suggestion ka wait karo
+      let toOption = null;
+      for (let i = 0; i < 30; i++) {
+        await randomDelay(100, 150);
+        const listId = toInput.getAttribute("aria-controls");
+        const list = listId? document.getElementById(listId) : document.querySelector("p-autocomplete[formcontrolname='destination'] ul[role='listbox']");
+        const options = list?.querySelectorAll("li[role='option']");
+        // Pehla actual station option select karo
+        toOption = options? Array.from(options).find(li => li.querySelector("span:not(.disable-selection)") && !li.querySelector(".disable-selection")) : null;
+        if (toOption) break;
+      }
+      // 3. Pehle station option par click karo
+      if (toOption) {
+        await randomDelay(300, 500);
+        await simulateClick(toOption);
+        await randomDelay(500, 800);
+      }
     }
     console.log('[SABBOLE JOURNEY] Both stations selected successfully.');
-
-    // STEP 1: Travel Class और Quota Select करना
-    const classQuotaSelected = await fillJourneyClassAndQuota();
-
-    if (!classQuotaSelected) {
-        console.log('[SABBOLE JOURNEY] Class/Quota selection failed.');
-        return false;
+    const dateInput = form.querySelector("input#jDate");
+    const ticketDate = bookingData?.ticket?.journeyDate;
+    if (dateInput && ticketDate) {
+      const formattedDate = ticketDate?.split("-").reverse().join("/");
+      // await waitUntil(() => dateInput.value === formattedDate);
+      await humanLikeTyping(dateInput, formattedDate);
     }
-
-    // STEP 2: Journey Date भरना
-    const dateFilled = await fillJourneyDate();
-
-    if (!dateFilled) {
-        console.log('[SABBOLE JOURNEY] Date filling failed.');
-        return false;
+    // const classContainer = form.querySelector("#journeyClass");
+    // const travelClass = bookingData?.ticket?.travelClass;
+    // if (classContainer && travelClass) {
+    //   const classBtn = classContainer.querySelector("div[role='button']");
+    //   await randomDelay(150, 300);
+    //   if (classBtn) await simulateClick(classBtn);
+    //   if (travelClass) {
+    //     const classOption = [...classContainer.querySelectorAll("ul li")].find((el) => el.innerText.trim().toLowerCase() === travelClass.trim().toLowerCase());
+    //     await randomDelay(150, 300);
+    //     if (classOption) await simulateClick(classOption);
+    //   }
+    // }
+    
+    const quotaContainer = form.querySelector("#journeyQuota");
+    const quota = bookingData?.ticket?.quota;
+    if (quotaContainer) {
+      await randomDelay(150, 300);
+      const quotaBtn = quotaContainer.querySelector("div[role='button']");
+      if (quotaBtn) await simulateClick(quotaBtn);
+      if (quota) {
+        const quotaOption = [...quotaContainer.querySelectorAll("ul li")].find((el) => el.innerText.trim().toLowerCase() === quota.trim().toLowerCase());
+        await randomDelay(150, 300);
+        if (quotaOption) await simulateClick(quotaOption);
+      }
     }
-    // STEP 3: Search Button की जानकारी प्राप्त करना
+    // STEP 3: Search Button à¤•à¥€ à¤œà¤¾à¤¨à¤•à¤¾à¤°à¥€ à¤ªà¥à¤°à¤¾à¤ªà¥à¤¤ à¤•à¤°à¤¨à¤¾
 
     const visibleButtons = Array.from(
         document.querySelectorAll('button')
@@ -2485,10 +3554,7 @@ async function fillJourneyStations(form) {
             2
         )
     );
-    const searchButton = document.querySelector(
-        'button.search_btn.train_Search'
-    );
-
+    const searchButton = form.querySelector('button[type="submit"][class="search_btn train_Search"]');
     if (searchButton && !searchButton.disabled) {
         console.log('[SABBOLE JOURNEY] Search Trains button found and enabled.');
         console.log('[SABBOLE JOURNEY] Clicking Search Trains button...');
@@ -2496,16 +3562,27 @@ async function fillJourneyStations(form) {
             'sabbole:irctc:status',
             'JOURNEY DETAILS SUBMITTING...'
         );
-        searchButton.click();
+        await simulateClick(searchButton);
 
         console.log('[SABBOLE JOURNEY] Search Trains button clicked.');
-
-        await new Promise(resolve => setTimeout(resolve, 5000));
 
         console.log(
             '[SABBOLE JOURNEY] Train list loaded:',
             document.querySelectorAll('app-train-avl-enq').length
         );
+        // =======================================
+        // JOURNEY SEARCH COMPLETE â†’ MAIN PROCESS
+        // =======================================
+
+        console.log(
+            '[SABBOLE JOURNEY TASK] Search completed. Sending signal to Main.'
+        );
+
+        ipcRenderer.send(
+            'sabbole:irctc:journey-search-complete'
+        );
+
+        return true;
         const trainList = Array.from(
             document.querySelectorAll('app-train-avl-enq')
         );
@@ -2555,7 +3632,7 @@ async function fillJourneyStations(form) {
                 '[SABBOLE JOURNEY] Matching Train Details:',
                 matchedTrain.innerText.trim()
             );
-            // STEP 4: Saved Travel Class के अनुसार Matching Train में Class ढूंढना
+            // STEP 4: Saved Travel Class à¤•à¥‡ à¤…à¤¨à¥à¤¸à¤¾à¤° Matching Train à¤®à¥‡à¤‚ Class à¤¢à¥‚à¤‚à¤¢à¤¨à¤¾
             const selectedTravelClass = String(
                 bookingData?.ticket?.travelClass || ''
             ).trim();
@@ -2619,7 +3696,7 @@ async function fillJourneyStations(form) {
 
                     return false;
                 }
-                // Booking Time का इंतजार — Train और Class मिलने के बाद
+                // Booking Time à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤° â€” Train à¤”à¤° Class à¤®à¤¿à¤²à¤¨à¥‡ à¤•à¥‡ à¤¬à¤¾à¤¦
                 const bookingTimeReady = await waitForBookingOpening();
 
                 if (!bookingTimeReady) {
@@ -2629,7 +3706,7 @@ async function fillJourneyStations(form) {
                     'sabbole:irctc:status',
                     'BOOKING START...'
                 );
-            // STEP 5: Saved Travel Class पर क्लिक करना
+            // STEP 5: Saved Travel Class à¤ªà¤° à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¨à¤¾
             if (classContainer) {
                 console.log(
                     '[SABBOLE JOURNEY] Clicking Selected Class:',
@@ -2711,12 +3788,12 @@ async function fillJourneyStations(form) {
                             className: bookButton?.className,
                             trainText: matchedTrain.innerText.trim()
                         });
-                        // STEP 1: पहले Book Now तैयार होने का इंतजार
+                        // STEP 1: à¤ªà¤¹à¤²à¥‡ Book Now à¤¤à¥ˆà¤¯à¤¾à¤° à¤¹à¥‹à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
                         let bookClicked = await waitAndClickBookNow(
                             matchedTrain
                         );
 
-                        // STEP 2: तैयार नहीं हुआ तो Class पर क्लिक, फिर Date पर
+                        // STEP 2: à¤¤à¥ˆà¤¯à¤¾à¤° à¤¨à¤¹à¥€à¤‚ à¤¹à¥à¤† à¤¤à¥‹ Class à¤ªà¤° à¤•à¥à¤²à¤¿à¤•, à¤«à¤¿à¤° Date à¤ªà¤°
                         if (!bookClicked) {
                             console.log(
                                 '[SABBOLE BOOKING] Book Now not ready. Retrying Class and Date...'
@@ -2732,13 +3809,13 @@ async function fillJourneyStations(form) {
 
                         console.log('[SABBOLE BOOKING] Final Result:', bookClicked);
                         if (bookClicked) {
-                            // Booking Error आने पर Retry Watcher चालू करना
+                            // Booking Error à¤†à¤¨à¥‡ à¤ªà¤° Retry Watcher à¤šà¤¾à¤²à¥‚ à¤•à¤°à¤¨à¤¾
                             startBookingErrorWatcher(
                                 matchedTrain,
                                 classContainer,
                                 formattedDate
                             );
-                            // Confirmation popup को बिना रुके detect करना
+                            // Confirmation popup à¤•à¥‹ à¤¬à¤¿à¤¨à¤¾ à¤°à¥à¤•à¥‡ detect à¤•à¤°à¤¨à¤¾
                             startBookingConfirmationWatcher();
 
                             const passengerPageReady = await waitForPassengerDetailsPage(Infinity);
@@ -2746,7 +3823,7 @@ async function fillJourneyStations(form) {
                             
                             if (passengerPageReady) {
 
-                                // Passenger page खुलने पर दोनों Watcher बंद करें
+                                // Passenger page à¤–à¥à¤²à¤¨à¥‡ à¤ªà¤° à¤¦à¥‹à¤¨à¥‹à¤‚ Watcher à¤¬à¤‚à¤¦ à¤•à¤°à¥‡à¤‚
                                 if (bookingConfirmationObserver) {
                                     bookingConfirmationObserver.disconnect();
                                     bookingConfirmationObserver = null;
@@ -2784,7 +3861,7 @@ async function fillJourneyStations(form) {
                                                 '[SABBOLE CONTINUE] Passenger Continue step completed.'
                                             );
 
-                                            // Continue क्लिक होने के बाद Passenger Observer शुरू करें
+                                            // Continue à¤•à¥à¤²à¤¿à¤• à¤¹à¥‹à¤¨à¥‡ à¤•à¥‡ à¤¬à¤¾à¤¦ Passenger Observer à¤¶à¥à¤°à¥‚ à¤•à¤°à¥‡à¤‚
                                             startPassengerSubmitObserver();
 
                                         } else {
@@ -2865,8 +3942,511 @@ async function fillJourneyStations(form) {
     return true;
     
 }
+// =======================================
+// TASK: SELECT JOURNEY
+// =======================================
 
-// IRCTC Dropdown से सही Option Select करना
+let finalClicked = false, journeyObserver = false, toastInterval = ''; // Track if final booking click happened
+async function selectJourney() {
+    await randomDelay(1000, 1500);
+  if (finalClicked) return;
+  if (journeyObserver && typeof journeyObserver.disconnect === "function") {
+    try {
+      journeyObserver.disconnect();
+      console.log("Observer disconnect!");
+    } catch (err) {
+      console.warn("Observer disconnect error:", err);
+    }
+  }
+  clearInterval(toastInterval);
+  // await statusUpdate('🔄 बुकिंग शुरू हो गई।');
+  // ✅ Helper to wait for specific milliseconds
+  // const wait = (ms) => new Promise(res => setTimeout(res, ms));
+  // ✅ Step 1: Handle toast link (asynchronously — can appear later)
+  toastInterval = setInterval(async () => {
+    const toastLink = document.querySelector("#divMain > div > app-train-list > p-toast > div > p-toastitem > div > div > a") || document.querySelector("body > app-root > app-home > div.header-fix > app-header > p-toast > div > p-toastitem > div > div > a");
+    const loader = document.querySelector("#loaderP");
+    const loaderVisible = loader && loader.style.display !== "none";
+    if (toastLink && !loaderVisible) {
+      clearInterval(toastInterval);
+      await simulateClick(toastLink, '⚠️ Error Closed !');
+      await selectJourney();
+      // document.querySelector('div.ui-toast-detail') || findElementByText('div','Aadhaar authentication of IRCTC user profile is mandatory to book Tatkal and Premium Tatkal tickets.');
+    }
+  }, 350);
+
+  const trainNo = String(bookingData?.ticket?.trainNumber || '').trim();
+  if (!trainNo) return;
+  // ✅ Step 2: Get train list container
+  const trainListParent = document.querySelector("#divMain > div > app-train-list");
+  if (!trainListParent) return;// console.error("❌ Train list container not found.");
+  // ✅ Step 3: Extract relevant user details
+  const trainItems    = Array.from(trainListParent.querySelectorAll(".tbis-div app-train-avl-enq"));
+  const className     = bookingData?.ticket?.travelClass || '';
+  const journeyDate   = new Date(bookingData?.ticket?.journeyDate || '');
+  const formattedDate = journeyDate.toDateString().split(" ")[0] + ", " + journeyDate.toDateString().split(" ")[2] + " " + journeyDate.toDateString().split(" ")[1];
+  // ✅ Step 4: Find train block by number
+  const selectedTrain = trainItems.find(e => e.querySelector("div.train-heading")?.innerText.trim().includes(trainNo));
+  if (!selectedTrain) {
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'TRAIN NO. '+trainNo+' NOT FOUND!'
+    );
+    return;
+    }
+  // ✅ Helper to check if an element is visible
+  const isLoaderVisible = (el) => {
+    if (!el) return false;
+    const style = window.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== '0';
+  };
+  // ✅ Step 5: Find class element
+  const classCell = Array.from(selectedTrain.querySelectorAll("table tr td div.pre-avl")).find(td => td.querySelector("div strong")?.innerText.trim() === className) || Array.from(selectedTrain.querySelectorAll("strong span")).find(span => {
+    const style = window.getComputedStyle(span);
+    const isVisible = style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0" && span.offsetParent !== null;
+    if (!isVisible) return false;
+    const visibleText = span.innerText.trim();
+    return (visibleText === className || (className.includes("(") && visibleText === className.match(/\(([^)]+)\)/)?.[1]));
+  });
+  if (!classCell){
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        className+' CLASS NOT FOUND!'
+    );
+    return false;
+  }
+  // ✅ Step 6: Wait for loader to disappear before next action
+  const loader = document.querySelector("#loaderP");
+  if (isLoaderVisible(loader)) return;
+//   const ranges = [
+//     {start: "07:59:00", end: "08:01:00", at: "07:59:59:500"},
+//     {start: "09:59:00", end: "10:01:00", at: "09:59:59:500"},
+//     {start: "10:59:00", end: "11:01:00", at: "10:59:59:500"}
+//   ];
+//   const now = getLocalTimeDate();
+//   let clickStartNow = null;
+//   for (const r of ranges) {
+//     if (now >= parseTime(r.start) && now <= parseTime(r.end)) {
+//       clickStartNow = r.at;
+//       break;
+//     }
+//   }
+//   if (clickStartNow) await waitForNext(clickStartNow);
+    const bookingTimeReady = await waitForBookingOpening();
+    if (!bookingTimeReady) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Booking time not ready.'
+        );
+        return false;
+    }
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'BOOKING START...'
+    );
+  await simulateClick(classCell);
+  await randomDelay(100, 200);
+  // await new Promise(r => {
+  //   ["mousemove","mouseover","mousedown","mouseup","click"].forEach(e=>classCell.dispatchEvent(new MouseEvent(e,{bubbles:true,cancelable:true,view:window})));
+  //   r();
+  // });
+  // ["mousemove","mouseover","mousedown","mouseup","click"].forEach(e=>classCell.dispatchEvent(new MouseEvent(e,{bubbles:true,cancelable:true,view:window})));
+  // ✅ Step 8: Observe the train block for date list loading
+  let dateCheckStarted = false;
+  journeyObserver = new MutationObserver(async (mutations, observer) => {
+    if (finalClicked || dateCheckStarted) return;
+    dateCheckStarted = true;
+    // ✅ Step 9: Find date cell dynamically
+    const availblityChecking = async () => {
+      const loaderP = document.querySelector("#loaderP");
+      if (isLoaderVisible(loaderP)) return setTimeout(async () => 150);
+      const dateCell = Array.from(selectedTrain.querySelectorAll("div div table td div.pre-avl")).find(td => td.querySelector('div')?.innerText.trim() == formattedDate);
+      if (!dateCell){
+        return await new Promise(async resolve => {
+          if (finalClicked) return resolve();
+          await randomDelay(250, 300);
+          await selectJourney();
+          resolve();
+        });
+      }
+      clearInterval(toastInterval);
+      // ✅ Step 10: Find date cell and click
+      await simulateClick(dateCell);
+      const tryBooking = async () => {
+        if (isLoaderVisible(loader)) return setTimeout(async () => await tryBooking(), 100);// console.warn("Loader still visible, retrying...");
+        const bookBtn = selectedTrain.querySelector('button[type="button"][class="btnDefault train_Search ng-star-inserted"]');
+        // ✅ Step 11: Wait for Book button to become active
+        if (!bookBtn || bookBtn.disabled || bookBtn.classList.contains("disable-book")) {
+          // console.warn("✅ Step 12: ⏳ Book button not ready, retrying...");
+          return await new Promise(async resolve => {
+            if (finalClicked) return resolve();
+            await selectJourney();
+            resolve();
+          });
+          // return await selectJourney();
+        }else{
+          if (finalClicked) return;
+          finalClicked = true;
+          observer.disconnect();
+          await randomDelay(150, 300);
+          await simulateClick(bookBtn);
+          await randomDelay(100, 150);
+          if (findElementByText('span', 'Confirmation') && findElementByText('span', 'Do you want to continue with the same?')) await simulateClick(findElementByText('span', 'Yes') || document.querySelector("button:contains('Yes')"));
+          await randomDelay(150, 300);
+          new MutationObserver(async (mutations, observer) => {
+            let retryInterval = null;
+            if(document.querySelector('div.ui-toast-detail') || findElementByText('div', 'Error!')){
+              finalClicked = false;
+              observer.disconnect();
+              const closeErr = document.querySelector('a.ui-toast-close-icon');
+              if (closeErr) {
+                await simulateClick(closeErr);
+              }
+              await selectJourney();
+            }
+            if (window.location.href.includes("booking/psgninput")) {
+              observer.disconnect();
+              retryInterval = setInterval(async () => {
+                if (!document.querySelectorAll("p-autocomplete > span > input").length) return;
+                if (document.querySelectorAll("p-autocomplete > span > input")[0].value !== '') {
+                  clearInterval(retryInterval);
+                  retryInterval = null;
+                  return;
+                }
+                clearInterval(retryInterval);
+                retryInterval = null;
+                keyCounter = new Date().getTime();
+                // await fillPassengerDetails();
+              }, 1000);
+            }
+          }).observe(document.body, {childList: true, subtree: true});
+        }
+      };
+      await tryBooking();
+    }
+    await availblityChecking();
+  });
+  journeyObserver.observe(selectedTrain, {attributes: false, childList: true, subtree: true});
+    const passengerPageReady = await waitForPassengerDetailsPage(Infinity);
+    if (passengerPageReady && !waitPassengerPage) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Passenger page detected. Notifying Main.'
+        );
+        ipcRenderer.send(
+            'sabbole:irctc:passenger-page-ready'
+        );
+    }
+    return true;
+}
+
+async function selectJourney1() {
+    console.log('[SABBOLE SELECT JOURNEY] Task started.');
+
+    if (!bookingData?.ticket) {
+        console.log('[SABBOLE SELECT JOURNEY] Booking data missing.');
+        return false;
+    }
+
+    const targetTrainNumber = String(
+        bookingData?.ticket?.trainNumber || ''
+    ).trim();
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Target Train Number:',
+        targetTrainNumber
+    );
+
+    if (!targetTrainNumber) {
+        console.log('[SABBOLE SELECT JOURNEY] Train number missing.');
+        return false;
+    }
+
+    // =======================================
+    // WAIT FOR TARGET TRAIN TO LOAD
+    // =======================================
+
+    let matchedTrain = null;
+    let trainList = [];
+    const trainWaitStarted = Date.now();
+    const trainWaitLimit = 30000;
+
+    while (Date.now() - trainWaitStarted < trainWaitLimit) {
+
+        trainList = Array.from(
+            document.querySelectorAll('app-train-avl-enq')
+        );
+
+        matchedTrain = trainList.find(train => {
+            const heading = train.querySelector('.train-heading')
+                ?.innerText?.trim() || '';
+
+            return heading.includes(`(${targetTrainNumber})`);
+        });
+
+        if (matchedTrain) break;
+
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+
+    if (!matchedTrain) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Target train not found after waiting:',
+            targetTrainNumber
+        );
+
+        ipcRenderer.send(
+            'sabbole:irctc:status',
+            `ERROR: TRAIN NUMBER NOT MATCHED - ${targetTrainNumber}`
+        );
+
+        return false;
+    }
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Matching Train Found:',
+        matchedTrain.querySelector('.train-heading')?.innerText?.trim()
+    );
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Matching Train Details:',
+        matchedTrain.innerText.trim()
+    );
+    const selectedTravelClass = String(
+        bookingData?.ticket?.travelClass || ''
+    ).trim();
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Target Travel Class:',
+        selectedTravelClass
+    );
+
+    // =======================================
+    // WAIT FOR BOOKING TIME
+    // =======================================
+
+    const bookingTimeReady = await waitForBookingOpening();
+
+    if (!bookingTimeReady) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Booking time not ready.'
+        );
+        return false;
+    }
+
+    // =======================================
+    // REFRESH TRAIN LIST AFTER WAITING
+    // =======================================
+
+    trainList = Array.from(
+        document.querySelectorAll('app-train-avl-enq')
+    );
+
+    matchedTrain = trainList.find(train => {
+        const heading = train.querySelector('.train-heading')
+            ?.innerText?.trim() || '';
+
+        return heading.includes(`(${targetTrainNumber})`);
+    });
+
+    if (!matchedTrain) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Train missing after booking time wait.'
+        );
+        return false;
+    }
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Refreshed Train:',
+        matchedTrain.querySelector('.train-heading')?.innerText?.trim()
+    );
+
+    // =======================================
+    // FIND TRAVEL CLASS AGAIN
+    // =======================================
+
+    const classSection = Array.from(
+        matchedTrain.querySelectorAll('*')
+    ).find(element =>
+        element.children.length === 0 &&
+        element.innerText.trim().toUpperCase() ===
+            selectedTravelClass.toUpperCase()
+    );
+
+    const classContainer =
+        classSection?.parentElement?.parentElement;
+
+    if (!classContainer) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Travel Class Not Found After Wait:',
+            selectedTravelClass
+        );
+        return false;
+    }
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Refreshed Class Container:',
+        classContainer.innerText.trim()
+    );
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'BOOKING START...'
+    );
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Clicking Travel Class:',
+        selectedTravelClass
+    );
+
+
+
+
+
+
+    await simulateClick(classContainer);
+
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    const trainListParent = document.querySelector("#divMain > div > app-train-list");
+    if (!trainListParent) return;
+    const trainItems    = Array.from(trainListParent.querySelectorAll(".tbis-div app-train-avl-enq"));
+    const journeyDate   = new Date(bookingData?.ticket?.journeyDate || '');
+    const formattedDate = journeyDate.toDateString().split(" ")[0] + ", " + journeyDate.toDateString().split(" ")[2] + " " + journeyDate.toDateString().split(" ")[1];
+    matchedTrain = trainItems.find(e => e.querySelector("div.train-heading")?.innerText.trim().includes(targetTrainNumber));
+    if (!matchedTrain) return;
+    const dateCell = Array.from(matchedTrain.querySelectorAll("div div table td div.pre-avl")).find(td => td.querySelector('div')?.innerText.trim() == formattedDate);
+
+    if (!dateCell) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Matching Date Cell Not Found:',
+            formattedDate
+        );
+        return false;
+    }
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Matching Date Cell Found:',
+        dateCell.outerHTML
+    );
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Clicking Saved Journey Date...'
+    );
+    await simulateClick(dateCell);
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Saved Date Clicked. Waiting for DOM Update...'
+    );
+
+    await new Promise(resolve => setTimeout(resolve, 1500));
+
+    // Refresh Train List
+    trainList = Array.from(
+        document.querySelectorAll('app-train-avl-enq')
+    );
+
+    // Find Same Train Again
+    matchedTrain = trainList.find(train => {
+        const heading = train.querySelector('.train-heading')
+            ?.innerText?.trim() || '';
+
+        return heading.includes(`(${targetTrainNumber})`);
+    });
+
+    if (!matchedTrain) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Train Not Found After Date Click.'
+        );
+        return false;
+    }
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Refreshed Train After Date Click:',
+        matchedTrain.innerText.trim()
+    );
+    const bookButton = Array.from(
+        matchedTrain.querySelectorAll('button')
+    ).find(button =>
+        button.innerText.trim().includes('Book Now')
+    );
+
+    console.log('[SABBOLE SELECT JOURNEY] Book Now Button:', {
+        found: !!bookButton,
+        disabled: bookButton?.disabled,
+        className: bookButton?.className
+    });
+
+    let bookClicked = await waitAndClickBookNow(matchedTrain);
+
+    if (!bookClicked) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Book Now not ready. Retrying Class and Date...'
+        );
+
+        bookClicked = await retryDateAndBookNow(
+            matchedTrain,
+            classContainer,
+            formattedDate,
+            Infinity
+        );
+    }
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Final Book Now Result:',
+        bookClicked
+    );
+
+    if (!bookClicked) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Book Now could not be clicked.'
+        );
+        return false;
+    }
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Starting Booking Error Watcher.'
+    );
+
+    startBookingErrorWatcher(
+        matchedTrain,
+        classContainer,
+        formattedDate
+    );
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Starting Booking Confirmation Watcher.'
+    );
+
+    startBookingConfirmationWatcher();
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Book Now completed successfully.'
+    );
+
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Waiting for Passenger Details page.'
+    );
+
+    const passengerPageReady = await waitForPassengerDetailsPage(Infinity);
+
+    if (passengerPageReady) {
+        console.log(
+            '[SABBOLE SELECT JOURNEY] Passenger page detected. Notifying Main.'
+        );
+
+        ipcRenderer.send(
+            'sabbole:irctc:passenger-page-ready'
+        );
+    }
+
+    return true;
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Train Details After Class Click:',
+        matchedTrain.innerText.trim()
+    );
+    console.log(
+        '[SABBOLE SELECT JOURNEY] Available Trains:',
+        trainList.length
+    );
+
+    return false;
+}
+// IRCTC Dropdown à¤¸à¥‡ à¤¸à¤¹à¥€ Option Select à¤•à¤°à¤¨à¤¾
 async function selectJourneyDropdown(dropdownId, selectedValue) {
     const dropdown = document.getElementById(dropdownId);
 
@@ -2882,14 +4462,14 @@ async function selectJourneyDropdown(dropdownId, selectedValue) {
 
     const target = normalize(selectedValue);
 
-    // Dropdown खोलना
+    // Dropdown à¤–à¥‹à¤²à¤¨à¤¾
     const trigger = dropdown.querySelector(
         '.ui-dropdown-trigger, .p-dropdown-trigger'
     ) || dropdown;
 
     trigger.click();
 
-    // Options आने का इंतजार
+    // Options à¤†à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
     const startTime = Date.now();
 
     while (Date.now() - startTime < 10000) {
@@ -2929,7 +4509,7 @@ async function selectJourneyDropdown(dropdownId, selectedValue) {
     return false;
 }
 
-// Ticket Data से Travel Class और Quota Select करना
+// Ticket Data à¤¸à¥‡ Travel Class à¤”à¤° Quota Select à¤•à¤°à¤¨à¤¾
 async function fillJourneyClassAndQuota() {
     console.log('[SABBOLE JOURNEY] Selecting class and quota...');
 
@@ -2948,7 +4528,7 @@ async function fillJourneyClassAndQuota() {
         return false;
     }
 
-    // पहले Travel Class Select करना
+    // à¤ªà¤¹à¤²à¥‡ Travel Class Select à¤•à¤°à¤¨à¤¾
     const classSelected = await selectJourneyDropdown(
         'journeyClass',
         travelClass
@@ -2959,7 +4539,7 @@ async function fillJourneyClassAndQuota() {
         return false;
     }
 
-    // फिर Quota Select करना
+    // à¤«à¤¿à¤° Quota Select à¤•à¤°à¤¨à¤¾
     const quotaSelected = await selectJourneyDropdown(
         'journeyQuota',
         quota
@@ -2975,90 +4555,7 @@ async function fillJourneyClassAndQuota() {
     return true;
 }
 
-// Ticket Data से Journey Date भरना
-async function fillJourneyDate() {
-    console.log('[SABBOLE JOURNEY] Filling journey date...');
-
-    const ticketDate = bookingData?.ticket?.journeyDate;
-
-    if (!ticketDate) {
-        console.log('[SABBOLE JOURNEY] Journey date missing.');
-        return false;
-    }
-
-    // YYYY-MM-DD को DD/MM/YYYY में बदलना
-    const parts = String(ticketDate).split('-');
-
-    if (
-        parts.length !== 3 ||
-        !/^\d{4}$/.test(parts[0]) ||
-        !/^\d{2}$/.test(parts[1]) ||
-        !/^\d{2}$/.test(parts[2])
-    ) {
-        console.log('[SABBOLE JOURNEY] Invalid date format:', ticketDate);
-        return false;
-    }
-
-    const [year, month, day] = parts;
-
-    const date = new Date(
-        Number(year),
-        Number(month) - 1,
-        Number(day)
-    );
-
-    if (
-        date.getFullYear() !== Number(year) ||
-        date.getMonth() !== Number(month) - 1 ||
-        date.getDate() !== Number(day)
-    ) {
-        console.log('[SABBOLE JOURNEY] Invalid calendar date:', ticketDate);
-        return false;
-    }
-
-    const formattedDate = `${day}/${month}/${year}`;
-
-    const dateInput = document.querySelector('#jDate');
-
-    if (!dateInput) {
-        console.log('[SABBOLE JOURNEY] Date input not found.');
-        return false;
-    }
-
-    await typeTextSequentially(dateInput, formattedDate);
-
-    dateInput.blur();
-
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    console.log(
-        '[SABBOLE DATE ANGULAR STATE]',
-        dateInput.closest('p-calendar')?.className
-    );
-    console.log(
-        '[SABBOLE DATE DEBUG HTML]',
-        dateInput.parentElement?.parentElement?.outerHTML
-    );
-
-    console.log(
-        '[SABBOLE DATE DEBUG ATTRIBUTES]',
-        Array.from(dateInput.attributes).map(attr => ({
-            name: attr.name,
-            value: attr.value
-        }))
-    );
-    console.log('[SABBOLE JOURNEY] Journey date filled:', formattedDate);
-    console.log('[SABBOLE DATE DEBUG]', {
-        inputValue: dateInput.value,
-        attributeValue: dateInput.getAttribute('value'),
-        inputType: dateInput.type,
-        datepicker: dateInput.outerHTML
-    });
-    return true;
-    
-}
-
-// IRCTC Login प्रक्रिया
+// IRCTC Login à¤ªà¥à¤°à¤•à¥à¤°à¤¿à¤¯à¤¾
 async function startIrctcLoginFlow() {
     console.log('[SABBOLE FLOW] Function started');
 
@@ -3074,74 +4571,20 @@ async function startIrctcLoginFlow() {
             'LOGIN PROCESSING...'
         );
         console.log('[SABBOLE FLOW] Login process initialized');
-        // STEP 1: English Alert बंद करना
-        // STEP 1: English Alert बंद करना
-        const confirmBtn = Array.from(
-            document.querySelectorAll('button.btn.btn-primary')
-        ).find(btn => btn.innerText.trim() === 'English');
-
-        if (confirmBtn && !confirmBtn.disabled) {
-            const rect = confirmBtn.getBoundingClientRect();
-
-            const x = rect.left + rect.width / 2;
-            const y = rect.top + rect.height / 2;
-
-            confirmBtn.focus();
-
-            for (const type of [
-                'pointerdown',
-                'mousedown',
-                'pointerup',
-                'mouseup',
-                'click'
-            ]) {
-                confirmBtn.dispatchEvent(new MouseEvent(type, {
-                    bubbles: true,
-                    cancelable: true,
-                    view: window,
-                    clientX: x,
-                    clientY: y,
-                    button: 0,
-                    detail: 1
-                }));
-            }
-
+        // STEP 1: English Alert à¤¬à¤‚à¤¦ à¤•à¤°à¤¨à¤¾
+        const confirmBtn = Array.from(document.querySelectorAll('button.btn.btn-primary')).find(btn => btn.innerText.trim() === "English");
+        if (confirmBtn && getComputedStyle(confirmBtn).display !== "none" && !confirmBtn.disabled) {
+            await simulateClick(confirmBtn, '❌ अलर्ट बॉक्स को बंद कर दिया गया।');
             console.log('[SABBOLE] English click sequence dispatched.');
         } else {
             console.log('[SABBOLE] English button not found.');
         }
+        await randomDelay(1000, 1500);
+        // STEP 2: LOGIN / REGISTER à¤¬à¤Ÿà¤¨ à¤¢à¥‚à¤‚à¤¢à¤¨à¤¾
+        
+        await loginButton(document.querySelector('app-main-page'));
 
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        console.log(
-            '[SABBOLE] English button remaining:',
-            Array.from(document.querySelectorAll('button.btn.btn-primary'))
-                .some(btn => btn.innerText.trim() === 'English')
-        );
-        console.log('[SABBOLE FLOW] Alert step completed');
-
-        // STEP 2: LOGIN / REGISTER बटन ढूंढना
-        let loginButton = await waitForElement(
-            'a.search_btn.loginText.ng-star-inserted',
-            5000
-        );
-
-        // Mobile layout में User icon
-        if (!loginButton) {
-            const userIcon = document.querySelector('i.fa-user');
-            loginButton = userIcon?.closest('a');
-        }
-
-        if (!loginButton) {
-            console.log('[SABBOLE] Login button not found.');
-            return;
-        }
-
-        loginButton.click();
-        console.log('[SABBOLE FLOW] Login button clicked');
-        console.log('[SABBOLE] Login button clicked.');
-
-        // STEP 3: Login form आने का इंतजार
+        // STEP 3: Login form à¤†à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
         const userInput = await waitForElement(
             "#divMain > app-login input[type='text'][formcontrolname='userid']",
             5000
@@ -3156,7 +4599,8 @@ async function startIrctcLoginFlow() {
             return;
         }
 
-        // STEP 4: चुनी हुई IRCTC ID से credentials भरना
+        await randomDelay(1000, 1500);
+        // STEP 4: à¤šà¥à¤¨à¥€ à¤¹à¥à¤ˆ IRCTC ID à¤¸à¥‡ credentials à¤­à¤°à¤¨à¤¾
         const username = bookingData?.irctcProfile?.username || '';
         const password = bookingData?.irctcProfile?.password || '';
 
@@ -3165,64 +4609,54 @@ async function startIrctcLoginFlow() {
             return;
         }
 
-        setInputValue(userInput, username);
-        setInputValue(passInput, password);
+        await humanLikeTyping(userInput, username);
+        await waitUntil(() => userInput.value === username);
+        await randomDelay(1000, 1500);
+        await humanLikeTyping(passInput, password);
+        await waitUntil(() => passInput.value === password);
 
         console.log('[SABBOLE] Username and password filled.');
-        // STEP 5: SIGN IN बटन की उपलब्धता जाँचना
-        const signInBtn = await waitForElement(
-            '#divMain app-login button[type="submit"]',
-            10000
-        );
-
+        // STEP 5: SIGN IN à¤¬à¤Ÿà¤¨ à¤•à¥€ à¤‰à¤ªà¤²à¤¬à¥à¤§à¤¤à¤¾ à¤œà¤¾à¤à¤šà¤¨à¤¾
+        const signInBtn = await waitForElement("#divMain app-login button[type='submit'][class='search_btn train_Search train_Search_custom_hover']",);
         if (signInBtn && !signInBtn.disabled) {
             console.log('[SABBOLE] SIGN IN button found and enabled.');
             console.log('[SABBOLE] Username and password filled successfully.');
-            signInBtn.click();
-            // SIGN IN करने के बाद Journey Details भरना
+            await randomDelay(500, 1000);
+            await simulateClick(signInBtn);
+            // SIGN IN à¤•à¥‡ à¤¬à¤¾à¤¦ Login Complete à¤¹à¥‹à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
             if (!journeyFlowStarted) {
                 journeyFlowStarted = true;
 
                 (async () => {
                     try {
                         console.log(
-                            '[SABBOLE JOURNEY] Waiting for manual login...'
+                            '[SABBOLE LOGIN] Waiting for login completion...'
                         );
 
                         const form = await waitForJourneyForm();
 
                         if (!form) {
                             console.log(
-                                '[SABBOLE JOURNEY] Login wait timed out.'
+                                '[SABBOLE LOGIN] Login wait timed out.'
                             );
+
                             journeyFlowStarted = false;
                             return;
                         }
-                        ipcRenderer.send(
-                            'sabbole:irctc:status',
-                            'PAGE LOADING...'
-                        );
+
                         console.log(
-                            '[SABBOLE JOURNEY] Login detected. Starting journey details.'
+                            '[SABBOLE LOGIN] Login completed. Notifying Main process.'
                         );
 
-                        const success = await fillJourneyStations(form);
-
-                        if (success) {
-                            console.log(
-                                '[SABBOLE] Journey details filled successfully.'
-                            );
-                        } else {
-                            journeyFlowStarted = false;
-                            console.log(
-                                '[SABBOLE] Journey details filling failed.'
-                            );
-                        }
+                        ipcRenderer.send(
+                            'sabbole:irctc:login-complete'
+                        );
 
                     } catch (error) {
                         journeyFlowStarted = false;
+
                         console.error(
-                            '[SABBOLE JOURNEY] Error:',
+                            '[SABBOLE LOGIN] Error:',
                             error.message
                         );
                     }
@@ -3238,7 +4672,72 @@ async function startIrctcLoginFlow() {
     }
 }
 
-// Book & Pay Button की Readiness Check करना
+async function loginButton(root) {
+  let searchRoots = [];
+  if (root instanceof HTMLElement) {
+    searchRoots.push(root);
+  }
+  searchRoots.push(document);
+  for (const r of searchRoots) {
+    // =========================================================
+    // 1️⃣ LARGE SCREEN
+    // LOGIN / REGISTER <a> visible hai
+    // =========================================================
+    const textLogin = Array.from(r.querySelectorAll('a.search_btn.loginText.ng-star-inserted')).find(a => a.offsetParent !== null);
+    if (textLogin) {
+      await simulateClick(textLogin, "🔒 लॉगिन बटन पर क्लिक किया गया।");
+      return true;
+    }
+    // =========================================================
+    // 2️⃣ SMALL SCREEN
+    // USER ICON visible hai
+    // =========================================================
+    const iconLogin = Array.from(r.querySelectorAll('i.fa-user')).map(i => i.closest('a')).find(a => a && a.offsetParent !== null);
+    if (iconLogin) {
+      await simulateClick(iconLogin, "🔐 लॉगिन आइकन पर क्लिक किया गया।");
+      return true;
+    }
+    // =========================================================
+    // 3️⃣ MIDDLE SCREEN
+    // HAMBURGER MENU visible hai
+    // =========================================================
+    const menuIcon = Array.from(r.querySelectorAll('i.fa-align-justify')).map(i => i.closest('a')).find(a => a && a.offsetParent !== null);
+    if (menuIcon) {
+      // पहले hamburger/menu पर click
+      await simulateClick(menuIcon, "☰ मेनू बटन पर क्लिक किया गया।");
+      // Menu खुलने के बाद थोड़ा wait
+      await randomDelay(100, 150);
+      // =======================================================
+      // Menu के अंदर LOGIN / REGISTER button ढूंढना
+      // =======================================================
+      const menuLogin = Array.from(r.querySelectorAll('button.search_btn')).find(button => {
+        if (button.offsetParent === null) {
+          return false;
+        }
+        const text = (button.textContent || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        return text.includes('LOGIN / REGISTER');
+      });
+      if (menuLogin) {
+        await simulateClick(menuLogin, "🔒 मेनू से LOGIN / REGISTER पर क्लिक किया गया।");
+        return true;
+      }
+      // अगर root में नहीं मिला तो पूरे document में दोबारा खोजें
+      const documentMenuLogin = Array.from(document.querySelectorAll('button.search_btn')).find(button => {
+        if (button.offsetParent === null) {
+          return false;
+        }
+        const text = (button.textContent || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        return text.includes('LOGIN / REGISTER');
+      });
+      if (documentMenuLogin) {
+        await simulateClick(documentMenuLogin, "🔒 मेनू से LOGIN / REGISTER पर क्लिक किया गया।");
+        return true;
+      }
+    }
+  }
+  return false;
+}
+// Book & Pay Button à¤•à¥€ Readiness Check à¤•à¤°à¤¨à¤¾
 async function checkBookPayButtonReadiness(timeout = 30000) {
     console.log('[SABBOLE BOOK & PAY] Searching for Book & Pay button...');
 
@@ -3301,7 +4800,7 @@ async function checkBookPayButtonReadiness(timeout = 30000) {
                     'PAYMENT PROCESSING START...'
                 );
 
-                button.click();
+                await simulateClick(button);
 
                 console.log(
                     '[SABBOLE BOOK & PAY] Pay & Book button clicked.'
@@ -3324,8 +4823,6 @@ async function checkBookPayButtonReadiness(timeout = 30000) {
 
     return false;
 }
-
-// Payment Options Page को बिना Reload Detect करना
 function startPaymentGatewayWatcher() {
     if (paymentGatewayWatcherStarted) return;
 
@@ -3354,7 +4851,7 @@ function startPaymentGatewayWatcher() {
             'sabbole:irctc:status',
             'PLEASE WAIT...'
         );
-        await new Promise(resolve => setTimeout(resolve, 1500));
+        await new Promise(resolve => setTimeout(resolve, 500));
 
         const selected = await selectPreferredPaymentGateway();
 
@@ -3362,7 +4859,7 @@ function startPaymentGatewayWatcher() {
             console.log(
                 '[SABBOLE PAYMENT] Preferred payment gateway selected and verified.'
             );
-            // Book & Pay Button की Readiness Check
+            // Book & Pay Button à¤•à¥€ Readiness Check
             await checkBookPayButtonReadiness();
         } else {
             console.log(
@@ -3373,7 +4870,7 @@ function startPaymentGatewayWatcher() {
     }, 500);
 }
 
-// Main process से Booking Data प्राप्त करना
+// Main process à¤¸à¥‡ Booking Data à¤ªà¥à¤°à¤¾à¤ªà¥à¤¤ à¤•à¤°à¤¨à¤¾
 ipcRenderer.on('sabbole:irctc:booking-data', (_event, data) => {
     console.error('[SABBOLE DEBUG 1] EVENT RECEIVED');
 
@@ -3411,7 +4908,313 @@ ipcRenderer.on('sabbole:irctc:booking-data', (_event, data) => {
 
     console.error('[SABBOLE DEBUG] BOOKING DATA RECEIVED');
 
-    startIrctcLoginFlow();
+});
+// =======================================
+// MAIN PROCESS TASK MESSAGE HANDLER
+// =======================================
+
+ipcRenderer.on('sabbole:irctc:task', async (_event, task) => {
+
+    const type = task?.type;
+
+    console.log(
+        '[SABBOLE TASK RECEIVED]',
+        type,
+        window.location.href
+    );
+
+    if (type === 'verifyUser') {
+
+        if (verifyUserTaskStarted) {
+            console.log('[SABBOLE TASK] Already started.');
+            return;
+        }
+
+        if (!bookingData) {
+            console.log('[SABBOLE TASK] Booking data not received yet.');
+            return;
+        }
+
+        verifyUserTaskStarted = true;
+
+        console.log('[SABBOLE VERIFY USER STARTED]');
+
+        try {
+            await startIrctcLoginFlow();
+        } catch (error) {
+            verifyUserTaskStarted = false;
+
+            console.error(
+                '[SABBOLE TASK ERROR]',
+                error
+            );
+        }
+
+        return;
+    }
+    if (type === 'loadJourneyDetails') {
+
+        if (loadJourneyDetailsTaskStarted) {
+            console.log('[SABBOLE TASK] Journey task already started.');
+            return;
+        }
+
+        if (!bookingData) {
+            console.log('[SABBOLE TASK] Booking data not received.');
+            return;
+        }
+
+        loadJourneyDetailsTaskStarted = true;
+        journeyFlowStarted = true;
+
+        console.log('[SABBOLE JOURNEY TASK STARTED]');
+
+        try {
+            const form = await waitForJourneyForm();
+
+            if (!form) {
+                console.log('[SABBOLE JOURNEY] Form not found.');
+                loadJourneyDetailsTaskStarted = false;
+                journeyFlowStarted = false;
+                return;
+            }
+
+            const success = await fillJourneyStations(form);
+
+            if (success) {
+                console.log(
+                    '[SABBOLE JOURNEY TASK] Journey details filled successfully.'
+                );
+            } else {
+                loadJourneyDetailsTaskStarted = false;
+                journeyFlowStarted = false;
+
+                console.log(
+                    '[SABBOLE JOURNEY TASK] Journey details filling failed.'
+                );
+            }
+
+        } catch (error) {
+            loadJourneyDetailsTaskStarted = false;
+            journeyFlowStarted = false;
+
+            console.error(
+                '[SABBOLE JOURNEY TASK ERROR]',
+                error
+            );
+        }
+
+        return;
+    }
+    if (type === 'selectJourney') {
+
+        if (selectJourneyTaskStarted) {
+            console.log('[SABBOLE TASK] Select journey task already started.');
+            return;
+        }
+
+        if (!bookingData) {
+            console.log('[SABBOLE TASK] Booking data not received.');
+            return;
+        }
+
+        selectJourneyTaskStarted = true;
+
+        console.log('[SABBOLE SELECT JOURNEY TASK STARTED]');
+
+        try {
+            const success = await selectJourney();
+
+            if (!success) {
+                selectJourneyTaskStarted = false;
+
+                console.log(
+                    '[SABBOLE SELECT JOURNEY TASK] Failed.'
+                );
+            } else {
+                console.log(
+                    '[SABBOLE SELECT JOURNEY TASK] Completed.'
+                );
+            }
+
+        } catch (error) {
+            selectJourneyTaskStarted = false;
+
+            console.error(
+                '[SABBOLE SELECT JOURNEY TASK ERROR]',
+                error
+            );
+        }
+
+        return;
+    }
+
+    if (type === 'fillPassengerDetails') {
+
+        if (fillPassengerDetailsTaskStarted) {
+            console.log('[SABBOLE TASK] Passenger details task already started.');
+            return;
+        }
+
+        if (!bookingData) {
+            console.log('[SABBOLE TASK] Booking data not received.');
+            return;
+        }
+
+        fillPassengerDetailsTaskStarted = true;
+
+        console.log('[SABBOLE PASSENGER TASK STARTED]');
+
+        try {
+            const passengerPageReady = await waitForPassengerDetailsPage(Infinity);
+
+            if (!passengerPageReady) {
+                fillPassengerDetailsTaskStarted = false;
+                console.log('[SABBOLE PASSENGER TASK] Passenger page not ready.');
+                return;
+            }
+
+            const rowsReady = await preparePassengerRows();
+
+            if (!rowsReady) {
+                fillPassengerDetailsTaskStarted = false;
+                console.log('[SABBOLE PASSENGER TASK] Passenger rows preparation failed.');
+                return;
+            }
+
+            const success = await fillPassengerDetails();
+
+            
+            if (success) {
+                console.log(
+                    '[SABBOLE PASSENGER TASK] Passenger details filled successfully.'
+                );
+
+                // ipcRenderer.send(
+                //     'sabbole:irctc:status',
+                //     'PASSENGER DETAILS FILLED - CONTINUE CLICK STARTING'
+                // );
+
+                ipcRenderer.send(
+                    'sabbole:irctc:passenger-details-filled'
+                );
+
+            } else {
+                fillPassengerDetailsTaskStarted = false;
+
+                console.log(
+                    '[SABBOLE PASSENGER TASK] Passenger details filling failed.'
+                );
+            }
+
+
+        } catch (error) {
+            fillPassengerDetailsTaskStarted = false;
+            console.error('[SABBOLE PASSENGER TASK ERROR]', error);
+        }
+
+        return;
+    }
+    // =======================================
+    // PASSENGER DETAILS â†’ AUTO CONTINUE TASK
+    // =======================================
+
+    if (type === 'continuePassengerDetails') {
+
+        if (continuePassengerDetailsTaskStarted) {
+            console.log(
+                '[SABBOLE CONTINUE TASK] Task already started.'
+            );
+            return;
+        }
+
+        if (
+            window.location.pathname !==
+            '/nget/booking/psgninput'
+        ) {
+            console.log(
+                '[SABBOLE CONTINUE TASK] Not on Passenger Details page.'
+            );
+            return;
+        }
+
+        continuePassengerDetailsTaskStarted = true;
+
+        console.log(
+            '[SABBOLE CONTINUE TASK] Waiting for Continue button...'
+        );
+
+        try {
+            let button = null;
+            for (let attempt = 0; attempt < 30; attempt++) {
+
+                if (
+                    window.location.pathname !==
+                    '/nget/booking/psgninput'
+                ) {
+                    break;
+                }
+
+                button = getVisibleContinueButton();
+
+                if (button) {
+                    break;
+                }
+
+                await new Promise(resolve =>
+                    setTimeout(resolve, 500)
+                );
+            }
+
+            if (!button) {
+                continuePassengerDetailsTaskStarted = false;
+
+                console.log(
+                    '[SABBOLE CONTINUE TASK] Continue button not found.'
+                );
+
+                return;
+            }
+
+            // à¤•à¥à¤²à¤¿à¤• à¤¸à¥‡ à¤ªà¤¹à¤²à¥‡ à¤¦à¥‹à¤¬à¤¾à¤°à¤¾ à¤ªà¥‡à¤œ à¤”à¤° à¤¬à¤Ÿà¤¨ à¤œà¤¾à¤à¤šà¥‡à¤‚
+            if (
+                window.location.pathname !==
+                '/nget/booking/psgninput' ||
+                !button.isConnected ||
+                button.disabled
+            ) {
+                continuePassengerDetailsTaskStarted = false;
+                console.log(
+                    '[SABBOLE CONTINUE TASK] Page or button changed. Click cancelled.'
+                );
+                return;
+            }
+
+            await simulateClick(button);
+            console.log(
+                '[SABBOLE CONTINUE TASK] Passenger Continue clicked successfully.'
+            );
+            // Review Booking page par seat availability check start karo
+            await startReviewBookingWatcher();
+            console.log(
+                '[SABBOLE REVIEW] Review Booking watcher started.'
+            );
+
+            await startPassengerSubmitObserver();
+
+        } catch (error) {
+            continuePassengerDetailsTaskStarted = false;
+
+            console.error(
+                '[SABBOLE CONTINUE TASK ERROR]',
+                error
+            );
+        }
+
+        return;
+    }
+    console.log('[SABBOLE TASK] Unknown task:', type);
+
 });
 // ===============================
 // SABBOLE IRCTC QR CODE DETECTION
@@ -3460,7 +5263,7 @@ function detectPaytmQrCode() {
         '#ptm-qr img[data-key="qr-code"]'
     );
 
-    // QR element गायब होने पर Pair से भी QR हटाओ
+    // QR element à¤—à¤¾à¤¯à¤¬ à¤¹à¥‹à¤¨à¥‡ à¤ªà¤° Pair à¤¸à¥‡ à¤­à¥€ QR à¤¹à¤Ÿà¤¾à¤“
     if (!qrImage) {
         sendQrCodeHidden();
         return;
@@ -3468,7 +5271,7 @@ function detectPaytmQrCode() {
 
     const qrDataUrl = qrImage.getAttribute('src');
 
-    // QR image का src हटने पर Pair से QR हटाओ
+    // QR image à¤•à¤¾ src à¤¹à¤Ÿà¤¨à¥‡ à¤ªà¤° Pair à¤¸à¥‡ QR à¤¹à¤Ÿà¤¾à¤“
     if (!qrDataUrl) {
         sendQrCodeHidden();
         return;
@@ -3549,14 +5352,14 @@ function detectIrctcBookingResult() {
     }
     if (!bookingSuccess) return;
 
-    // PNR निकालना
+    // PNR à¤¨à¤¿à¤•à¤¾à¤²à¤¨à¤¾
     const pnrMatch = bodyText.match(/PNR\s*:\s*(\d{10})/i);
 
     if (!pnrMatch) return;
 
     const pnr = pnrMatch[1];
 
-    // PNR मिलने पर Pair Window में Status भेजना
+    // PNR à¤®à¤¿à¤²à¤¨à¥‡ à¤ªà¤° Pair Window à¤®à¥‡à¤‚ Status à¤­à¥‡à¤œà¤¨à¤¾
     ipcRenderer.send(
         'sabbole:irctc:status',
         'PNR HITTING...'
@@ -3605,7 +5408,7 @@ function detectIrctcBookingResult() {
 
     const resultKey = `${pnr}_${transactionId}`;
 
-    // Duplicate result रोकना
+    // Duplicate result à¤°à¥‹à¤•à¤¨à¤¾
     if (resultKey === lastBookingResultKey) return;
 
     lastBookingResultKey = resultKey;
@@ -3631,7 +5434,7 @@ function detectIrctcBookingResult() {
     );
 }
 
-// Page पर बदलाव होने पर booking result check करना
+// Page à¤ªà¤° à¤¬à¤¦à¤²à¤¾à¤µ à¤¹à¥‹à¤¨à¥‡ à¤ªà¤° booking result check à¤•à¤°à¤¨à¤¾
 function startIrctcBookingResultWatcher() {
     function startObserver() {
         if (!document.documentElement) {
@@ -3666,7 +5469,7 @@ startIrctcBookingResultWatcher();
 
 let noSeatHandled = false;
 
-function detectNoSeatAvailable() {
+async function detectNoSeatAvailable() {
 
     if (noSeatHandled) return;
 
@@ -3689,7 +5492,7 @@ function detectNoSeatAvailable() {
 
     console.log('[SABBOLE] No seat available popup detected.');
 
-    noButton.click();
+    await simulateClick(noButton);
 
     ipcRenderer.send(
         'sabbole:irctc:no-seat-available'
@@ -3726,4 +5529,155 @@ function startNoSeatWatcher() {
     startObserver();
 }
 startNoSeatWatcher();
-ipcRenderer.send('sabbole:irctc:preload-ready');
+
+// =======================================
+// IRCTC APPLICATION READY CHECK
+// =======================================
+
+function isVisibleReadyElement(element) {
+    return Boolean(
+        element &&
+        element.isConnected &&
+        element.offsetParent !== null &&
+        element.getClientRects().length > 0
+    );
+}
+
+function isIrctcApplicationReady() {
+
+    if (document.readyState !== 'complete') {
+        return false;
+    }
+
+    const appMain = document.querySelector('app-main-page');
+
+    if (!isVisibleReadyElement(appMain)) {
+        return false;
+    }
+
+    const desktopLogin = Array.from(
+        appMain.querySelectorAll('a.search_btn.loginText.ng-star-inserted')
+    ).some(isVisibleReadyElement);
+
+    const userLogin = Array.from(
+        document.querySelectorAll('i.fa-user')
+    ).some(icon => isVisibleReadyElement(icon.closest('a')));
+
+    const menuLogin = Array.from(
+        document.querySelectorAll('i.fa-align-justify')
+    ).some(icon => isVisibleReadyElement(icon.closest('a')));
+
+    return desktopLogin || userLogin || menuLogin;
+}
+
+async function waitForIrctcApplicationReady() {
+
+    console.log('[SABBOLE READY] Waiting for complete IRCTC interface...');
+
+    let lastLogTime = 0;
+
+    while (true) {
+
+        if (isIrctcApplicationReady()) {
+
+            await new Promise(resolve => setTimeout(resolve, 300));
+
+            if (isIrctcApplicationReady()) {
+
+                console.log('[SABBOLE READY] IRCTC application is fully ready.');
+
+                ipcRenderer.send('sabbole:irctc:preload-ready');
+
+                return;
+            }
+        }
+
+        if (Date.now() - lastLogTime >= 10000) {
+
+            console.log('[SABBOLE READY] IRCTC interface is still loading.');
+
+            lastLogTime = Date.now();
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 250));
+    }
+}
+
+waitForIrctcApplicationReady().catch(error => {
+    console.error('[SABBOLE READY] Readiness check failed:', error);
+});
+
+
+// (() => {
+//     // ===========================================================
+//     // EVENT CAPTURE (Heatmap integration)
+//     // ===========================================================
+//     const types = ["click", "pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "input"];
+//     types.forEach(type => {
+//         window.addEventListener(type, e => {
+//         if (state.paused) return;
+//         const rec = {
+//             type,
+//             ts: performance.now(),
+//             isTrusted: e.isTrusted,
+//             clientX: e.clientX || 0,
+//             clientY: e.clientY || 0
+//         };
+//         classify(rec);
+//         state.events.push(rec);
+//         pushTimeline(rec);
+//         statusEl.textContent = `Last: ${rec.type}`;
+//         infoEl.textContent = `Events: ${state.events.length} | True: ${state.countTrue} | False: ${state.countFalse}`;
+//         // ---- HEATMAP (ONLY FIXED PART) ----
+//         if (state.heatmap) drawHeat(e.clientX, e.clientY);
+//         }, true);
+//     });
+//     function drawHeat(x, y) {
+//     if (!x || !y) return;
+//     const dot = document.createElement("div");
+//     dot.style.position = "fixed";
+//     dot.style.left = (x - 6) + "px";
+//     dot.style.top = (y - 6) + "px";
+//     dot.style.width = "12px";
+//     dot.style.height = "12px";
+//     dot.style.borderRadius = "50%";
+//     dot.style.pointerEvents = "none";
+//     dot.style.zIndex = PANEL_Z - 2;
+//     // v6 LOOK — soft cyan glow
+//     dot.style.background = "rgb(255, 0, 0)";
+//     dot.style.boxShadow = "0 0 14px rgba(255, 0, 0, 0.5)";
+//     document.body.appendChild(dot);
+//     // fade + remove
+//     dot.animate([
+//         { opacity: 1 },
+//         { opacity: 0 }
+//     ], {duration: 100, easing: "ease-out"});
+//     setTimeout(() => dot.remove(), 100);
+//     const cursor = document.createElement("div");
+//     cursor.style.position = "fixed";
+//     cursor.style.left = x + "px";
+//     cursor.style.top = y + "px";
+//     cursor.style.width = "24px";
+//     cursor.style.height = "32px";
+//     cursor.style.pointerEvents = "none";
+//     cursor.style.zIndex = PANEL_Z - 1;
+//     // Real mouse cursor shape
+//     cursor.style.clipPath = "polygon(0 0, 0 27px, 7px 20px, 12px 31px, 17px 29px, 12px 18px, 23px 18px)";
+//     // White cursor
+//     cursor.style.background = "#f2f2f2";
+//     // Red glow
+//     cursor.style.filter = "drop-shadow(0 0 1px #000) " + "drop-shadow(0 0 3px rgba(255,0,0,0.95)) " + "drop-shadow(0 0 7px rgba(255,0,0,0.55))";
+//     // Cursor ka tip exact click point par
+//     cursor.style.transformOrigin = "0 0";
+//     cursor.style.transform = "scale(1)";
+//     document.body.appendChild(cursor);
+//     // Click ke baad halka sa press effect + fade
+//     cursor.animate([
+//         {opacity: 1, transform: "scale(1)"},
+//         {opacity: 1, transform: "scale(0.75)"},
+//         {opacity: 0, transform: "scale(1)"}
+//     ], {duration: 100, easing: "ease-out"});
+//     setTimeout(() => cursor.remove(), 100);
+//     }
+
+// })();

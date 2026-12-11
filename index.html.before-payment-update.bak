@@ -1,0 +1,971 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="
+        default-src 'self';
+        script-src 'self';
+        style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com https://cdnjs.cloudflare.com;
+        font-src 'self' data: https://unpkg.com https://fonts.gstatic.com https://cdnjs.cloudflare.com;
+        img-src 'self' data:;
+        object-src 'none';
+        base-uri 'self';
+    ">
+    <title>SABBOLE Extention</title>
+    <link rel='stylesheet' href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css'>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <!-- <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css"> -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <style>
+        *{box-sizing:border-box;margin:0px;padding:0px;word-spacing:0px;letter-spacing:0px;word-wrap:break-word;}
+        html, body{display:flex;flex-direction:column;align-items:center;justify-content: start;width:100%;background:linear-gradient(90deg, transparent 85px, tomato 86px, transparent 0px, transparent 89px, tomato 90px, transparent 0px),
+            radial-gradient(rgba(255, 255, 0, 0.25), rgba(255, 99, 71, 0.25), rgba(144, 238, 144, 0.25) 75%),
+            linear-gradient(180deg, #f2f2f2 85px, tomato 86px, transparent 0px, #f2f2f2 89px, tomato 90px, #f2f2f2 0px, #f2f2f2 118px, transparent 118px, transparent 0px),
+            linear-gradient(0deg, #f2f2f2 30px, transparent 30px, transparent 0px),
+            repeating-linear-gradient(0deg, transparent 0px, transparent 28px, teal 29px), #f2f2f2;
+            background-attachment: fixed;margin:0px;
+            font-size:calc(12px + (1 * (100vw - 320px)) / (768 - 320));
+            font-family:Arial, Helvetica, sans-serif;line-height:1;/*overflow-x:hidden;*/}
+        
+        form{min-width: 575px;max-width:1024px;padding-bottom:75px;display: flex;flex-direction: column;align-items: center;justify-content: center;gap:10px;}
+        .form-container{width:100%;display: flex;flex-direction: column;align-items: start;justify-content: center;gap:10px;padding:25px;background:#fff;border-radius: 15px;
+        }
+            /* background-image: radial-gradient(transparent 0.6em, #def 0.6em), conic-gradient(at 1em 1em, transparent 270deg, #4203 270deg), conic-gradient(at 1em 1em, transparent 270deg, #4204 270deg), conic-gradient(at 1em 1em, transparent 270deg, #4205 270deg), conic-gradient(at 1em 1em, transparent 270deg, #4206 270deg);background-size: 1em 1em, 4em 4em, 4em 4em, 4em 4em, 4em 4em;-webkit-animation: bpx 12s infinite, bpy 12s -3.75s infinite;animation: bpx 12s infinite, bpy 12s -3.75s infinite;
+        }
+@-webkit-keyframes bpx {0%, 7.5%, 100% {background-position-x: 0, 0, 1em, 2em, 3em;}12.5%, 20% {background-position-x: 0, 1em, 0, 3em, 2em;}25%, 32.5% {background-position-x: 0, -1em, -2em, 5em, 4em;}37.5%, 45% {background-position-x: 0, 1em, -4em, 7em, 2em;}50%, 57.5% {background-position-x: 0, -2em, -5em, 8em, 5em;}62.5%, 70% {background-position-x: 0, -3em, -4em, 7em, 6em;}75%, 82.5% {background-position-x: 0, -1em, -2em, 5em, 4em;}87.5%, 95% {background-position-x: 0, -3em, 0, 3em, 6em;}}
+@keyframes bpx {0%, 7.5%, 100% {background-position-x: 0, 0, 1em, 2em, 3em;}12.5%, 20% {background-position-x: 0, 1em, 0, 3em, 2em;}25%, 32.5% {background-position-x: 0, -1em, -2em, 5em, 4em;}37.5%, 45% {background-position-x: 0, 1em, -4em, 7em, 2em;}50%, 57.5% {background-position-x: 0, -2em, -5em, 8em, 5em;}62.5%, 70% {background-position-x: 0, -3em, -4em, 7em, 6em;}75%, 82.5% {background-position-x: 0, -1em, -2em, 5em, 4em;}87.5%, 95% {background-position-x: 0, -3em, 0, 3em, 6em;}}
+@-webkit-keyframes bpy {0%, 7.5%, 100% {background-position-y: 0, 0, 1em, 2em, 3em;}12.5%, 20% {background-position-y: 0, 1em, 0, 3em, 2em;}25%, 32.5% {background-position-y: 0, -1em, -2em, 5em, 4em;}37.5%, 45% {background-position-y: 0, 1em, -4em, 7em, 2em;}50%, 57.5% {background-position-y: 0, -2em, -5em, 8em, 5em;}62.5%, 70% {background-position-y: 0, -3em, -4em, 7em, 6em;}75%, 82.5% {background-position-y: 0, -1em, -2em, 5em, 4em;}87.5%, 95% {background-position-y: 0, -3em, 0, 3em, 6em;}}
+@keyframes bpy {0%, 7.5%, 100% {background-position-y: 0, 0, 1em, 2em, 3em;}12.5%, 20% {background-position-y: 0, 1em, 0, 3em, 2em;}25%, 32.5% {background-position-y: 0, -1em, -2em, 5em, 4em;}37.5%, 45% {background-position-y: 0, 1em, -4em, 7em, 2em;}50%, 57.5% {background-position-y: 0, -2em, -5em, 8em, 5em;}62.5%, 70% {background-position-y: 0, -3em, -4em, 7em, 6em;}75%, 82.5% {background-position-y: 0, -1em, -2em, 5em, 4em;}87.5%, 95% {background-position-y: 0, -3em, 0, 3em, 6em;}} */
+        .form-container .heading-box{width:100%;display: flex;flex-direction: row;align-items: center;justify-content: start;gap:10px;padding-bottom:5px;font-size: 1.25rem;font-weight: 900;color:deeppink;border-bottom: 3px solid deeppink;}
+        /* .form-container .heading-box i{font-size: 1.5rem;} */
+
+        .input-container{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));grid-auto-flow:dense;grid-gap:10px;align-items:start;}
+        .input-box{display: flex;flex-direction: column;align-items: center;justify-content: center;padding-top:12px;border:0px solid red;}
+        .input-field{position:relative;width: 100%;display: flex;flex-direction: row;align-items: center;}
+        .input-field input{width: 100%;padding:4px 10px 4px 30px;background: transparent;border: none;outline: none;-webkit-appearance: none;color:#000;font-weight:bold;font-size:max(16px, calc(16px + (1 * (100vw - 320px)) / (1024 - 320)));box-shadow: inset 0 -1px 0 #999;transition: .5s;}
+        .input-field input::-webkit-input-placeholder{opacity: 0;transition: inherit;font-weight:normal;}
+        .input-field input:focus::-webkit-input-placeholder{opacity: 0.5;color:#555;}
+        .input-field label{position: absolute;font-weight:bold;color: #999;touch-action: manipulation;transform-origin: left bottom;pointer-events: none;transition: 0.5s;}
+        .input-field i{position: absolute;left: 0;top: 50%;transform:translateY(-50%);font-size: max(16px, calc(16px + (8 * (100vw - 320px)) / (1024 - 320)));color: #999;transition: 0.5s;}
+        .input-field small{position: absolute;right: 0;cursor: pointer;}
+        .input-field input:not(:placeholder-shown){box-shadow: inset 0 -2px 0 #555;}
+        .input-field input:placeholder-shown ~ label{left:31px;top: calc(50% + 2px);transform: translateY(-50%) scale(1.1);white-space: nowrap;overflow: hidden;text-overflow: ellipsis;cursor: text;}
+        .input-field input:focus, .input-field input:hover{box-shadow: inset 0 -2px 0 #999;}
+        .input-field input:not(:placeholder-shown){box-shadow: inset 0 -2px 0 #555;}
+        .input-field input:focus ~ label, .input-field input:not(:placeholder-shown) ~ label{font-weight:normal;color:#555;left:0;top: -8px;transform: translate3d(0, -50%, 0) scale(0.8);}
+        .input-field input:not(:placeholder-shown) ~ i, .input-field input:focus ~ i{color:#555;}
+        .input-field input:focus ~ label, .input-field input:hover ~ label, .input-field input:focus ~ i, .input-field input:hover ~ i{color:#000;}
+        .input-field input ~ span{position: absolute; bottom: 0; left: 0; width: 0; height: 2px; background-color: #000; transition: 0.4s;}
+        .input-field input:focus ~ span{width: 100%; transition: 0.5s;}
+        input[type=text]:focus, input[type=password]:focus, button:focus{outline:none;}
+        .radio-checkbox{display: flex;flex-direction: row;align-items: start;justify-content: start;gap:10px;}
+        .radio-checkbox label{font-size: max(16px, calc(16px + (1 * (100vw - 320px)) / (1024 - 320)));color:#666;transition: 0.5s;}
+        .radio-checkbox input[type="radio"]:checked + label, .radio-checkbox input[type="checkbox"]:checked + label{color:#000;font-weight: bold;}
+        .button-box{width:100%;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;}
+        @media only screen and (max-width:605px){
+            .button-box{justify-content:center;}
+        }
+        .button-box input[type=submit], .button-box button[class=save]{background-image:linear-gradient(#081b29, deepskyblue, #081b29, deepskyblue);border:2px solid deepskyblue;}
+        .button-box input[type=button], .button-box button[class=submit]{background-image:linear-gradient(#081b29, #00ff00, #081b29, #00ff00);border:2px solid #00ff00;}
+        .button-box button{background-image:linear-gradient(#081b29, #0ef, #081b29, #0ef);border:2px solid #0ef;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:5px;}
+        .button-box input[type=reset], .button-box button[class=clear]{background-image:linear-gradient(#081b29, deeppink, #081b29, deeppink);border:2px solid deeppink;}
+        .button-box input[type=submit], .button-box input[type=button], .button-box input[type=reset], .button-box button{min-width:50px;padding:10px 25px;background-size:100% 300%;background-position:0 50%;background-repeat:no-repeat;color:#fff;border-radius: 25px;font-size:max(16px, calc(16px + (1 * (100vw - 320px)) / (1024 - 320)));font-weight:900;white-space:nowrap;text-shadow:0px -1px 0 #000;box-shadow:5px 5px 5px 5px rgba(0,0,0,0.5);-webkit-transition:all 150ms ease;-moz-transition:all 150ms ease;-o-transition:all 150ms ease;transition:all 150ms ease;transition: background 0.5s;cursor:pointer;outline: none;}
+        .button-box button i{font-size:max(16px, calc(16px + (8 * (100vw - 320px)) / (1024 - 320)));}
+        .button-box input[type=submit]:hover, .button-box input[type=submit]:focus, .button-box input[type=button]:hover, .button-box input[type=button]:focus, .button-box input[type=reset]:hover, .button-box input[type=reset]:focus, .button-box button:hover, .button-box button:focus{background-position:0 0;-webkit-animation:hightLight 1.2s linear infinite;-moz-animation:hightLight 1.2s linear infinite;-o-animation:hightLight 1.2s linear infinite;animation:hightLight 1.2s linear infinite;}
+        @-webkit-keyframes hightLight{0%{color:#ddd;text-shadow:0 -1px 0 #000;}50%{color:#fff;text-shadow:0 -1px 0 #444, 0 0 5px #ffd, 0 0 8px #fff;}100%{color:#ddd;text-shadow:0 -1px 0 #000;}}
+        @-moz-keyframes hightLight{0%{color:#ddd;text-shadow:0 -1px 0 #000;}50%{color:#fff;text-shadow:0 -1px 0 #444, 0 0 5px #ffd, 0 0 8px #fff;}100%{color:#ddd;text-shadow:0 -1px 0 #000;}}
+        @-o-keyframes hightLight{0%{color:#ddd;text-shadow:0 -1px 0 #000;}50%{color:#fff;text-shadow:0 -1px 0 #444, 0 0 5px #ffd, 0 0 8px #fff;}100%{color:#ddd;text-shadow:0 -1px 0 #000;}}
+        @keyframes hightLight{0%{color:#ddd;text-shadow:0 -1px 0 #000;}50%{color:#fff;text-shadow:0 -1px 0 #444, 0 0 5px #ffd, 0 0 8px #fff;}100%{color:#ddd;text-shadow:0 -1px 0 #000;}}
+        .button-box input[type=submit]:active, .button-box input[type=button]:active, .button-box input[type=reset]:active, .button-box button:active{-webkit-transform:translateY(5px) translateX(5px);-moz-transform:translateY(5px) translateX(5px);-o-transform:translateY(5px) translateX(5px);transform:translateY(5px) translateX(5px);-webkit-animation:none;-moz-animation:none;-o-animation:none;animation:none;color:#fff;text-shadow:0 -1px 0 #444, 0 0 5px #ffd, 0 0 8px #fff;box-shadow:0 1px 0 #666, 0 2px 0 #444, 0 2px 2px rgba(0,0,0,0.9);}
+        .button-box input[type=submit]:disabled, .button-box input[type=button]:disabled, .button-box input[type=reset]:disabled, .button-box button:disabled{cursor:not-allowed;opacity:0.5;}
+
+        #extn_name{position: relative;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+        #extn_name div.heading-line{position: relative;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:0px 15px 10px;overflow: hidden;}
+        #extn_name .heading-line.pink{background:#ffd9ed;}
+        #extn_name .heading-line.blue{background:#ccf2ff;}
+        #extn_name div.heading-line:before{content: "";position: absolute;top: -17px;bottom: -17px;left: -17px;right: -17px;}
+        #extn_name .heading-line.pink:before{border: 20px dashed deeppink;}
+        #extn_name .heading-line.blue:before{border: 20px dashed deepskyblue;}
+        #extn_name .heading-line > div:last-child{font-size:max(16px, calc(16px + (4 * (100vw - 320px)) / (1024 - 320)));font-weight: 900;}
+        #extn_name .heading-line > div:first-child{padding-left:17.5%;font-size:clamp(2.5rem, 7vw, 6rem);font-weight: 900;display:flex;flex-direction:row;align-items:end;justify-content:center;gap: 10px;}
+        #extn_name .heading-line.pink > div:last-child{color: deepskyblue;}
+        #extn_name .heading-line.pink > div:first-child{background-color: deeppink;color: transparent;-webkit-text-fill-color: transparent;-moz-text-fill-color: transparent;-webkit-background-clip: text;-moz-background-clip: text;background-clip: text;text-shadow:-2px -2px 5px rgba(255, 255, 255, 0.75), 0 0 10px rgba(0, 0, 0, 0.1);}
+        #extn_name .heading-line.blue > div:last-child{color: deeppink;}
+        #extn_name .heading-line.blue > div:first-child{color:deepskyblue;}
+        #extn_name .heading-line > div:first-child span{font-size:clamp(1.5rem, 5vw, 4rem);background-color: deeppink;color: transparent;-webkit-text-fill-color: transparent;-moz-text-fill-color: transparent;-webkit-background-clip: text;-moz-background-clip: text;background-clip: text;text-shadow:-2px -2px 5px rgba(255, 255, 255, 0.75), 0 0 10px rgba(0, 0, 0, 0.1);}
+        
+        #results-container{position:fixed;width:100%;height:100%;top:0;left:0;background:rgba(0, 0, 0, 0.5);overflow: hidden;display: none;z-index: 999}
+        table {width: 100%;border-collapse: collapse;font-size: 12px;}
+        table thead{position:-webkit-sticky;position:sticky;top:0;width:100%;background: #ddd;z-index:9;}
+        table th{color:#000;padding:1px;}
+        table td{padding:5px 3px;border: 1px solid #ccc;}
+        table tbody tr:nth-child(2n+0){background: #eee;}
+        table tbody tr:nth-child(2n+1){background: #fff;}
+        .class-selector {padding: 2px 4px; background-color: #ccc; border-radius: 3px;border:none; cursor: pointer; font-size: 12px; margin:0 0 0 5px; display: inline-block; }
+        .class-selector:hover {background-color: #4285f4; color: white;}
+        .autocomplete {position: relative; display: inline-block; }
+        .autocomplete-items { position: absolute;width:100%;max-height: 200px;top: 100%; left: 0; right: 0; border: 1px solid #d4d4d4; border-bottom: none; border-top: none; z-index: 99; overflow: auto; box-shadow: 1px 1px 1px 0 #bdbdbd; }
+        .autocomplete-items div { padding: 10px; cursor: pointer; background-color: #fff; border-bottom: 1px solid #d4d4d4; }
+        .autocomplete-items div:hover {background-color: #e9e9e9; }
+        .autocomplete-active {background-color: DodgerBlue !important; color: #ffffff;}
+
+        #current-time{display: flex;flex-direction: row;align-items: center;justify-content: center;padding: 10px 15px;font-size: 1.25rem;font-weight: bold;background: #ccf2ff;color: deepskyblue;border-radius: 25px;border: 3px solid deepskyblue;}
+
+        #typewriter{width:100%;min-height:56px;margin:0 auto;padding:5px 10px 10px;background:#ccf2ff;border:4px solid deepskyblue;}
+        #typewriter .cursor::after{content:'';position:absolute;display:inline-block;animation-name:blink;animation-duration:0.5s;animation-iteration-count:infinite;}
+        #typewriter div{font-weight:bold;color:deeppink;line-height: 1.5;}
+        #typewriter div.cursor::after{height:22px;width:4px;background:deeppink;}
+        #typewriter span{font-size:0.75rem;color:deepskyblue;}
+        #typewriter span.cursor::after{height:16px;width:3px;background:deepskyblue;}
+        @keyframes blink{0%{opacity:1;}49%{opacity:1;}50%{opacity:0;}100%{opacity:0;}}
+
+        .irctc-id-dropdown {
+    display: none;
+    position: absolute;
+    top:22px;
+    width: 100%;
+    max-height: 220px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    z-index: 1;
+}
+
+.irctc-id-dropdown.show {
+    display: block;
+}
+
+.irctc-id-dropdown .id-item {
+    padding: 10px 12px;
+    cursor: pointer;
+    color: #333;
+    border-bottom: 1px solid #eee;
+}
+
+.irctc-id-dropdown .id-item:hover {
+    background: #f1f5ff;
+}
+
+.input-container {
+    position: relative;
+}
+
+#irctc-id-dropdown .id-item {
+    cursor: pointer;
+    padding: 10px 12px;
+}
+
+#irctc-id-dropdown .id-item:hover,
+#irctc-id-dropdown .id-item.active {
+    background: #e5e5e5;
+    color: #000;
+}
+
+        button:disabled{opacity:0.5;cursor:wait}
+        #proxyStatus{width:100%;padding:10px 20px;background:#f1f3f4;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.25;min-height:40px}
+    </style>
+</head>
+<body>
+    <div id="results-container">
+        <div style="position:absolute;max-width:1024px;width:100vw;height:calc(100vh - 60px);top:50%;left:50%;transform:translate(-50%,-50%);padding:0 0 10px;background:#fff;border-radius:10px;box-shadow: 0 0 10px #000;;overflow: hidden;">
+            <div style="position:-webkit-sticky;position:sticky;top:0;width:100%;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:0;background:deepskyblue;color:#fff;font-size: 1.5rem;font-weight: bold;padding: 10px 20px;z-index:9;">Train Search Results</div>
+            <div style="width: 100%;height: calc(100% - 36px);overflow: auto;">
+                <table id="results-table"></table>
+            </div>
+        </div>
+    </div>
+    <div id="connectivity" style="position:fixed;top:50%;left:50%;transform:translate(-50%, -50%);padding:20px 30px;font-size:1.5rem;font-weight:bold;text-align:center;background:#081b29;color:red;border:3px solid red;border-radius:50px;white-space:nowrap;transition: ease-in-out 0.25s;transition-property: background, box-shadow, color;-webkit-box-reflect: below 0px linear-gradient(to top, rgba(0,0,0,0.75), rgba(0,0,0,0));z-index:999;display:none;">Internet Connection OFFLINE !</div>
+    <form action="javascript:void(0)" method="POST" enctype="multipart/form-data">
+        <div id="extn_name">
+            <div class="heading-line pink">
+                <div>SABBOLE <div id="versionContainer"></div></div>
+                <div style="width:100%;display: flex;flex-direction: row; align-items: center;justify-content: space-between;">
+                    <div>License Key: <span id="sabbole_key" style="color:red;"></span></div>
+                    <div style="text-align: right;">Plan Validity: <span id="UserPlanExpairy"></span></div>
+                </div>
+            </div>
+            <button type="button" id="openPopupTab" style="position: absolute;right:5px;top:5px;border: 4px solid deepskyblue; background: #ccf2ff; cursor: pointer; padding: 5px;border-radius:10px 0 10px 10px;text-align: center;display: none;">
+                <span class="material-icons" style="font-size: 2rem;font-weight: bold;color: deepskyblue;">open_in_new</span>
+            </button>
+        </div>
+        <div id="typewriter">
+            <div class="cursor"></div>
+            <span></span>
+        </div>
+        <div id="current-time" style="display: none;"></div>
+        <div class="form-container">
+            <div class="heading-box">
+                <i class="fa-solid fa-user-lock"></i>
+                <div>IRCTC Credentials</div>
+            </div>
+            <div class="input-container">
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="irctc-login" id="irctc-login" class="" placeholder="Username" autocomplete="off">
+                        <div id="irctc-id-dropdown" class="irctc-id-dropdown"></div>
+                        <label for="">Username *</label>
+                        <i class="bx bxs-user"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="password" name="irctc-password" id="irctc-password" class="" placeholder="Password" autocomplete="off">
+                        <label for="">Password *</label>
+                        <i class="bx bxs-lock-alt"></i>
+                        <small id="showirctcpswd" class="material-icons">visibility</small>
+                        <span></span>
+                    </div>
+                </div>
+            </div>
+            <div class="input-container" style="grid-template-columns:repeat(auto-fit,minmax(335px,1fr));">
+                <div class="radio-checkbox">
+                    <input type="checkbox" name="autoLogin" id="autoLogin" checked>
+                    <label for="autoLogin">Login Automatically</label>
+                </div>
+                <div class="radio-checkbox">
+                    <input type="checkbox" name="bookInPopup" id="bookInPopup">
+                    <label for="bookInPopup">Book in Incognito Window</label>
+                </div>
+            </div>
+        </div>
+        <div class="form-container">
+            <div class="heading-box">
+                <i class="fa-solid fa-route"></i>
+                <div>Journey Details</div>
+            </div>
+            <div class="input-container">
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="from-station-input" id="from-station-input" class="" placeholder="Source" autocomplete="off">
+                        <label for="">Source *</label>
+                        <i class="fa-solid fa-location-dot"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="destination-station-input" id="destination-station-input" class="" placeholder="Destination" autocomplete="off">
+                        <label for="">Destination *</label>
+                        <i class="fa-solid fa-location-dot"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="boarding-station-input" id="boarding-station-input" placeholder="Only required if other than source station" maxlength="50" value="" autocomplete="off">
+                        <label for="boarding-station-input">Boarding Station</label>
+                        <i class="fas fa-map-pin"></i>
+                        <span></span>
+                    </div>
+                </div>
+            </div>
+            <div class="input-container" style="align-items: end;">
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="date" name="journey-date" id="journey-date" class="" autocomplete="off">
+                        <label for="">Journey Date *</label>
+                        <i class="far fa-calendar-alt"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <select name="Quota" id="quota-input" style="width:100%;font-size:1rem;font-weight:bold;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="GN">GENERAL</option>
+                    <option value="TQ" selected>TATKAL</option>
+                    <option value="PT">PREMIUM TATKAL</option>
+                    <option value="LD">LADIES</option>
+                    <option value="SR">LOWER BERTH/SR.CITIZEN</option>
+                </select>
+                <div class="input-box fare-box">
+                    <div class="input-field">
+                        <input type="text" name="fare-amount" id="fare-amount" placeholder="Fixed Fare" maxlength="50" value="" autocomplete="off">
+                        <label for="fare-amount">Fixed Fare</label>
+                        <i class="fas fa-rupee-sign"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <button type="button" id="search-trains-btn" style="width:145px;display: flex;flex-direction: row;align-items: center;justify-content: center;gap: 5px;padding:7px 10px;background-color:#007bff;color:#fff;border-radius:4px;border:none;cursor:pointer;font-size:15px;"><i class='bx bx-search' style="font-size: 1.5rem;"></i> Train Search</button>
+            </div>
+            <div class="input-container" style="align-items: end;">
+                <select name="class" id="journey-class-input" style="width:100%;font-size:1rem;font-weight:bold;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">All Classes</option>
+                    <option value="1A">AC First Class (1A)</option>
+                    <option value="2A">AC 2 Tier (2A)</option>
+                    <option value="3A">AC 3 Tier (3A)</option>
+                    <option value="3E">AC 3 Economy (3E)</option>
+                    <option value="SL">Sleeper (SL)</option>
+                    <option value="2S">Second Sitting (2S)</option>
+                    <option value="CC">AC Chair car (CC)</option>
+                    <option value="EV">Vistadome AC (EV)</option>
+                    <option value="EC">Exec. Chair Car (EC)</option>
+                    <option value="EA">Anubhuti Class (EA)</option>
+                    <option value="FC">First Class (FC)</option>
+                    <option value="VC">Vistadome Chair Car (VC)</option>
+                    <option value="VS">Visatodome Non Ac (VS)</option>
+                </select>
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="train-no" id="train-no" placeholder="Train Name/No." maxlength="50" value="" autocomplete="off">
+                        <label for="train-no">Train Name/No. *</label>
+                        <i class="fa fa-train"></i>
+                        <span></span>
+                    </div>
+                </div>
+            </div>
+            <div style="width:100%;display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 20px;">
+                <div style="width:100%;display: flex;flex-direction: column;align-items: start;justify-content: center;gap: 10px;font-size: 1rem;">
+                    <div style="font-weight: bold;">Availability Check & Click</div>
+                    <div class="radio-checkbox">
+                        <div style="display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 5px;">
+                            <input type="radio" name="AvailabilityCheck" id="AvailabilityCheck-1" value="A" checked>
+                            <label for="AvailabilityCheck-1">Automatically</label>
+                        </div>
+                        <div style="display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 5px;">
+                            <input type="radio" name="AvailabilityCheck" id="AvailabilityCheck-2" value="M">
+                            <label for="AvailabilityCheck-2">Manually</label>
+                        </div>
+                        <div style="display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 5px;">
+                            <input type="radio" name="AvailabilityCheck" id="AvailabilityCheck-3" value="I">
+                            <label for="AvailabilityCheck-3">Instantly / Immediately</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="click-time" style="width: 100%;">
+                <div style="display: flex;flex-direction: row;align-items: center;justify-content: space-between;gap: 20px;">
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="gnbooktime" id="gnbooktime" placeholder="00:00:00" maxlength="8" value="07:59:59" autocomplete="off">
+                            <label for="gnbooktime">General (HH:MM:SS) *</label>
+                            <i class="far fa-clock"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="acbooktime" id="acbooktime" placeholder="00:00:00" maxlength="8" value="09:59:59" autocomplete="off">
+                            <label for="acbooktime">AC (HH:MM:SS) *</label>
+                            <i class="far fa-clock"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="slbooktime" id="slbooktime" placeholder="00:00:00" maxlength="8" value="10:59:59" autocomplete="off">
+                            <label for="slbooktime">Sleeper (HH:MM:SS) *</label>
+                            <i class="far fa-clock"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="form-container">
+            <div class="heading-box">
+                <i class="fa-solid fa-user-friends"></i>
+                <div>Passenger Details</div>
+            </div>
+            <div style="width: 100%;display: grid;grid-template-columns: 2fr 1fr 1fr 1fr 1fr 40px;gap: 20px;align-items: end;justify-items: space-between;">
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="name" id="passenger-name-1" placeholder="Name" maxlength="16" value="" autocomplete="off">
+                        <label for="passenger-name-1">Name *</label>
+                        <i class="fas fa-user-tie"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="age" id="age-1" placeholder="Age" maxlength="3" value="" autocomplete="off">
+                        <label for="age-1">Age *</label>
+                        <i class="fa-solid fa-cake-candles"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <select name="gender" id="passenger-gender-1" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Gender</option>
+                    <option value="M">Male</option>
+                    <option value="F">Female</option>
+                    <option value="T">Transgenger</option>
+                </select>
+                <select name="berth" id="passenger-berth-1" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Berth</option>
+                    <option value="LB">Lower</option>
+                    <option value="MB">Middle</option>
+                    <option value="UB">Upper</option>
+                    <option value="SL">Side Lower</option>
+                    <option value="SM">Side Middle</option>
+                    <option value="SU">Side Upper</option>
+                    <option value="WS">Window Side</option>
+                    <option value="CB">Cabin</option>
+                    <option value="CP">Coupe</option>
+                </select>
+                <select name="food" id="passenger-food-1" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Food Choice</option>
+                    <option value="V">Veg</option>
+                    <option value="N">Non Veg</option>
+                    <option value="J">Jain Meal</option>
+                    <option value="F">Veg (Diabetic)</option>
+                    <option value="G">Non Veg (Diabetic)</option>
+                </select>
+                <div class="radio-checkbox" style="justify-content: end;">
+                    <input type="checkbox" id="passengerchildberth1" name="passengerchildberth" title="बच्चों के लिए आधा टिकट लेनी हो तो ही इसे टिक लगाएं।"> <label for="passengerchildberth1">H/T</label>
+                </div>
+            </div>
+            <div style="width: 100%;display: grid;grid-template-columns: 2fr 1fr 1fr 1fr 1fr 40px;gap: 20px;align-items: end;justify-items: space-between;">
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="name" id="passenger-name-2" placeholder="Name" maxlength="16" value="" autocomplete="off">
+                        <label for="passenger-name-2">Name</label>
+                        <i class="fas fa-user-tie"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="age" id="age-2" placeholder="Age" maxlength="3" value="" autocomplete="off">
+                        <label for="age-2">Age</label>
+                        <i class="fa-solid fa-cake-candles"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <select name="gender" id="passenger-gender-2" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Gender</option>
+                    <option value="M">Male</option>
+                    <option value="F">Female</option>
+                    <option value="T">Transgenger</option>
+                </select>
+                <select name="berth" id="passenger-berth-2" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Berth</option>
+                    <option value="LB">Lower</option>
+                    <option value="MB">Middle</option>
+                    <option value="UB">Upper</option>
+                    <option value="SL">Side Lower</option>
+                    <option value="SM">Side Middle</option>
+                    <option value="SU">Side Upper</option>
+                    <option value="WS">Window Side</option>
+                    <option value="CB">Cabin</option>
+                    <option value="CP">Coupe</option>
+                </select>
+                <select name="food" id="passenger-food-2" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Food Choice</option>
+                    <option value="V">Veg</option>
+                    <option value="N">Non Veg</option>
+                    <option value="J">Jain Meal</option>
+                    <option value="F">Veg (Diabetic)</option>
+                    <option value="G">Non Veg (Diabetic)</option>
+                </select>
+                <div class="radio-checkbox" style="justify-content: end;">
+                    <input type="checkbox" id="passengerchildberth2" name="passengerchildberth" title="बच्चों के लिए आधा टिकट लेनी हो तो ही इसे टिक लगाएं।"> <label for="passengerchildberth2">H/T</label>
+                </div>
+            </div>
+            <div style="width: 100%;display: grid;grid-template-columns: 2fr 1fr 1fr 1fr 1fr 40px;gap: 20px;align-items: end;justify-items: space-between;">
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="name" id="passenger-name-3" placeholder="Name" maxlength="16" value="" autocomplete="off">
+                        <label for="passenger-name-3">Name</label>
+                        <i class="fas fa-user-tie"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="age" id="age-3" placeholder="Age" maxlength="3" value="" autocomplete="off">
+                        <label for="age-3">Age</label>
+                        <i class="fa-solid fa-cake-candles"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <select name="gender" id="passenger-gender-3" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Gender</option>
+                    <option value="M">Male</option>
+                    <option value="F">Female</option>
+                    <option value="T">Transgenger</option>
+                </select>
+                <select name="berth" id="passenger-berth-3" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Berth</option>
+                    <option value="LB">Lower</option>
+                    <option value="MB">Middle</option>
+                    <option value="UB">Upper</option>
+                    <option value="SL">Side Lower</option>
+                    <option value="SM">Side Middle</option>
+                    <option value="SU">Side Upper</option>
+                    <option value="WS">Window Side</option>
+                    <option value="CB">Cabin</option>
+                    <option value="CP">Coupe</option>
+                </select>
+                <select name="food" id="passenger-food-3" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Food Choice</option>
+                    <option value="V">Veg</option>
+                    <option value="N">Non Veg</option>
+                    <option value="J">Jain Meal</option>
+                    <option value="F">Veg (Diabetic)</option>
+                    <option value="G">Non Veg (Diabetic)</option>
+                </select>
+                <div class="radio-checkbox" style="justify-content: end;">
+                    <input type="checkbox" id="passengerchildberth3" name="passengerchildberth" title="बच्चों के लिए आधा टिकट लेनी हो तो ही इसे टिक लगाएं।"> <label for="passengerchildberth3">H/T</label>
+                </div>
+            </div>
+            <div style="width: 100%;display: grid;grid-template-columns: 2fr 1fr 1fr 1fr 1fr 40px;gap: 20px;align-items: end;justify-items: space-between;">
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="name" id="passenger-name-4" placeholder="Name" maxlength="16" value="" autocomplete="off">
+                        <label for="passenger-name-4">Name</label>
+                        <i class="fas fa-user-tie"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="age" id="age-4" placeholder="Age" maxlength="3" value="" autocomplete="off">
+                        <label for="age-4">Age</label>
+                        <i class="fa-solid fa-cake-candles"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <select name="gender" id="passenger-gender-4" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Gender</option>
+                    <option value="M">Male</option>
+                    <option value="F">Female</option>
+                    <option value="T">Transgenger</option>
+                </select>
+                <select name="berth" id="passenger-berth-4" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Berth</option>
+                    <option value="LB">Lower</option>
+                    <option value="MB">Middle</option>
+                    <option value="UB">Upper</option>
+                    <option value="SL">Side Lower</option>
+                    <option value="SM">Side Middle</option>
+                    <option value="SU">Side Upper</option>
+                    <option value="WS">Window Side</option>
+                    <option value="CB">Cabin</option>
+                    <option value="CP">Coupe</option>
+                </select>
+                <select name="food" id="passenger-food-4" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Food Choice</option>
+                    <option value="V">Veg</option>
+                    <option value="N">Non Veg</option>
+                    <option value="J">Jain Meal</option>
+                    <option value="F">Veg (Diabetic)</option>
+                    <option value="G">Non Veg (Diabetic)</option>
+                </select>
+                <div class="radio-checkbox" style="justify-content: end;">
+                    <input type="checkbox" id="passengerchildberth4" name="passengerchildberth" title="बच्चों के लिए आधा टिकट लेनी हो तो ही इसे टिक लगाएं।"> <label for="passengerchildberth4">H/T</label>
+                </div>
+            </div>
+            <div class="for-general" style="width: 100%;display: flex;flex-direction: column;align-items: center;justify-content: space-between;">
+                <div style="width: 100%;display: grid;grid-template-columns: 2fr 1fr 1fr 1fr 1fr 40px;gap: 20px;align-items: end;justify-items: space-between;">
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="name" id="passenger-name-5" placeholder="Name" maxlength="16" value="" autocomplete="off">
+                            <label for="passenger-name-5">Name</label>
+                            <i class="fas fa-user-tie"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="age" id="age-5" placeholder="Age" maxlength="3" value="" autocomplete="off">
+                            <label for="age-5">Age</label>
+                            <i class="fa-solid fa-cake-candles"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <select name="gender" id="passenger-gender-5" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="">Gender</option>
+                        <option value="M">Male</option>
+                        <option value="F">Female</option>
+                        <option value="T">Transgenger</option>
+                    </select>
+                    <select name="berth" id="passenger-berth-5" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="">Berth</option>
+                        <option value="LB">Lower</option>
+                        <option value="MB">Middle</option>
+                        <option value="UB">Upper</option>
+                        <option value="SL">Side Lower</option>
+                        <option value="SM">Side Middle</option>
+                        <option value="SU">Side Upper</option>
+                        <option value="WS">Window Side</option>
+                        <option value="CB">Cabin</option>
+                        <option value="CP">Coupe</option>
+                    </select>
+                    <select name="food" id="passenger-food-5" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="">Food Choice</option>
+                    <option value="V">Veg</option>
+                        <option value="N">Non Veg</option>
+                        <option value="J">Jain Meal</option>
+                        <option value="F">Veg (Diabetic)</option>
+                        <option value="G">Non Veg (Diabetic)</option>
+                    </select>
+                    <div class="radio-checkbox" style="justify-content: end;">
+                        <input type="checkbox" id="passengerchildberth5" name="passengerchildberth" title="बच्चों के लिए आधा टिकट लेनी हो तो ही इसे टिक लगाएं।"> <label for="passengerchildberth5">H/T</label>
+                    </div>
+                </div>
+                <div style="width: 100%;margin-top:10px;display: grid;grid-template-columns: 2fr 1fr 1fr 1fr 1fr 40px;gap: 20px;align-items: end;justify-items: space-between;">
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="name" id="passenger-name-6" placeholder="Name" maxlength="16" value="" autocomplete="off">
+                            <label for="passenger-name-6">Name</label>
+                            <i class="fas fa-user-tie"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="age" id="age-6" placeholder="Age" maxlength="3" value="" autocomplete="off">
+                            <label for="age-6">Age</label>
+                            <i class="fa-solid fa-cake-candles"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <select name="gender" id="passenger-gender-6" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="">Gender</option>
+                        <option value="M">Male</option>
+                        <option value="F">Female</option>
+                        <option value="T">Transgenger</option>
+                    </select>
+                    <select name="berth" id="passenger-berth-6" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="">Berth</option>
+                        <option value="LB">Lower</option>
+                        <option value="MB">Middle</option>
+                        <option value="UB">Upper</option>
+                        <option value="SL">Side Lower</option>
+                        <option value="SM">Side Middle</option>
+                        <option value="SU">Side Upper</option>
+                        <option value="WS">Window Side</option>
+                        <option value="CB">Cabin</option>
+                        <option value="CP">Coupe</option>
+                    </select>
+                    <select name="food" id="passenger-food-6" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="">Food Choice</option>
+                        <option value="V">Veg</option>
+                        <option value="N">Non Veg</option>
+                        <option value="J">Jain Meal</option>
+                        <option value="F">Veg (Diabetic)</option>
+                        <option value="G">Non Veg (Diabetic)</option>
+                    </select>
+                    <div class="radio-checkbox" style="justify-content: end;">
+                        <input type="checkbox" id="passengerchildberth6" name="passengerchildberth" title="बच्चों के लिए आधा टिकट लेनी हो तो ही इसे टिक लगाएं।"> <label for="passengerchildberth6">H/T</label>
+                    </div>
+                </div>
+            </div>
+            <div class="radio-checkbox">
+                <input type="checkbox" id="psgManual" name="psgManual">
+                <label for="psgManual">Submit Passenger Page Manually.</label>
+            </div>
+        </div>
+        <div class="infant-details" style="width: 100%;">
+            <div class="form-container">
+                <div class="heading-box">
+                    <i class="fa-solid fa-baby"></i>
+                    <div>Infant Without Berth</div>
+                </div>
+                <div style="width: 100%;display: grid;grid-template-columns: 2fr 1fr 1fr;gap: 20px;align-items: end;justify-items: space-between;">
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="name" id="Infant-name-1" placeholder="Children Name" maxlength="16" value="" autocomplete="off">
+                            <label for="Infant-name-1">Children Name</label>
+                            <i class="fas fa-child"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <select name="age" id="Infant-age-1" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="0">Below One Year</option>
+                        <option value="1">One Year</option>
+                        <option value="2">Two Years</option>
+                        <option value="3">Three Years</option>
+                        <option value="4">Four Years</option>
+                    </select>
+                    <select name="gender" id="Infant-gender-1" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="">Gender</option>
+                        <option value="M">Male</option>
+                        <option value="F">Female</option>
+                    </select>
+                </div>
+                <div style="width: 100%;display: grid;grid-template-columns: 2fr 1fr 1fr;gap: 20px;align-items: end;justify-items: space-between;">
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="name" id="Infant-name-2" placeholder="Children Name" maxlength="16" value="" autocomplete="off">
+                            <label for="Infant-name-2">Children Name</label>
+                            <i class="fas fa-child"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <select name="age" id="Infant-age-2" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="0">Below One Year</option>
+                        <option value="1">One Year</option>
+                        <option value="2">Two Years</option>
+                        <option value="3">Three Years</option>
+                        <option value="4">Four Years</option>
+                    </select>
+                    <select name="gender" id="Infant-gender-2" style="width:100%;font-size:1rem;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                        <option value="">Gender</option>
+                        <option value="M">Male</option>
+                        <option value="F">Female</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="form-container">
+            <div class="heading-box">
+                <i class="fa-solid fa-credit-card"></i>
+                <div>Payment Details</div>
+            </div>
+            <div class="input-container" style="align-items: end;">
+                <select name="paymentMethod" id="paymentMethod" style="width:100%;font-size:1rem;font-weight:bold;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="PAYTMVPAUPIQR">PayTM VPA QR Code</option>
+                    <option value="PAYTMUPIQR" selected>PayTM QR Code</option>
+                    <!-- <option value="PAYTMUPIID">PayTM UPI ID</option> -->
+                    <option value="PHONEPEUPIQR">PhonePe QR Code</option>
+                    <option value="PAYUUPIQR">PayU QR Code</option>
+                    <option value="IRCUPIQR">IRCTC QR Code</option>
+                    <option value="IRCWA">IRCTC e-Wallet</option>
+                    <option value="IRCUPIID">IRCTC UPI ID</option>
+                    <option value="IRCTC_DC">IPAY DC</option>
+                    <option value="HDFCDB">HDFC Bank Debit Card (Fully Bypassed)</option>
+                    <option value="AMZPAYWAL">Amazon Pay Wallet (Fully Bypassed)</option>
+                    <option value="AMZPAYBAL">Amazon Pay Balance (Fully Bypassed)</option>
+                    <!-- <option value="PHONEPEUPIID">PhonePe UPI ID</option> -->
+                    <!-- <option value="MOBUPIID">PhonePe UPI ID</option> -->
+                </select>
+                <div class="input-box upi-payment">
+                    <div class="input-field">
+                        <input type="text" name="vpa" id="vpa" placeholder="9876xxx210@UPI" maxlength="50" value="" autocomplete="off">
+                        <label for="vpa">UPI ID *</label>
+                        <i class="fa-solid fa-qrcode"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <select name="backupPaymentMethod" id="backupPaymentMethod" style="width:100%;font-size:1rem;font-weight:bold;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="">Backup Payment</option>
+                    <option value="PAYTMUPIQR">PayTM QR Code</option>
+                    <option value="PAYTMVPAUPIQR">PayTM VPA UPI ID</option>
+                    <option value="PHONEPEUPIQR">PhonePe QR Code</option>
+                    <option value="PAYUUPIQR">PayU QR Code</option>
+                    <option value="IRCUPIQR">IRCTC QR Code</option>
+                    <option value="IRCUPIID">IRCTC UPI ID</option>
+                    <option value="IRCTC_DC">IPAY DC</option>
+                </select>
+            </div>
+            <div class="wallet-payment" style="width: 100%;">
+                <div class="input-container">
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="amazon_id" id="amazon_id" placeholder="Email / Mobile No." maxlength="50" value="" autocomplete="off">
+                            <label for="amazon_id">Email / Mobile No. *</label>
+                            <i class="fab fa-cc-amazon-pay"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="password" name="amazon_pass" id="amazon_pass" placeholder="***************" maxlength="50" value="" autocomplete="off">
+                            <label for="amazon_pass">Password *</label>
+                            <i class="bx bxs-lock-alt"></i>
+                            <small id="showAmazonPassword" class="material-icons">visibility</small>
+                            <span></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="carddetails" style="width: 100%;">
+                <div class="input-container">
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="cardnumber" id="cardnumber" placeholder="Debit Card No." maxlength="19" value="" autocomplete="off">
+                            <label for="cardnumber">Debit Card No. *</label>
+                            <i class="far fa-credit-card"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="cardexpiry" id="cardexpiry" placeholder="Expiry Date (MM/YY)" maxlength="5" value="" autocomplete="off">
+                            <label for="cardexpiry">Expiry Date (MM/YY) *</label>
+                            <i class="fa-regular fa-calendar"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="cardcvv" id="cardcvv" placeholder="CVV" maxlength="3" value="" autocomplete="off">
+                            <label for="cardcvv">CVV *</label>
+                            <i class="fas fa-key"></i>
+                            <span></span>
+                        </div>
+                        <select name="cardtype" id="cardtype" hidden>
+                            <option value=""></option>
+                            <option value="0">VISA</option>
+                            <option value="1">Mastercard</option>
+                            <option value="2">RuPay</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="input-container" style="margin-top:10px;align-items: end;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="text" name="cardholder" id="cardholder" placeholder="Name on Card" maxlength="25" value="" autocomplete="off">
+                            <label for="cardholder">Name on Card *</label>
+                            <i class="fas fa-user-alt"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="input-box">
+                        <div class="input-field">
+                            <input type="password" name="staticpassword" id="staticpassword" placeholder="***************" maxlength="25" value="" autocomplete="off">
+                            <label for="staticpassword">Static(3D) Password</label>
+                            <i class="fa-solid fa-shield-halved"></i>
+                            <small id="showhdfcpass" class="material-icons">visibility</small>
+                            <span></span>
+                        </div>
+                    </div>
+                    <div class="radio-checkbox">
+                        <input type="checkbox" name="submitBtn2autoClickCheckbox" id="submitBtn2autoClickCheckbox" checked>
+                        <label for="submitBtn2autoClickCheckbox">Auto Submit Static Password</label>
+                    </div>
+                </div>
+            </div>
+            <div class="radio-checkbox">
+                <input type="checkbox" name="paymentManual" id="paymentManual">
+                <label for="paymentManual">Submit Payment Page Manually.</label>
+            </div>
+        </div>
+        <div class="form-container">
+            <div class="heading-box">
+                <i class="fa-solid fa-network-wired"></i>
+                <div>Proxy Details</div>
+            </div>
+            <div class="input-container" style="align-items: end;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="proxyLine" id="proxyLine" placeholder="IP:PORT:USERNAME:PASSWORD" spellcheck="false" autocomplete="off">
+                        <label for="proxyLine">Proxy Details</label>
+                        <i class="fas fa-user-alt"></i>
+                        <span></span>
+                    </div>
+                </div>
+                <button id="addProxy" type="button" style="width:125px;display: flex;flex-direction: row;align-items: center;justify-content: center;gap: 5px;padding:7px 15px;background-color: #007bff; color: white; border: none; border-radius: 3px; cursor: pointer;font-weight: bold;"><i class='bx bx-plus' style="font-size: 1.5rem;"></i> Add Proxy</button>
+            </div>
+            <div id="proxyRows"></div>
+            <div id="proxyStatus" role="proxyStatus"></div>
+            <div style="width:100%;display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 20px;">
+                <button type="button" id="testProxy" style="width:140px;display: flex;flex-direction: row;align-items: center;justify-content: center;gap: 5px;padding:7px 15px;background-color: #007bff; color: white; border: none; border-radius: 3px; cursor: pointer;font-weight: bold;"><i class='bx bx-check' style="font-size: 1.5rem;"></i> Check Proxy</button>
+                <button id="disableProxy" type="button" style="width:170px;display: flex;flex-direction: row;align-items: center;justify-content: center;gap: 5px;padding:7px 15px;background:#ff9a9a;color:#202124; border: none; border-radius: 3px; cursor: pointer;font-weight: bold;"><i class='bx bx-trash' style="font-size: 1.5rem;"></i> All Proxy Disable</button>
+            </div>
+        </div>
+        <div class="form-container">
+            <div class="heading-box">
+                <i class="fa-solid fa-cogs"></i>
+                <div>Additional Settings</div>
+            </div>
+            <div class="input-container" style="grid-template-columns:repeat(auto-fit,minmax(265px,1fr));">
+                <div class="radio-checkbox">
+                    <input type="checkbox" name="autoCaptcha" id="autoCaptcha" checked>
+                    <label for="autoCaptcha">Captcha Automatically Fill</label>
+                </div>
+                <div style="width:100%;display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 15px;font-size: 1rem;">
+                    <div style="font-weight: bold;">Captcha Submit Mode</div>
+                    <div class="radio-checkbox">
+                        <div style="display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 5px;">
+                            <input id="CaptchaSubmitMode-1" value="A" name="CaptchaSubmitMode" type="radio" checked><label for="CaptchaSubmitMode-1"> Auto</label>
+                        </div>
+                        <div style="display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 5px;">
+                            <input id="CaptchaSubmitMode-2" value="M" name="CaptchaSubmitMode" type="radio"><label for="CaptchaSubmitMode-2"> Manual</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="input-container" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
+                <div class="radio-checkbox">
+                    <input type="checkbox" name="noFood" id="noFood" value="noFood" checked>
+                    <label for="noFood">I don't want Food/Beverages</label>
+                </div>
+                <div class="radio-checkbox">
+                    <input type="checkbox" name="autoUpgradation" id="autoUpgradation" checked>
+                    <label for="autoUpgradation">Consider for Auto Upgradation</label>
+                </div>
+            </div>
+            <div class="input-container" style="grid-template-columns:repeat(auto-fit,minmax(295px,1fr));">
+                <div class="radio-checkbox">
+                    <input type="checkbox" name="racallowed" id="racallowed" class="cnforrac" value="racallowed">
+                    <label for="racallowed">Book only if Confirm Berths or RAC Allotted</label>
+                </div>
+                <div class="radio-checkbox">
+                    <input type="checkbox" name="confirmberths" id="confirmberths" class="cnforrac" value="confirmberths" checked>
+                    <label for="confirmberths">Book only if Confirm Berths are Allotted</label>
+                </div>
+            </div>
+            <div class="input-container" style="grid-template-columns:repeat(auto-fit,minmax(270px,1fr));">
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="mobileNumber" id="mobileNumber" placeholder="Passenger Mobile No." maxlength="10" value="" autocomplete="off">
+                        <label for="mobileNumber">Passenger Mobile No. *</label>
+                        <i class="fas fa-phone"></i>
+                        <small></small>
+                        <span></span>
+                    </div>
+                </div>
+                <div style="width:100%;display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 15px;font-size: 1rem;">
+                    <div style="font-weight: bold;">Travel insurance</div>
+                    <div class="radio-checkbox">
+                        <div style="display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 5px;">
+                            <input id="travelInsuranceOpted-1" value="yes" name="travelInsuranceOpted" type="radio" checked><label for="travelInsuranceOpted-1"> Yes</label>
+                        </div>
+                        <div style="display: flex;flex-direction: row;align-items: center;justify-content: start;gap: 5px;">
+                            <input id="travelInsuranceOpted-2" value="no" name="travelInsuranceOpted" type="radio"><label for="travelInsuranceOpted-2"> No</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="input-container" style="align-items: end;">
+                <select name="reservationchoice" id="reservationchoice" style="width:100%;font-size:1rem;font-weight:bold;padding:3px 0;border:none;border-bottom:2px solid #555;">
+                    <option value="Reservation Choice">Reservation Choice</option>
+                    <option value="Book, only if all berths are allotted in same coach.">Book, only if all berths are allotted in same coach.</option>
+                    <option value="Book, only if at least 1 lower berth is allotted.">Book, only if at least 1 lower berth is allotted.</option>
+                    <option value="Book, only if 2 lower berths are allotted.">Book, only if 2 lower berths are allotted.</option>
+                </select>
+                <div class="input-box">
+                    <div class="input-field">
+                        <input type="text" name="prefcoach" id="prefcoach" placeholder="Preferred Coach No." maxlength="5" value="" autocomplete="off">
+                        <label for="prefcoach">Preferred Coach No.</label>
+                        <i class="fa-solid fa-train"></i>
+                        <small></small>
+                        <span></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="form-container">
+            <div class="heading-box">
+                <i class="fa-solid fa-check"></i>
+                <div>Ticket Booking Live Status</div>
+            </div>
+            <div>
+                <button id="status" style="padding:5px 10px;font-size:1.5rem;font-weight:bold;cursor: pointer;">Loading...</button> <span id="desc"></span>
+            </div>
+            <div style="margin-top:10px;">
+                Last Warm-Up Time: <b id="lastTime">--</b>
+            </div>
+            <div id="logs" style="background:#f7f7f7;padding:8px;font-size:12px;border:1px solid #ccc;border-radius: 5px;">
+                No logs yet.
+            </div>
+            <div id="statusContainer">Loading...</div>
+        </div>
+        <div class="form-container" style="min-width: 575px;max-width:1024px;padding:10px 25px;position: fixed;left: 50%;bottom: 0;transform:translateX(-50%);box-shadow: 0 0 10px 1px #000;z-index: 9;">
+            <div class="button-box">
+                <input type="hidden" name="request-id" id="request-id" value="SABBOLE" readonly>
+                <button type="button" id="submit-btn" class="save"><i class='bx bx-save'></i> Save & <i class='bx bx-download'></i> Export</button>
+                <input type="file" id="import-data-file" accept=".json,application/json" hidden>
+                <button type="button" id="import-data-btn" class="save"><i class='bx bx-upload'></i> Import</button>
+                <button type="button" id="clear-btn" class="clear"><i class='bx bx-trash'></i> Clear</button>
+                <button type="button" id="connect-btn" class="submit"><i id="loader"></i> <i class='bx bx-train'></i> Book Now</button>
+            </div>
+        </div>
+    </form>
+    <script src="./ui.js"></script>
+    <!-- <script src="./exp.js"></script>
+    <script src="./javascript.js"></script> -->
+</body>
+</html>

@@ -281,6 +281,14 @@ select:focus {
             <select id="irctcProfileId">
                 <option value="">IRCTC ID</option>
             </select>
+            <select id="quotaSelect">
+                <option value="GENERAL">GENERAL</option>
+                <option value="TATKAL">TATKAL</option>
+                <option value="PREMIUM TATKAL">PREMIUM TATKAL</option>
+                <option value="LOWER BERTH/SR.CITIZEN">LOWER BERTH/SR.CITIZEN</option>
+                <option value="PERSON WITH DISABILITY">PERSON WITH DISABILITY</option>
+                <option value="DUTY PASS">DUTY PASS</option>
+            </select>
 
             <select id="proxyProfileId">
                 <option value="">Proxy</option>
@@ -362,6 +370,7 @@ let currentTicket = null;
 let currentTicketId = null;
 let currentPairNumber = 1;
 let currentSelectedIrctcId = '';
+let currentSelectedQuota = 'GENERAL';
 let bookingResultReceived = false;
 // LIVE CLOCK - HOURS:MINUTES:SECONDS AM/PM
 function updatePairClock() {
@@ -519,6 +528,24 @@ $('irctcProfileId').addEventListener('change', async () => {
         );
     }
 });
+document.getElementById("quotaSelect").addEventListener("change", async () => {
+    const selectedQuota = document.getElementById("quotaSelect").value;
+    try {
+        const accepted = await window.sabbole.setPairQuotaSelection(selectedQuota);
+        if (accepted === false) {
+            document.getElementById("quotaSelect").value = currentSelectedQuota;
+            setStatus("Unable to update Pair quota.", true);
+            return;
+        }
+        currentSelectedQuota = selectedQuota;
+        const quotaCodes = { "GENERAL": "GN", "TATKAL": "TQ", "PREMIUM TATKAL": "PT", "LOWER BERTH/SR.CITIZEN": "SR" };
+        document.getElementById("quotaInfo").textContent = quotaCodes[selectedQuota] || selectedQuota || "-";
+        setStatus("Pair quota updated successfully.");
+    } catch (error) {
+        document.getElementById("quotaSelect").value = currentSelectedQuota;
+        setStatus(error.message || "Unable to update Pair quota.", true);
+    }
+});
 async function loadProfiles() {
 
     const ids = await window.sabboleIds.list();
@@ -606,6 +633,8 @@ function fillTicket(ticket) {
     $('stationHeading').textContent =
         from + ' - ' + to + ' [' + trainNumber + ']';
 
+    $('quotaSelect').value = Array.from($('quotaSelect').options).some(option => option.value === ticket.quota) ? ticket.quota : 'GENERAL';
+    currentSelectedQuota = document.getElementById("quotaSelect").value;
     $('classInfo').textContent = travelClass;
     $('quotaInfo').textContent = quota;
     $('dateInfo').textContent = ticket.journeyDate || '-';

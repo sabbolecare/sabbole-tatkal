@@ -1,11 +1,16 @@
-const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu, shell } = require('electron');
+﻿const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu, shell } = require('electron');
 const puppeteer = require('puppeteer-core');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
+const os = require('os');
 const { autoUpdater } = require('electron-updater');
 let mainWindow;
+let splashWindow = null;
+let dashboardReadyPromise = Promise.resolve();
+let customerAuthenticated = false;
+let startupFlowComplete = false;
 let tray = null;
 let isQuitting = false;
 let idWindow;
@@ -18,6 +23,152 @@ let irctcBookingWindow = null;
 const irctcBookingWindows = new Map();
 const chromeBookingProcesses = new Map();
 const chromeAutomationSessions = new Map();
+// ===============================
+// SABBOLE NATIVE FOCUS LOCK
+// ===============================
+
+let focusLockProcess = null;
+let focusLockOwnerWindowId = null;
+
+function stopSabboleNativeFocusLock(ownerWindowId = null) {
+    if (!focusLockProcess) return;
+
+    if (
+        ownerWindowId !== null &&
+        focusLockOwnerWindowId !== ownerWindowId
+    ) {
+        return;
+    }
+
+    const child = focusLockProcess;
+
+    focusLockProcess = null;
+    focusLockOwnerWindowId = null;
+
+    try {
+        if (!child.killed) {
+            child.kill();
+        }
+    } catch (error) {
+        console.error('[SABBOLE FOCUS LOCK] Stop error:', error);
+    }
+}
+
+ipcMain.on('sabbole:focus-lock:start', (event) => {
+    try {
+        if (process.platform !== 'win32') return;
+
+        const targetWindow = BrowserWindow.fromWebContents(event.sender);
+
+        if (!targetWindow || targetWindow.isDestroyed()) {
+            return;
+        }
+
+        // Same window ka helper already running hai.
+        if (
+            focusLockProcess &&
+            focusLockOwnerWindowId === targetWindow.id
+        ) {
+            return;
+        }
+
+        // Purana helper stop karo.
+        stopSabboleNativeFocusLock();
+
+        const helperPath = app.isPackaged
+            ? path.join(process.resourcesPath, 'focus-lock.ps1')
+            : path.join(__dirname, 'focus-lock.ps1');
+
+        if (!fs.existsSync(helperPath)) {
+            console.error(
+                '[SABBOLE FOCUS LOCK] Helper file missing:',
+                helperPath
+            );
+            return;
+        }
+
+        const handleBuffer = targetWindow.getNativeWindowHandle();
+
+        const windowHandle = handleBuffer.length >= 8
+            ? handleBuffer.readBigUInt64LE(0)
+            : BigInt(handleBuffer.readUInt32LE(0));
+
+        const child = spawn(
+            'powershell.exe',
+            [
+                '-NoLogo',
+                '-NoProfile',
+                '-NonInteractive',
+                '-ExecutionPolicy',
+                'Bypass',
+                '-File',
+                helperPath,
+                '-WindowHandle',
+                windowHandle.toString(),
+                '-ParentPid',
+                String(process.pid)
+            ],
+            {
+                windowsHide: true,
+                stdio: ['ignore', 'ignore', 'pipe']
+            }
+        );
+
+        focusLockProcess = child;
+        focusLockOwnerWindowId = targetWindow.id;
+
+        console.log(
+            '[SABBOLE FOCUS LOCK] Starting native helper.',
+            targetWindow.id
+        );
+
+        child.stderr.on('data', (data) => {
+            console.error(
+                '[SABBOLE FOCUS LOCK ERROR]',
+                data.toString()
+            );
+        });
+
+        child.on('error', (error) => {
+            console.error(
+                '[SABBOLE FOCUS LOCK] Process error:',
+                error
+            );
+
+            if (focusLockProcess === child) {
+                focusLockProcess = null;
+                focusLockOwnerWindowId = null;
+            }
+        });
+
+        child.on('exit', (code, signal) => {
+            console.log(
+                '[SABBOLE FOCUS LOCK] Helper exited:',
+                { code, signal }
+            );
+
+            if (focusLockProcess === child) {
+                focusLockProcess = null;
+                focusLockOwnerWindowId = null;
+            }
+        });
+
+        targetWindow.once('closed', () => {
+            stopSabboleNativeFocusLock(targetWindow.id);
+        });
+
+    } catch (error) {
+        console.error(
+            '[SABBOLE FOCUS LOCK] Startup failed:',
+            error
+        );
+    }
+});
+
+app.on('before-quit', () => {
+    stopSabboleNativeFocusLock();
+});
+
 // ===============================
 // CHROME DEBUGGING PORT
 // ===============================
@@ -35,7 +186,7 @@ async function waitForChromeDebugPort(profilePath, timeout = 15000) {
                 return port;
             }
         } catch (error) {
-            // Chrome की Debugging file बनने का इंतजार
+            // Chrome ?? Debugging file ???? ?? ??????
         }
 
         await new Promise(resolve => setTimeout(resolve, 200));
@@ -74,7 +225,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
     );
     try {
         
-        // STEP 1: IRCTC English Alert बंद करना
+        // STEP 1: IRCTC English Alert ??? ????
 
         console.log('[SABBOLE CHROME] Checking English Alert...');
         console.log('[SABBOLE CHROME] Before waiting for English Alert...');
@@ -189,7 +340,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
 
 
         
-        // STEP 2: तीनों प्रकार के Login Button में से visible button पर click
+        // STEP 2: ????? ?????? ?? Login Button ??? ?? visible button ?? click
         const loginClicked = await page.evaluate(async () => {
 
             const delay = ms =>
@@ -271,7 +422,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
         if (loginClicked === 'NOT_FOUND') {
             throw new Error('Visible IRCTC Login Button not found.');
         }
-       // STEP 3: Login Form का इंतजार
+       // STEP 3: Login Form ?? ??????
         await page.waitForSelector(
             "#divMain > app-login input[type='text'][formcontrolname='userid']",
             { visible: true, timeout: 20000 }
@@ -282,7 +433,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
             { visible: true, timeout: 20000 }
         );
 
-        // STEP 4: Credentials प्राप्त करना
+        // STEP 4: Credentials ??????? ????
         const username = bookingData?.irctcProfile?.username || '';
         const password = bookingData?.irctcProfile?.password || '';
 
@@ -290,7 +441,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
             throw new Error('IRCTC credentials missing.');
         }
 
-        // STEP 5: Angular Input में Credentials भरना
+        // STEP 5: Angular Input ??? Credentials ????
         await page.evaluate(({ username, password }) => {
 
             function setInputValue(input, value) {
@@ -327,7 +478,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
 
         }, { username, password });
 
-        // STEP 6: SIGN IN Button की उपलब्धता
+        // STEP 6: SIGN IN Button ?? ????????
         await page.waitForSelector(
             '#divMain app-login button[type="submit"]',
             { visible: true, timeout: 15000 }
@@ -345,7 +496,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
 
         sendStatus('CHROME: LOGIN DETAILS FILLED - CLICK SIGN IN');
 
-        // STEP 7: Login Popup बंद होने और Journey Form ready होने का इंतजार
+        // STEP 7: Login Popup ??? ???? ?? Journey Form ready ???? ?? ??????
 
         console.log('[SABBOLE CHROME] Waiting for manual login completion...');
         sendStatus('CHROME: PLEASE COMPLETE LOGIN');
@@ -401,7 +552,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
             'CHROME: LOGIN SUCCESS - JOURNEY FORM READY'
         );
 
-        // STEP 8: From और To Station भरना
+        // STEP 8: From ?? To Station ????
 
         const fromStation = bookingData?.ticket?.fromStation || '';
         const toStation = bookingData?.ticket?.toStation || '';
@@ -423,7 +574,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
                 timeout: 15000
             });
 
-            // Input को सीधे Focus करना
+            // Input ?? ???? Focus ????
             await page.evaluate((selector) => {
                 const input = document.querySelector(selector);
 
@@ -435,10 +586,10 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
                 input.select();
             }, selector);
 
-            // पुराना text साफ करना
+            // ?????? text ??? ????
             await page.keyboard.press('Backspace');
 
-            // Station Code एक-एक करके टाइप करना
+            // Station Code ??-?? ???? ???? ????
             await page.type(selector, stationCode, {
                 delay: 80
             });
@@ -447,7 +598,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
                 `[SABBOLE CHROME] Searching Station: ${stationCode}`
             );
 
-            // सही Autocomplete Suggestion का इंतजार
+            // ??? Autocomplete Suggestion ?? ??????
             await page.waitForFunction((code) => {
 
                 const pattern = new RegExp(
@@ -466,7 +617,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
                 timeout: 15000
             }, stationCode);
 
-            // नाम और Station Code से exact suggestion select करना
+            // ??? ?? Station Code ?? exact suggestion select ????
             const selected = await page.evaluate((code) => {
 
                 const pattern = new RegExp(
@@ -506,13 +657,13 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
             await new Promise(resolve => setTimeout(resolve, 700));
         }
 
-        // पहले FROM पूरा होगा
+        // ???? FROM ???? ????
         await selectChromeStation(
             'input#origin',
             fromStation
         );
 
-        // उसके बाद TO पूरा होगा
+        // ???? ??? TO ???? ????
         await selectChromeStation(
             'input#destination',
             toStation
@@ -521,7 +672,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
         console.log(
             '[SABBOLE CHROME] From and To Stations Filled.'
         );
-        // STEP 8.1: Travel Class और Quota Select करना
+        // STEP 8.1: Travel Class ?? Quota Select ????
 
         const travelClass = String(
             bookingData?.ticket?.travelClass || ''
@@ -644,7 +795,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
         if (!classQuotaResult.success) {
             throw new Error(classQuotaResult.message);
         }
-        // STEP 8.2: Journey Date भरना
+        // STEP 8.2: Journey Date ????
 
         console.log('[SABBOLE CHROME] Filling journey date...');
 
@@ -685,7 +836,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
 
         const dateResult = await page.evaluate((formattedDate) => {
 
-            // Angular form में input value भरना
+            // Angular form ??? input value ????
             function setInputValue(input, value) {
                 if (!input) return;
 
@@ -729,7 +880,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus) {
         console.log(
             '[SABBOLE CHROME] All Journey Details Filled Successfully.'
         );
-        // STEP 9: Search Trains Button पर Focus करना
+        // STEP 9: Search Trains Button ?? Focus ????
         await page.waitForSelector(
             'button[type="submit"].search_btn.train_Search',
             {
@@ -1178,6 +1329,194 @@ function decryptSecret(value) {
     return safeStorage.decryptString(Buffer.from(value, 'base64'));
 }
 
+ // =======================================
+ // SABBOLE OFFLINE LICENSE STORAGE
+ // =======================================
+
+const licenseDataFile = () =>
+    dataPath('sabbole-license.dat');
+
+function getSabboleDeviceId() {
+    let machineIdentity = '';
+
+    if (process.platform === 'win32') {
+        try {
+            const output = execFileSync(
+                'reg',
+                [
+                    'query',
+                    'HKLM\\SOFTWARE\\Microsoft\\Cryptography',
+                    '/v',
+                    'MachineGuid'
+                ],
+                {
+                    encoding: 'utf8',
+                    windowsHide: true,
+                    timeout: 5000
+                }
+            );
+
+            const match = output.match(
+                /MachineGuid\s+REG_SZ\s+(.+)/i
+            );
+
+            machineIdentity = match?.[1]?.trim() || '';
+
+        } catch (error) {
+            console.error(
+                '[SABBOLE LICENSE] MachineGuid unavailable:',
+                error.message
+            );
+        }
+    }
+
+    if (!machineIdentity) {
+        machineIdentity = [
+            os.hostname(),
+            os.platform(),
+            os.arch()
+        ].join('|');
+    }
+
+    return crypto
+        .createHash('sha256')
+        .update(
+            'SABBOLE_DEVICE_V1|' +
+            machineIdentity.toLowerCase()
+        )
+        .digest('hex')
+        .toUpperCase();
+}
+
+function readLicenseVault() {
+    const file = licenseDataFile();
+
+    if (!fs.existsSync(file)) {
+        return {
+            version: 1,
+            deviceId: getSabboleDeviceId(),
+            license: null,
+            rememberedUsername: null,
+            lastSeen: Date.now()
+        };
+    }
+
+    const encrypted = fs.readFileSync(file, 'utf8').trim();
+
+    const vault = JSON.parse(
+        decryptSecret(encrypted)
+    );
+
+    if (
+        !vault ||
+        vault.version !== 1 ||
+        vault.deviceId !== getSabboleDeviceId()
+    ) {
+        throw new Error(
+            'License is registered to another device or is invalid.'
+        );
+    }
+
+    return vault;
+}
+
+function writeLicenseVault(vault) {
+    const file = licenseDataFile();
+
+    vault.version = 1;
+    vault.deviceId = getSabboleDeviceId();
+    vault.lastSeen = Date.now();
+
+    const encrypted = encryptSecret(
+        JSON.stringify(vault)
+    );
+
+    const tempFile = file + '.tmp';
+
+    fs.mkdirSync(path.dirname(file), {
+        recursive: true
+    });
+
+    fs.writeFileSync(tempFile, encrypted, 'utf8');
+
+    fs.renameSync(tempFile, file);
+}
+
+function createCustomerPasswordRecord(password) {
+    const salt = crypto.randomBytes(16).toString('hex');
+
+    const hash = crypto.scryptSync(
+        String(password),
+        salt,
+        64
+    ).toString('hex');
+
+    return { salt, hash };
+}
+
+function verifyCustomerPassword(password, record) {
+    if (!record?.salt || !record?.hash) {
+        return false;
+    }
+
+    const calculated = crypto.scryptSync(
+        String(password),
+        record.salt,
+        64
+    );
+
+    const stored = Buffer.from(record.hash, 'hex');
+
+    return (
+        stored.length === calculated.length &&
+        crypto.timingSafeEqual(calculated, stored)
+    );
+}
+
+function getLicenseStatus(vault) {
+    if (!vault?.license) {
+        return {
+            ok: false,
+            reason: 'NOT_ACTIVATED'
+        };
+    }
+
+    if (vault.deviceId !== getSabboleDeviceId()) {
+        return {
+            ok: false,
+            reason: 'DEVICE_MISMATCH'
+        };
+    }
+
+    const now = Date.now();
+
+    if (
+        vault.lastSeen &&
+        now < vault.lastSeen - 120000
+    ) {
+        return {
+            ok: false,
+            reason: 'CLOCK_ROLLBACK'
+        };
+    }
+
+    const expiresAt = Number(vault.license.expiresAt);
+
+    if (!Number.isFinite(expiresAt) || now >= expiresAt) {
+        return {
+            ok: false,
+            reason: 'EXPIRED',
+            expiresAt
+        };
+    }
+
+    return {
+        ok: true,
+        reason: 'VALID',
+        expiresAt
+    };
+}
+
 function publicProfile(profile) {
     return {
         id: profile.id,
@@ -1201,7 +1540,7 @@ function createWindow(options, file) {
         }
     });
 
-    // जिन विंडो की position तय नहीं है, उन्हें center में खोलें
+    // ??? ????? ?? position ?? ???? ??, ?????? center ??? ?????
     if (options.x === undefined && options.y === undefined) {
         win.center();
     }
@@ -1211,6 +1550,444 @@ function createWindow(options, file) {
 }
 
 
+// =======================================
+// SABBOLE LOGIN & OFFLINE LICENSE HANDLERS
+// =======================================
+
+let loginWindow = null;
+let loginWindowOpening = false;
+let adminSessionWindowId = null;
+
+async function openLoginWindow() {
+
+    if (loginWindow && !loginWindow.isDestroyed()) {
+        loginWindow.show();
+        loginWindow.focus();
+        return;
+    }
+
+    if (loginWindowOpening) return;
+
+    loginWindowOpening = true;
+
+    try {
+        // Dashboard HTML ready hone ka wait.
+        await dashboardReadyPromise;
+
+        const win = new BrowserWindow({
+            width: 475,
+            height: 560,
+            minWidth: 480,
+            minHeight: 480,
+            resizable: false,
+            maximizable: false,
+            minimizable: false,
+            center: true,
+            show: false,
+            title: 'SABBOLE Login',
+            autoHideMenuBar: true,
+            backgroundColor: '#0b1019',
+            webPreferences: {
+                preload: path.join(__dirname, 'preload.js'),
+                nodeIntegration: false,
+                contextIsolation: true,
+                sandbox: true
+            }
+        });
+
+        loginWindow = win;
+
+        win.once('ready-to-show', () => {
+
+            if (splashWindow && !splashWindow.isDestroyed()) {
+                splashWindow.close();
+                splashWindow = null;
+            }
+
+            if (!win.isDestroyed()) {
+                win.show();
+                win.focus();
+            }
+        });
+
+        win.on('closed', () => {
+            if (loginWindow === win) {
+                loginWindow = null;
+            }
+
+            if (adminSessionWindowId === win.id) {
+                adminSessionWindowId = null;
+            }
+
+            loginWindowOpening = false;
+        });
+
+        await win.loadFile(
+            path.join(__dirname, 'login.html')
+        );
+
+    } catch (error) {
+        loginWindowOpening = false;
+
+        console.error(
+            '[SABBOLE LOGIN] Window creation failed:',
+            error
+        );
+    }
+}
+
+function getLoginSenderWindow(event) {
+    const win = BrowserWindow.fromWebContents(event.sender);
+
+    if (!win || win.isDestroyed() || win !== loginWindow) {
+        return null;
+    }
+
+    return win;
+}
+function finishCustomerLogin() {
+
+    customerAuthenticated = true;
+
+    if (splashWindow && !splashWindow.isDestroyed()) {
+        splashWindow.close();
+        splashWindow = null;
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        mainWindow.focus();
+    }
+
+    if (loginWindow && !loginWindow.isDestroyed()) {
+        const win = loginWindow;
+        loginWindow = null;
+        win.close();
+    }
+
+    console.log('[SABBOLE AUTH] Dashboard unlocked.');
+}
+
+// ---------------------------------------
+// GET LOGIN STATE
+// ---------------------------------------
+
+ipcMain.handle('sabbole:auth:get-state', (event) => {
+    if (!getLoginSenderWindow(event)) {
+        throw new Error('Unauthorized login window.');
+    }
+
+    try {
+        const vault = readLicenseVault();
+
+        return {
+            deviceId: getSabboleDeviceId(),
+            remembered: Boolean(
+                vault.rememberedUsername &&
+                vault.license?.username === vault.rememberedUsername
+            ),
+            username: vault.rememberedUsername || '',
+            licenseStatus: getLicenseStatus(vault).reason
+        };
+
+    } catch (error) {
+        console.error('[SABBOLE AUTH] State error:', error);
+
+        return {
+            deviceId: getSabboleDeviceId(),
+            remembered: false,
+            username: '',
+            licenseStatus: 'INVALID'
+        };
+    }
+});
+// ---------------------------------------
+// DASHBOARD LICENSE STATUS
+// ---------------------------------------
+
+ipcMain.handle('sabbole:dashboard:get-license', (event) => {
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    console.log('[SABBOLE DASHBOARD AUTH CHECK]', {
+        senderExists: !!senderWindow,
+        senderIsMainWindow: senderWindow === mainWindow,
+        mainWindowExists: !!mainWindow,
+        senderDestroyed: senderWindow ? senderWindow.isDestroyed() : null,
+        mainWindowDestroyed: mainWindow ? mainWindow.isDestroyed() : null,
+        customerAuthenticated: customerAuthenticated,
+        senderURL: event.sender.getURL()
+    });
+    if (
+        !senderWindow ||
+        senderWindow !== mainWindow ||
+        !customerAuthenticated
+    ) {
+        throw new Error('Unauthorized dashboard license request.');
+    }
+
+    try {
+        const vault = readLicenseVault();
+        const license = vault.license;
+        const status = getLicenseStatus(vault);
+
+        if (!license) {
+            return {
+                ok: false,
+                reason: 'NOT_ACTIVATED'
+            };
+        }
+
+        return {
+            ok: status.ok,
+            reason: status.reason,
+            username: license.username,
+            activatedAt: license.activatedAt,
+            expiresAt: license.expiresAt,
+            validityDays: license.validityDays
+        };
+
+    } catch (error) {
+        console.error('[SABBOLE DASHBOARD] License status error:', error);
+
+        return {
+            ok: false,
+            reason: 'INVALID'
+        };
+    }
+});
+// ---------------------------------------
+// CUSTOMER / ADMIN LOGIN
+// ---------------------------------------
+
+ipcMain.handle('sabbole:auth:login', (event, credentials = {}) => {
+    const senderWindow = getLoginSenderWindow(event);
+
+    if (!senderWindow) {
+        return { ok: false, message: 'Unauthorized login window.' };
+    }
+
+    try {
+        const username = String(credentials.username || '').trim();
+        const password = String(credentials.password || '');
+
+        // ADMIN LOGIN - UNLIMITED
+        if (
+            !credentials.remembered &&
+            username === 'SABBOLE' &&
+            password === 'Skumar@777'
+        ) {
+            adminSessionWindowId = senderWindow.id;
+
+            console.log('[SABBOLE AUTH] Admin login successful.');
+
+            return {
+                ok: true,
+                role: 'admin'
+            };
+        }
+
+        const vault = readLicenseVault();
+        const license = vault.license;
+
+        if (!license) {
+            return {
+                ok: false,
+                message: 'No customer license activated. Contact SABBOLE Admin.'
+            };
+        }
+
+        // DEVICE + EXPIRY VALIDATION
+        const status = getLicenseStatus(vault);
+
+        if (!status.ok) {
+            const messages = {
+                EXPIRED: 'LICENSE EXPIRED. Contact SABBOLE Admin for renewal.',
+                DEVICE_MISMATCH: 'This license belongs to another computer.',
+                CLOCK_ROLLBACK: 'System date/time was changed. Please correct it.',
+                NOT_ACTIVATED: 'No active license found.'
+            };
+
+            return {
+                ok: false,
+                message: messages[status.reason] || 'License verification failed.'
+            };
+        }
+
+        let authenticated = false;
+
+        // REMEMBERED LOGIN - BUTTON ONLY
+        if (credentials.remembered === true) {
+            authenticated = Boolean(
+                vault.rememberedUsername &&
+                vault.rememberedUsername === license.username
+            );
+
+        } else {
+            // NORMAL CUSTOMER LOGIN
+            authenticated = Boolean(
+                username === license.username &&
+                verifyCustomerPassword(
+                    password,
+                    license.passwordRecord
+                )
+            );
+        }
+
+        if (!authenticated) {
+            return {
+                ok: false,
+                message: 'Incorrect username or password.'
+            };
+        }
+
+        writeLicenseVault(vault);
+
+        console.log(
+            '[SABBOLE AUTH] Customer login successful:',
+            license.username
+        );
+
+        finishCustomerLogin();
+
+        return {
+            ok: true,
+            role: 'customer',
+            expiresAt: license.expiresAt
+        };
+
+    } catch (error) {
+        console.error('[SABBOLE AUTH] Login error:', error);
+
+        return {
+            ok: false,
+            message: error.message || 'Login verification failed.'
+        };
+    }
+});
+
+// ---------------------------------------
+// ADMIN CUSTOMER ACTIVATION / RENEWAL
+// ---------------------------------------
+
+ipcMain.handle('sabbole:auth:activate', (event, data = {}) => {
+    const senderWindow = getLoginSenderWindow(event);
+
+    if (
+        !senderWindow ||
+        adminSessionWindowId !== senderWindow.id
+    ) {
+        return {
+            ok: false,
+            message: 'Admin authentication required.'
+        };
+    }
+
+    try {
+        const username = String(data.username || '').trim();
+        const activationPassword = String(
+            data.activationPassword || ''
+        );
+
+        if (!/^[A-Za-z0-9]{1,10}$/.test(username)) {
+            return {
+                ok: false,
+                message: 'Username must contain letters or numbers only.'
+            };
+        }
+
+        if (username.toUpperCase() === 'SABBOLE') {
+            return {
+                ok: false,
+                message: 'SABBOLE is reserved for Admin.'
+            };
+        }
+
+        // Customer license
+        const match = activationPassword.match(
+            /^Skumar@([1-9][0-9]?)$/
+        );
+
+        if (!match) {
+            return {
+                ok: false,
+                message: 'Please enter activation password.'
+            };
+        }
+
+        const days = Number(match[1]);
+
+        if (days < 1 || days > 30) {
+            return {
+                ok: false,
+                message: 'Activation password not allowed.'
+            };
+        }
+
+        const vault = readLicenseVault();
+
+        const activatedAt = Date.now();
+        const expiresAt = activatedAt + days * 24 * 60 * 60 * 1000;
+
+        // New password hash on every activation / renewal.
+        const passwordRecord =
+            createCustomerPasswordRecord(activationPassword);
+
+        vault.license = {
+            username,
+            passwordRecord,
+            activatedAt,
+            expiresAt,
+            validityDays: days
+        };
+
+        vault.rememberedUsername =
+            data.rememberMe === true ? username : null;
+
+        writeLicenseVault(vault);
+
+        console.log('[SABBOLE AUTH] Customer license activated:', {
+            username,
+            days,
+            expiresAt
+        });
+
+        return {
+            ok: true,
+            username,
+            days,
+            expiryText: new Date(expiresAt).toLocaleString('en-IN')
+        };
+
+    } catch (error) {
+        console.error('[SABBOLE AUTH] Activation error:', error);
+
+        return {
+            ok: false,
+            message: error.message || 'License activation failed.'
+        };
+    }
+});
+
+// ---------------------------------------
+// ADMIN SIGN OUT
+// ---------------------------------------
+
+ipcMain.handle('sabbole:auth:admin-signout', (event) => {
+    const senderWindow = getLoginSenderWindow(event);
+
+    if (
+        senderWindow &&
+        adminSessionWindowId === senderWindow.id
+    ) {
+        adminSessionWindowId = null;
+
+        console.log('[SABBOLE AUTH] Admin signed out.');
+
+        return true;
+    }
+
+    return false;
+});
+
 function createMainWindow() {
     const { screen } = require('electron');
 
@@ -1218,7 +1995,7 @@ function createMainWindow() {
     const workArea = display.workArea;
 
     // LOADING / SPLASH WINDOW
-    const splashWindow = createWindow({
+    splashWindow = createWindow({
         width: 400,
         height: 300,
         resizable: false,
@@ -1234,13 +2011,13 @@ function createMainWindow() {
     let mainReady = false;
 
     splashWindow.once('ready-to-show', () => {
-        if (!mainReady && !splashWindow.isDestroyed()) {
+        if (!splashWindow.isDestroyed() && !customerAuthenticated) {
             splashWindow.show();
         }
     });
 
     // MAIN DASHBOARD
-    const windowWidth = 768;
+    const windowWidth = 800;
     const windowHeight = 60;
 
     mainWindow = createWindow({
@@ -1266,16 +2043,19 @@ function createMainWindow() {
     // Dashboard ko hamesha sabhi normal windows ke upar rakho
     mainWindow.setAlwaysOnTop(true, 'screen-saver');
     // DASHBOARD READY - CLOSE LOADING WINDOW
+    let resolveDashboardReady;
+
+    dashboardReadyPromise = new Promise(resolve => {
+        resolveDashboardReady = resolve;
+    });
+
     mainWindow.once('ready-to-show', () => {
-        mainReady = true;
 
-        if (!splashWindow.isDestroyed()) {
-            splashWindow.close();
-        }
+        console.log(
+            '[SABBOLE STARTUP] Dashboard loaded. Waiting for authentication.'
+        );
 
-        if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.show();
-        }
+        resolveDashboardReady();
     });
 
     mainWindow.on('close', (event) => {
@@ -1302,17 +2082,27 @@ function createTray() {
     tray = new Tray(iconPath);
     tray.setToolTip('SABBOLE Tatkal');
 
-    const trayMenu = Menu.buildFromTemplate([
-        {
-            label: 'Open SABBOLE',
-            click: () => {
+    const openCorrectWindow = () => {
+        if (!mainWindow || mainWindow.isDestroyed()) {
+            createMainWindow();
+        }
+
+        if (customerAuthenticated) {
+            dashboardReadyPromise.then(() => {
                 if (mainWindow && !mainWindow.isDestroyed()) {
                     mainWindow.show();
                     mainWindow.focus();
-                } else {
-                    createMainWindow();
                 }
-            }
+            });
+        } else {
+            openLoginWindow();
+        }
+    };
+
+    const trayMenu = Menu.buildFromTemplate([
+        {
+            label: 'Open SABBOLE',
+            click: openCorrectWindow
         },
         { type: 'separator' },
         {
@@ -1325,15 +2115,7 @@ function createTray() {
     ]);
 
     tray.setContextMenu(trayMenu);
-
-    tray.on('double-click', () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.show();
-            mainWindow.focus();
-        } else {
-            createMainWindow();
-        }
-    });
+    tray.on('double-click', openCorrectWindow);
 }
 function openSingleton(current, setter, options, file) {
     if (current && !current.isDestroyed()) {
@@ -1405,14 +2187,14 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
     const windowWidth = 260;
     const windowHeight = 200;
 
-    // इसी टिकट की सभी Pair Windows खोजें
+    // ??? ???? ?? ??? Pair Windows ?????
     const ticketPairs = [...ticketBookingWindows.entries()]
         .filter(([_id, entry]) => entry.ticketId === ticketId);
 
-    // Ticket List से खुलने वाली PAIR 1
+    // Ticket List ?? ????? ???? PAIR 1
     if (!senderWebContents) {
 
-        // उसी टिकट की PAIR 1 पहले से खुली है तो सामने लाएँ
+        // ??? ???? ?? PAIR 1 ???? ?? ???? ?? ?? ????? ????
         const existingPair1 = ticketPairs.find(
             ([_id, entry]) => entry.pairNumber === 1
         );
@@ -1427,7 +2209,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
             }
         }
 
-        // दूसरे टिकट की PAIR 1 नीचे खुलेगी
+        // ????? ???? ?? PAIR 1 ???? ??????
         const openPair1Count = [...ticketBookingWindows.values()]
             .filter(entry =>
                 entry.pairNumber === 1 &&
@@ -1447,7 +2229,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
         );
     }
 
-    // Pair Window से आने वाले अनुरोध की पहचान
+    // Pair Window ?? ??? ???? ?????? ?? ?????
     const parentWindow = BrowserWindow.fromWebContents(senderWebContents);
 
     const parentEntry = [...ticketBookingWindows.values()].find(
@@ -1458,12 +2240,12 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
         return null;
     }
 
-    // केवल PAIR 1 ही आगे की Pair Windows खोल सकती है
+    // ???? PAIR 1 ?? ??? ?? Pair Windows ??? ???? ??
     if (parentEntry.pairNumber !== 1) {
         return null;
     }
 
-    // एक टिकट के अधिकतम 5 Pair Windows
+    // ?? ???? ?? ?????? 5 Pair Windows
     const openPairCount = [...ticketBookingWindows.values()]
         .filter(entry =>
             entry.ticketId === ticketId &&
@@ -1475,10 +2257,10 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
         return null;
     }
 
-    // इसी टिकट का अगला Pair नंबर
+    // ??? ???? ?? ???? Pair ????
     const nextPairNumber = Math.max(1, ...ticketPairs.map(([_id, entry]) => entry.pairNumber)) + 1;
 
-    // हमेशा PAIR 1 के दाईं तरफ अगली Window
+    // ????? PAIR 1 ?? ???? ??? ???? Window
     const pair1Entry = ticketPairs.find(
         ([_id, entry]) => entry.pairNumber === 1
     );
@@ -1534,7 +2316,7 @@ function createNewPairWindow(
     newWindow.show();
     newWindow.focus();
 
-// सभी टिकटों के खुले Pair में इस्तेमाल हो रही IDs
+// ??? ?????? ?? ???? Pair ??? ???????? ?? ??? IDs
 const usedIrctcIds = new Set(
     [...ticketBookingWindows.values()]
         .filter(entry =>
@@ -1545,7 +2327,7 @@ const usedIrctcIds = new Set(
         .filter(Boolean)
 );
 
-// उपलब्ध पहली ID अपने-आप चुनें
+// ?????? ???? ID ????-?? ?????
 const availableProfile = readProfiles().find(profile =>
     profile.id && !usedIrctcIds.has(profile.id)
 );
@@ -1558,24 +2340,25 @@ ticketBookingWindows.set(pairWindowId, {
     window: newWindow,
     ticketId: ticketId,
     pairNumber: pairNumber,
-    selectedIrctcId: selectedIrctcId
+    selectedIrctcId: selectedIrctcId,
+    selectedQuota: readTickets().find(ticket => ticket.id === ticketId)?.quota || 'GENERAL'
 });
 
     
     newWindow.on('close', (event) => {
 
-        // PAIR 1 को तभी बंद होने दें जब बाकी सभी Pair बंद हों
+        // PAIR 1 ?? ??? ??? ???? ??? ?? ???? ??? Pair ??? ???
         newWindow.on('close', (event) => {
 
             const currentPairEntry =
                 ticketBookingWindows.get(pairWindowId);
 
-            // Booking Success के कारण बंद हो रही Pair को अनुमति दें
+            // Booking Success ?? ???? ??? ?? ??? Pair ?? ?????? ???
             if (currentPairEntry?.allowCloseAfterBookingSuccess) {
                 return;
             }
 
-            // PAIR 1 को तभी बंद होने दें जब बाकी सभी Pair बंद हों
+            // PAIR 1 ?? ??? ??? ???? ??? ?? ???? ??? Pair ??? ???
             if (Number(pairNumber) === 1) {
 
                 const otherPairsOpen = [...ticketBookingWindows.entries()]
@@ -1596,20 +2379,20 @@ ticketBookingWindows.set(pairWindowId, {
 
     newWindow.on('closed', () => {
 
-        // इसी Pair का IRCTC Browser प्राप्त करना
+        // ??? Pair ?? IRCTC Browser ??????? ????
         const irctcWindow = irctcBookingWindows.get(pairWindowId);
 
-        // केवल इसी Pair का Browser बंद करना
+        // ???? ??? Pair ?? Browser ??? ????
         if (irctcWindow && !irctcWindow.isDestroyed()) {
             irctcWindow.close();
         }
 
-        // केवल इसी Pair की Browser mapping हटाना
+        // ???? ??? Pair ?? Browser mapping ?????
         if (irctcBookingWindows.get(pairWindowId) === irctcWindow) {
             irctcBookingWindows.delete(pairWindowId);
         }
 
-        // केवल इसी Pair का record हटाना
+        // ???? ??? Pair ?? record ?????
         if (ticketBookingWindows.get(pairWindowId)?.window === newWindow) {
             ticketBookingWindows.delete(pairWindowId);
         }
@@ -1623,7 +2406,8 @@ ticketBookingWindows.set(pairWindowId, {
                 {
                     ticketId: ticketId,
                     pairNumber: pairNumber,
-                    selectedIrctcId: selectedIrctcId
+                    selectedIrctcId: selectedIrctcId,
+    selectedQuota: readTickets().find(ticket => ticket.id === ticketId)?.quota || 'GENERAL'
                 }
             );
         }
@@ -1632,13 +2416,7 @@ ticketBookingWindows.set(pairWindowId, {
     return newWindow;
 }
 
-async function openIrctcBookingWindow(
-    ticketId,
-    proxyProfileId,
-    pairWindowId,
-    irctcId,
-    paymentId
-) {
+async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, irctcId, paymentId) {
 
     const pairEntry = ticketBookingWindows.get(pairWindowId);
 
@@ -1649,7 +2427,7 @@ async function openIrctcBookingWindow(
         throw new Error('Ticket does not belong to this Pair.');
     }
 
-    // एक Pair में एक ही Booking Browser
+    // ?? Pair ??? ?? ?? Booking Browser
     if (irctcBookingWindows.has(pairWindowId)) {
         const existingWindow = irctcBookingWindows.get(pairWindowId);
 
@@ -1662,7 +2440,7 @@ async function openIrctcBookingWindow(
     }
 
     if (chromeBookingProcesses.has(pairWindowId)) {
-        throw new Error('इस Pair का Chrome पहले से खुला है।');
+        throw new Error('?? Pair ?? Chrome ???? ?? ???? ???');
     }
 
     const ticket = readTickets().find(t => t.id === ticketId);
@@ -1688,7 +2466,7 @@ async function openIrctcBookingWindow(
         throw new Error('Selected IRCTC ID does not match this Pair.');
     }
 
-    // Dropdown में चुना गया Proxy ही इस्तेमाल होगा
+    // Dropdown ??? ???? ??? Proxy ?? ???????? ????
     const selectedProxyId = proxyProfileId || '';
     let proxy = null;
 
@@ -1723,7 +2501,7 @@ async function openIrctcBookingWindow(
         }
     }
     const bookingData = {
-        ticket: structuredClone(ticket),
+        ticket: { ...structuredClone(ticket), quota: pairEntry.selectedQuota || ticket.quota || 'GENERAL' },
         irctcProfile: publicProfile(selectedIrctcProfile),
         paymentMethod: structuredClone(selectedPayment),
         pairNumber: pairEntry.pairNumber
@@ -1732,7 +2510,7 @@ async function openIrctcBookingWindow(
 
     const safeTicketId = ticketId.replace(/[^a-zA-Z0-9_-]/g, '_');
 
-    // हर Pair का स्थायी Login Session
+    // ?? Pair ?? ?????? Login Session
     const partition =
         `persist:sabbole-irctc-${safeTicketId}-pair-${pairEntry.pairNumber}`;
 
@@ -1755,7 +2533,7 @@ async function openIrctcBookingWindow(
         height: 768,
         minWidth: 420,
         minHeight: 768,
-        // show: false, // Show & Hide Mode
+        show: false, // Show & Hide Mode
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
         webPreferences: {
@@ -1779,7 +2557,7 @@ async function openIrctcBookingWindow(
             return;
         }
 
-        // Countdown के दौरान दूसरे status messages रोकें
+        // Countdown ?? ????? ????? status messages ?????
         const isPassengerCountdown =
             /^\d+s - PASSENGER PAGE SUBMITTING\.\.\.$/.test(message);
 
@@ -1791,12 +2569,12 @@ async function openIrctcBookingWindow(
             return;
         }
 
-        // Countdown शुरू
+        // Countdown ????
         if (message.startsWith('45s - PASSENGER PAGE SUBMITTING')) {
             owner.passengerCountdownActive = true;
         }
 
-        // Countdown पूरा
+        // Countdown ????
         if (message === 'please wait...') {
             owner.passengerCountdownActive = false;
         }
@@ -1807,12 +2585,16 @@ async function openIrctcBookingWindow(
         );
     }
     let bookingDataSent = false;
+    let irctcUiReady = false;
     function sendBookingDataIfReady(currentUrl) {
 
         if (!currentUrl.includes('/nget/train-search')) {
             return;
         }
-
+        if (!irctcUiReady) {
+            console.log('[SABBOLE] Waiting for IRCTC UI readiness.');
+            return;
+        }
         if (bookingDataSent || newWindow.isDestroyed()) {
             return;
         }
@@ -1825,17 +2607,115 @@ async function openIrctcBookingWindow(
         );
 
         console.log('[SABBOLE] Booking data sent on final page.');
+        // Journey Page ?? Task Preload ?? ?????
+        newWindow.webContents.send(
+            'sabbole:irctc:task',
+            {
+                type: 'verifyUser'
+            }
+        );
+
+        console.log(
+            '[SABBOLE] Task sent to Preload: verifyUser'
+        );
     }
 
     newWindow.webContents.on('ipc-message', (_event, channel, details) => {
         // ===============================
-        // IRCTC STATUS → SAME PAIR WINDOW
+        // IRCTC STATUS ? SAME PAIR WINDOW
         // ===============================
 
         if (channel === 'sabbole:irctc:status') {
             sendPairIrctcStatus(details);
             return;
         }
+        // =======================================
+        // LOGIN COMPLETE ? LOAD JOURNEY DETAILS
+        // =======================================
+
+        if (channel === 'sabbole:irctc:login-complete') {
+
+            console.log(
+                '[SABBOLE] Login completed. Sending loadJourneyDetails task.'
+            );
+
+            if (!newWindow.isDestroyed()) {
+                newWindow.webContents.send(
+                    'sabbole:irctc:task',
+                    {
+                        type: 'loadJourneyDetails'
+                    }
+                );
+            }
+
+            return;
+        }
+        // =======================================
+        // JOURNEY SEARCH COMPLETE ? SELECT JOURNEY
+        // =======================================
+
+        if (channel === 'sabbole:irctc:journey-search-complete') {
+
+            console.log(
+                '[SABBOLE] Journey search completed. Sending selectJourney task.'
+            );
+
+            if (!newWindow.isDestroyed()) {
+                newWindow.webContents.send(
+                    'sabbole:irctc:task',
+                    {
+                        type: 'selectJourney'
+                    }
+                );
+            }
+
+            return;
+        }
+
+        // =======================================
+        // PASSENGER PAGE READY ? FILL PASSENGER DETAILS
+        // =======================================
+
+        if (channel === 'sabbole:irctc:passenger-page-ready') {
+
+            console.log(
+                '[SABBOLE] Passenger page ready. Sending fillPassengerDetails task.'
+            );
+
+            if (!newWindow.isDestroyed()) {
+                newWindow.webContents.send(
+                    'sabbole:irctc:task',
+                    {
+                        type: 'fillPassengerDetails'
+                    }
+                );
+            }
+
+            return;
+        }
+
+        // =======================================
+        // PASSENGER DETAILS FILLED ? AUTO CONTINUE
+        // =======================================
+
+        if (channel === 'sabbole:irctc:passenger-details-filled') {
+
+            console.log(
+                '[SABBOLE] Passenger details filled. Sending continuePassengerDetails task.'
+            );
+
+            if (!newWindow.isDestroyed()) {
+                newWindow.webContents.send(
+                    'sabbole:irctc:task',
+                    {
+                        type: 'continuePassengerDetails'
+                    }
+                );
+            }
+
+            return;
+        }
+
         // ===============================
         // SABBOLE QR CODE HIDE
         // ===============================
@@ -1865,7 +2745,7 @@ async function openIrctcBookingWindow(
             return;
         }
                 // ===============================
-        // IRCTC QR CODE → SAME PAIR WINDOW
+        // IRCTC QR CODE ? SAME PAIR WINDOW
         // ===============================
         if (channel === 'sabbole:irctc:qr-code') {
 
@@ -1907,7 +2787,7 @@ async function openIrctcBookingWindow(
             return;
         }
         // ===============================
-        // IRCTC BOOKING RESULT → SAME PAIR
+        // IRCTC BOOKING RESULT ? SAME PAIR
         // ===============================
 
         if (channel === 'sabbole:irctc:booking-result') {
@@ -1955,7 +2835,7 @@ async function openIrctcBookingWindow(
                     totalAmount: details.totalAmount
                 }
             );
-            // केवल इसी Ticket की बाकी Pair Windows बंद करें
+            // ???? ??? Ticket ?? ???? Pair Windows ??? ????
             for (const [otherPairWindowId, otherPair] of ticketBookingWindows.entries()) {
 
                 if (
@@ -1967,7 +2847,7 @@ async function openIrctcBookingWindow(
                     continue;
                 }
 
-                // Booking Success के लिए Close Protection bypass
+                // Booking Success ?? ??? Close Protection bypass
                 otherPair.allowCloseAfterBookingSuccess = true;
 
                 otherPair.window.close();
@@ -1987,7 +2867,7 @@ async function openIrctcBookingWindow(
             return;
         }
         // =====================================
-        // NO SEAT AVAILABLE → SAME PAIR WINDOW
+        // NO SEAT AVAILABLE ? SAME PAIR WINDOW
         // =====================================
 
         if (channel === 'sabbole:irctc:no-seat-available') {
@@ -2020,9 +2900,11 @@ async function openIrctcBookingWindow(
         }
         if (channel === 'sabbole:irctc:preload-ready') {
 
+            irctcUiReady = true;
+
             const currentUrl = newWindow.webContents.getURL();
 
-            console.log('[SABBOLE] Preload ready:', currentUrl);
+            console.log('[SABBOLE] IRCTC UI fully ready:', currentUrl);
 
             sendBookingDataIfReady(currentUrl);
 
@@ -2039,7 +2921,7 @@ async function openIrctcBookingWindow(
     // IRCTC LIVE PAGE STATUS
     // =====================================
 
-    // नया Page Loading शुरू
+    // ??? Page Loading ????
     // newWindow.webContents.on('did-start-loading', () => {
     //     if (newWindow.isDestroyed()) return;
 
@@ -2052,11 +2934,11 @@ async function openIrctcBookingWindow(
 
         const url = newWindow.webContents.getURL();
 
-        // Booking data भेजने का पुराना सिस्टम सुरक्षित
+        // Booking data ????? ?? ?????? ?????? ????????
         sendBookingDataIfReady(url);
     });
 
-    // URL बदलने पर
+    // URL ????? ??
     newWindow.webContents.on('did-navigate', (_event, url) => {
         if (newWindow.isDestroyed()) return;
 
@@ -2065,7 +2947,7 @@ async function openIrctcBookingWindow(
         sendBookingDataIfReady(url);
     });
 
-    // IRCTC SPA के अंदर URL बदलने पर
+    // IRCTC SPA ?? ???? URL ????? ??
     newWindow.webContents.on(
         'did-navigate-in-page',
         (_event, url, isMainFrame) => {
@@ -2109,7 +2991,7 @@ async function openIrctcBookingWindow(
     });
 
     try {
-        newWindow.webContents.openDevTools({ mode: 'detach' });
+        // newWindow.webContents.openDevTools({ mode: 'detach' });
         await newWindow.loadURL('https://www.irctc.co.in/');
     } catch (error) {
         if (!newWindow.isDestroyed()) {
@@ -2128,7 +3010,7 @@ function openProxyWindow() {
 
 function openPaymentWindow() {
     paymentWindow = openSingleton(paymentWindow, value => { paymentWindow = value; }, {
-        width: 900, height: 700, minWidth: 680, minHeight: 560,
+        width: 1000, height: 700, minWidth: 600, minHeight: 500,
         title: 'SABBOLE Tatkal - Payment Preferences'
     }, 'payment-manager.html');
 }
@@ -2249,7 +3131,7 @@ ipcMain.handle('sabbole:close-ticket-booking', (event) => {
     const [currentId, currentData] = currentEntry;
     const currentWindow = currentData.window;
 
-    // PAIR 1 के अलावा बाकी Pair सामान्य रूप से बंद होंगे
+    // PAIR 1 ?? ????? ???? Pair ??????? ??? ?? ??? ?????
     if (Number(currentData.pairNumber) === 1) {
 
         const otherPairsOpen = [...ticketBookingWindows.entries()]
@@ -2300,7 +3182,7 @@ ipcMain.handle('sabbole:ids:list', () => readProfiles().map(publicProfile));
 
 ipcMain.handle('sabbole:pair:set-id-selection', (event, selectedId) => {
 
-    // पता करें कि अनुरोध किस Pair Window से आया है
+    // ??? ???? ?? ?????? ??? Pair Window ?? ??? ??
     const currentEntry = [...ticketBookingWindows.values()].find(entry =>
         entry.window &&
         !entry.window.isDestroyed() &&
@@ -2311,13 +3193,13 @@ ipcMain.handle('sabbole:pair:set-id-selection', (event, selectedId) => {
         return false;
     }
 
-    // खाली ID चुनने की अनुमति
+    // ???? ID ????? ?? ??????
     if (selectedId === '') {
         currentEntry.selectedIrctcId = '';
         return true;
     }
 
-    // जाँचें कि चुनी हुई ID वास्तव में मौजूद है
+    // ?????? ?? ???? ??? ID ?????? ??? ????? ??
     const profileExists = readProfiles().some(profile =>
         profile.id === selectedId
     );
@@ -2326,7 +3208,7 @@ ipcMain.handle('sabbole:pair:set-id-selection', (event, selectedId) => {
         return false;
     }
 
-    // उसी टिकट के दूसरे Pair में यह ID इस्तेमाल तो नहीं हो रही
+    // ??? ???? ?? ????? Pair ??? ?? ID ???????? ?? ???? ?? ???
     const alreadyUsed = [...ticketBookingWindows.values()].some(entry =>
         entry !== currentEntry &&
         entry.window &&
@@ -2338,9 +3220,51 @@ ipcMain.handle('sabbole:pair:set-id-selection', (event, selectedId) => {
         return false;
     }
 
-    // ID सुरक्षित रूप से इस Pair को दे दें
+    // ID ???????? ??? ?? ?? Pair ?? ?? ???
     currentEntry.selectedIrctcId = selectedId;
 
+    return true;
+});
+ipcMain.handle('sabbole:pair:set-quota-selection', async (event, quota) => {
+    const allowedQuotas = ['GENERAL', 'TATKAL', 'PREMIUM TATKAL', 'LOWER BERTH/SR.CITIZEN', 'PERSON WITH DISABILITY', 'DUTY PASS'];
+    if (!allowedQuotas.includes(quota)) return false;
+    const pairEntry = [...ticketBookingWindows.entries()].find(([, entry]) => entry.window && !entry.window.isDestroyed() && entry.window.webContents === event.sender);
+    if (!pairEntry) return false;
+    const [pairWindowId, currentEntry] = pairEntry;
+    currentEntry.selectedQuota = quota;
+    const chromeSession = chromeAutomationSessions.get(pairWindowId);
+    if (chromeSession?.bookingData?.ticket) {
+        chromeSession.bookingData.ticket.quota = quota;
+    }
+    const irctcWindow = irctcBookingWindows.get(pairWindowId);
+    if (irctcWindow && !irctcWindow.isDestroyed()) {
+        irctcWindow.webContents.send('sabbole:irctc:update-quota', quota);
+    }
+    if (chromeSession?.page && !chromeSession.page.isClosed()) {
+        try {
+            const result = await chromeSession.page.evaluate(async selectedQuota => {
+                if (window.__SABBOLE_BOOKING_DATA__?.ticket) window.__SABBOLE_BOOKING_DATA__.ticket.quota = selectedQuota;
+                if (!location.href.includes('/nget/train-search')) return 'DATA_UPDATED';
+                const dropdown = document.getElementById('journeyQuota');
+                if (!dropdown) return 'DATA_UPDATED';
+                const normalize = value => String(value || '').trim().toUpperCase().replace(/\s+/g, ' ');
+                const trigger = dropdown.querySelector('.ui-dropdown-trigger, .p-dropdown-trigger') || dropdown;
+                trigger.click();
+                const target = normalize(selectedQuota);
+                const startTime = Date.now();
+                while (Date.now() - startTime < 5000) {
+                    const options = Array.from(document.querySelectorAll('li[role=option]')).filter(option => option.getClientRects().length > 0);
+                    const match = options.find(option => { const value = normalize(option.innerText); return value === target || value.includes('(' + target + ')'); });
+                    if (match) { match.click(); return 'DROPDOWN_UPDATED'; }
+                    await new Promise(resolve => setTimeout(resolve, 150));
+                }
+                return 'DATA_UPDATED';
+            }, quota);
+            console.log('[SABBOLE PAIR] Chrome quota update:', pairWindowId, result);
+        } catch (error) {
+            console.error('[SABBOLE PAIR] Chrome quota update error:', error);
+        }
+    }
     return true;
 });
 ipcMain.handle('sabbole:ids:add', (_event, input) => {
@@ -2493,7 +3417,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         throw new Error('Ticket not found.');
     }
 
-    // पता लगाओ कि रिक्वेस्ट किस Pair Window से आई है
+    // ??? ???? ?? ????????? ??? Pair Window ?? ?? ??
     const pairEntry = [...ticketBookingWindows.entries()].find(
         ([id, entry]) =>
             entry.window &&
@@ -2507,7 +3431,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
     const [pairWindowId, pairData] = pairEntry;
     const pairNumber = pairData.pairNumber;
-    // Pair का Ticket और Selected IRCTC Profile Verify करो
+    // Pair ?? Ticket ?? Selected IRCTC Profile Verify ???
     if (pairData.ticketId !== ticketId) {
         throw new Error('Ticket does not belong to this Pair.');
     }
@@ -2532,9 +3456,9 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         throw new Error('Selected IRCTC ID does not match this Pair.');
     }
 
-    // Chrome के लिए वही Booking Data Structure
+    // Chrome ?? ??? ??? Booking Data Structure
     const bookingData = {
-        ticket: structuredClone(ticket),
+        ticket: { ...structuredClone(ticket), quota: pairData.selectedQuota || ticket.quota || 'GENERAL' },
         irctcProfile: publicProfile(selectedIrctcProfile),
         paymentMethod: structuredClone(selectedPayment),
         pairNumber: pairData.pairNumber
@@ -2547,16 +3471,16 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         paymentMethod: !!bookingData.paymentMethod
     });
 
-    // अगर SABBOLE Browser खुला है तो Chrome नहीं खुलेगा
+    // ??? SABBOLE Browser ???? ?? ?? Chrome ???? ??????
     if (irctcBookingWindows.has(pairWindowId)) {
-        throw new Error('इस Pair का SABBOLE Browser पहले से खुला है।');
+        throw new Error('?? Pair ?? SABBOLE Browser ???? ?? ???? ???');
     }
 
     if (chromeBookingProcesses.has(pairWindowId)) {
-        throw new Error('इस Pair का Chrome पहले से खुला है।');
+        throw new Error('?? Pair ?? Chrome ???? ?? ???? ???');
     }
 
-    // हर Ticket और Pair का अपना स्थायी Chrome Profile
+    // ?? Ticket ?? Pair ?? ???? ?????? Chrome Profile
     const safeTicketId = ticketId.replace(/[^a-zA-Z0-9_-]/g, '_');
 
     const profileSessionId =
@@ -2569,7 +3493,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
     );
 
     fs.mkdirSync(profilePath, { recursive: true });
-    // पुराने Chrome Debugging Port की File हटाओ
+    // ?????? Chrome Debugging Port ?? File ????
     const debugPortFile = path.join(
         profilePath,
         'DevToolsActivePort'
@@ -2590,7 +3514,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         throw new Error('Google Chrome not found.');
     }
 
-    // Selected Proxy के लिए Local Proxy तैयार करो
+    // Selected Proxy ?? ??? Local Proxy ????? ???
     const localProxy = await createChromeLocalProxy(proxyProfileId);
 
     const args = [
@@ -2627,7 +3551,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         child.on('exit', async () => {
         chromeBookingProcesses.delete(pairWindowId);
 
-        // Puppeteer Session साफ करो
+        // Puppeteer Session ??? ???
         const session = chromeAutomationSessions.get(pairWindowId);
 
         if (session) {
@@ -2690,7 +3614,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             pairOwner.window.setAlwaysOnTop(true, 'screen-saver');
             pairOwner.window.showInactive();
         }
-        // Chrome Debugging Port प्राप्त करो
+        // Chrome Debugging Port ??????? ???
         const debugPort = await waitForChromeDebugPort(profilePath);
 
         console.log('[SABBOLE CHROME] Debugging Port:', debugPort);
@@ -2706,7 +3630,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         } catch (error) {
             console.error('[SABBOLE CHROME] Debug file error:', error);
         }
-        // Puppeteer को इसी Pair के Chrome से Connect करो
+        // Puppeteer ?? ??? Pair ?? Chrome ?? Connect ???
         const browser = await puppeteer.connect({
             browserURL: `http://127.0.0.1:${debugPort}`
         });
@@ -2719,7 +3643,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
         console.log('[SABBOLE CHROME] Original User-Agent:', pageUserAgent);
         console.log('[SABBOLE CHROME] Normal User-Agent:', normalUserAgent);
-        // Chrome का IRCTC Tab प्राप्त करो
+        // Chrome ?? IRCTC Tab ??????? ???
         let pages = await browser.pages();
 
         let page = pages.find(p =>
@@ -2760,7 +3684,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                 });
             }
         });
-        // अगर खाली page मिला है तो IRCTC खोलो
+        // ??? ???? page ???? ?? ?? IRCTC ????
         if (!page.url().includes('irctc.co.in')) {
 
             console.log(
@@ -2780,7 +3704,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             '[SABBOLE CHROME] Selected Chrome Page:',
             page.url()
         );
-            // Chrome Page में Booking Data उपलब्ध कराओ
+            // Chrome Page ??? Booking Data ?????? ????
             await page.evaluateOnNewDocument(data => {
                 window.__SABBOLE_BOOKING_DATA__ = data;
             }, bookingData);
@@ -2790,7 +3714,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             }, bookingData);
 
             console.log('[SABBOLE CHROME] Booking data injected.');
-        // Pair Window में Live Status भेजने का Function
+        // Pair Window ??? Live Status ????? ?? Function
         const sendChromePairStatus = message => {
             const owner = ticketBookingWindows.get(pairWindowId);
 
@@ -2819,7 +3743,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             }
         });
 
-        // Chrome में URL बदलने पर Status
+        // Chrome ??? URL ????? ?? Status
         page.on('framenavigated', frame => {
             if (frame === page.mainFrame()) {
                 const url = frame.url();
@@ -2832,17 +3756,18 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             }
         });
 
-        // Pair के लिए Chrome Automation Session सुरक्षित रखो
+        // Pair ?? ??? Chrome Automation Session ???????? ???
         chromeAutomationSessions.set(pairWindowId, {
             browser,
             page,
             debugPort,
-            profilePath
+            profilePath,
+            bookingData
         });
 
         sendChromePairStatus('CHROME: PUPPETEER CONNECTED');
-        // IRCTC Page पूरी तरह Load होने का इंतजार
-        // IRCTC Journey Search Page आने का इंतजार
+        // IRCTC Page ???? ??? Load ???? ?? ??????
+        // IRCTC Journey Search Page ??? ?? ??????
         console.log('[SABBOLE CHROME] Waiting for IRCTC Journey Page...');
         // Current Chrome Page Diagnostic
         try {
@@ -2895,7 +3820,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
         console.log('[SABBOLE CHROME] Journey Page and Login Button ready.');
 
-        // Login Automation शुरू
+        // Login Automation ????
         await startChromeIrctcLoginFlow(
             page,
             bookingData,
@@ -3123,7 +4048,7 @@ ipcMain.handle('sabbole:proxies:add', async (_event, input) => {
 
     const profiles = readProxies();
 
-    // पहले से सेव IP चेक करो
+    // ???? ?? ??? IP ??? ???
     const duplicate = profiles.some(profile =>
         String(profile.host).trim().toLowerCase() ===
         clean.host.trim().toLowerCase()
@@ -3133,7 +4058,7 @@ ipcMain.handle('sabbole:proxies:add', async (_event, input) => {
         throw new Error('This IP is already saved!');
     }
 
-    // Save से पहले Proxy टेस्ट
+    // Save ?? ???? Proxy ?????
     const test = await testProxyConnection({
         ...clean,
         username: String(input.username || ''),
@@ -3188,7 +4113,7 @@ ipcMain.handle('sabbole:proxies:update', async (_event, input) => {
 
     const oldProfile = profiles[index];
 
-    // नया Username/Password न दिया हो तो पुराना इस्तेमाल होगा
+    // ??? Username/Password ? ???? ?? ?? ?????? ???????? ????
     const username = typeof input.username === 'string'
         ? input.username
         : oldProfile.usernameEncrypted
@@ -3201,7 +4126,7 @@ ipcMain.handle('sabbole:proxies:update', async (_event, input) => {
             ? decryptSecret(oldProfile.passwordEncrypted)
             : '';
 
-    // Update से पहले Proxy टेस्ट
+    // Update ?? ???? Proxy ?????
     const test = await testProxyConnection({
         ...clean,
         username,
@@ -3567,9 +4492,29 @@ autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 
 let showPromptOnAvailable = false;
+let startupUpdateTimer = null;
+let startupUpdateGateActive = false;
+let startupLoginStarted = false;
+
+function clearStartupUpdateTimer() {
+    if (startupUpdateTimer) {
+        clearTimeout(startupUpdateTimer);
+        startupUpdateTimer = null;
+    }
+}
+
+function continueStartupToLogin() {
+    if (!startupUpdateGateActive || startupLoginStarted) return;
+
+    startupLoginStarted = true;
+    clearStartupUpdateTimer();
+
+    console.log('[SABBOLE STARTUP] Opening login window.');
+    openLoginWindow();
+}
 let installAfterDownload = false;
 
-// सभी खुली Windows को Update की जानकारी भेजना
+// ??? ???? Windows ?? Update ?? ??????? ?????
 function sendUpdateStatus(status, data = {}) {
     BrowserWindow.getAllWindows().forEach(win => {
         if (!win.isDestroyed()) {
@@ -3581,7 +4526,7 @@ function sendUpdateStatus(status, data = {}) {
     });
 }
 
-// नया Update Popup
+// ??? Update Popup
 
 function openUpdatePrompt(info) {
     if (updateWindow && !updateWindow.isDestroyed()) {
@@ -3590,6 +4535,7 @@ function openUpdatePrompt(info) {
     }
 
     if (updatePromptDismissedVersion === info.version) {
+        continueStartupToLogin();
         return;
     }
 
@@ -3640,6 +4586,8 @@ function openUpdatePrompt(info) {
         if (updateWindow === currentUpdateWindow) {
             updateWindow = null;
         }
+
+        continueStartupToLogin();
     });
 
     currentUpdateWindow.webContents.once('did-finish-load', () => {
@@ -3654,26 +4602,30 @@ function openUpdatePrompt(info) {
 }
 
 
-// Update उपलब्ध है
+// Update ?????? ??
 autoUpdater.on('update-available', (info) => {
     sendUpdateStatus('available', {
         version: info.version
     });
 
     if (showPromptOnAvailable) {
+        clearStartupUpdateTimer();
         openUpdatePrompt(info);
     }
 
     showPromptOnAvailable = false;
 });
 
-// कोई नया Update नहीं है
+// ??? ??? Update ???? ??
 autoUpdater.on('update-not-available', (info) => {
     showPromptOnAvailable = false;
+    clearStartupUpdateTimer();
 
     sendUpdateStatus('not-available', {
         version: info.version
     });
+
+    continueStartupToLogin();
 });
 
 // Download Progress
@@ -3683,7 +4635,7 @@ autoUpdater.on('download-progress', (progress) => {
     });
 });
 
-// Update Download पूरा हुआ
+// Update Download ???? ???
 autoUpdater.on('update-downloaded', (info) => {
     sendUpdateStatus('downloaded', {
         version: info.version
@@ -3702,17 +4654,55 @@ autoUpdater.on('update-downloaded', (info) => {
 autoUpdater.on('error', (error) => {
     showPromptOnAvailable = false;
     installAfterDownload = false;
+    clearStartupUpdateTimer();
 
     sendUpdateStatus('error', {
         message: error.message
     });
-});
 
+    console.error('[SABBOLE STARTUP] Update check failed:', error);
+    continueStartupToLogin();
+});
+async function beginStartupFlow() {
+    startupUpdateGateActive = true;
+
+    try {
+        // Dashboard ???? ??? load ???? ?? ???????
+        await dashboardReadyPromise;
+
+        // Development mode ??? Update Check skip
+        if (!app.isPackaged) {
+            console.log('[SABBOLE STARTUP] Development mode. Skipping update check.');
+            continueStartupToLogin();
+            return;
+        }
+
+        console.log('[SABBOLE STARTUP] Checking for updates...');
+
+        showPromptOnAvailable = true;
+
+        // 30 ????? ??? ???? ???? ??? ?? Login ??? ??
+        startupUpdateTimer = setTimeout(() => {
+            console.log('[SABBOLE STARTUP] Update check timed out.');
+            showPromptOnAvailable = false;
+            continueStartupToLogin();
+        }, 30000);
+
+        await autoUpdater.checkForUpdates();
+
+    } catch (error) {
+        showPromptOnAvailable = false;
+        clearStartupUpdateTimer();
+
+        console.error('[SABBOLE STARTUP] Update check failed:', error);
+        continueStartupToLogin();
+    }
+}
 // Update Check
 ipcMain.handle('sabbole:update:check', async () => {
     if (!app.isPackaged) {
         throw new Error(
-            'Auto Update केवल installed application में काम करेगा।'
+            'Auto Update ???? installed application ??? ??? ??????'
         );
     }
 
@@ -3721,16 +4711,16 @@ ipcMain.handle('sabbole:update:check', async () => {
     return await autoUpdater.checkForUpdates();
 });
 
-// पुराना Download API
+// ?????? Download API
 ipcMain.handle('sabbole:update:download', async () => {
     if (!app.isPackaged) {
-        throw new Error('पहले SABBOLE का installed version चलाएँ।');
+        throw new Error('???? SABBOLE ?? installed version ??????');
     }
 
     return await autoUpdater.downloadUpdate();
 });
 
-// नया Download + Automatic Install API
+// ??? Download + Automatic Install API
 ipcMain.handle('sabbole:update:download-and-install', async () => {
     if (!app.isPackaged) {
         throw new Error('Installed application required.');
@@ -3746,7 +4736,7 @@ ipcMain.handle('sabbole:update:download-and-install', async () => {
     }
 });
 
-// पुराना Install API
+// ?????? Install API
 ipcMain.handle('sabbole:update:install', () => {
     if (!app.isPackaged) {
         throw new Error('Installed application required.');
@@ -3763,22 +4753,23 @@ app.whenReady().then(() => {
     createTray();
     createMainWindow();
 
-    // App खुलने के बाद अपने आप Update Check
-    if (app.isPackaged) {
-        setTimeout(async () => {
-            try {
-                showPromptOnAvailable = true;
-                await autoUpdater.checkForUpdates();
-            } catch (error) {
-                showPromptOnAvailable = false;
-                console.error('Startup update check failed:', error);
-            }
-        }, 1000);
-    }
+    // Dashboard UI ready ???? ?? ??? Startup Flow ???? ????
+    beginStartupFlow();
 
     app.on('activate', () => {
-        if (BrowserWindow.getAllWindows().length === 0) {
+        if (!mainWindow || mainWindow.isDestroyed()) {
             createMainWindow();
+        }
+
+        if (customerAuthenticated) {
+            dashboardReadyPromise.then(() => {
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.show();
+                    mainWindow.focus();
+                }
+            });
+        } else {
+            openLoginWindow();
         }
     });
 });
