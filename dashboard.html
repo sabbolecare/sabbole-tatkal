@@ -496,6 +496,10 @@ document.querySelectorAll('[data-page]').forEach(button => {
                 await window.sabbole.openPaymentManager();
             }
 
+            else if (page === 'history') {
+                await window.sabbole.openHistory();
+            }
+
             else if (page === 'settings') {
                 await window.sabbole.openSettings();
             }

@@ -24,6 +24,28 @@ select,button{font:inherit;border-radius:9px;padding:10px 13px}select{background
 <div class="field"><div><b>Theme</b><small>Dark or light appearance</small></div><select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></div>
 </section>
 <section class="section">
+    <h2>Website Security</h2>
+    <p class="desc">
+        Control Content Security Policy (CSP) for websites opened in SABBOLE booking windows.
+    </p>
+
+    <div class="field">
+        <div>
+            <b>Disable CSP</b>
+            <small>
+                Remove Content-Security-Policy headers from main pages and frames.
+                Enable only when required.
+            </small>
+        </div>
+        <select id="disableCSP">
+            <option value="false">Disabled</option>
+            <option value="true">Enabled</option>
+        </select>
+    </div>
+
+    <div class="status" id="cspStatus" role="status"></div>
+</section>
+
 <h2>Windows Startup</h2>
 <p class="desc">Choose whether SABBOLE Tatkal should start automatically when Windows starts.</p>
 
@@ -166,17 +188,57 @@ window.sabboleUpdate.onStatus((data) => {
         checkUpdateBtn.disabled = false;
     }
 });
+
 async function init(){
- try{const s=await window.sabboleSettings.get();applyTheme(s.theme||'dark');
- $('version').textContent=s.version||'1.0.0';
- $('currentVersion').textContent = s.version || '1.0.0';
+    try {
+        const s = await window.sabboleSettings.get();
+
+        applyTheme(s.theme || 'dark');
+
+        $('disableCSP').value = String(s.disableCSP === true);
+
+        $('version').textContent = s.version || '1.0.0';
+        $('currentVersion').textContent = s.version || '1.0.0';
+    } catch(e) {
+        $('backupStatus').textContent =
+            e.message || 'Could not load settings.';
+    }
 }
- catch(e){$('backupStatus').textContent=e.message||'Could not load settings.';}
-}
-$('theme').addEventListener('change',async()=>{try{const s=await window.sabboleSettings.save({theme:$('theme').value});applyTheme(s.theme); }catch(e){$('backupStatus').textContent=e.message||'Could not save theme.';}});
+
+
+$('theme').addEventListener('change', async () => {
+    try {
+        const s = await window.sabboleSettings.save({
+            theme: $('theme').value
+        });
+
+        applyTheme(s.theme);
+    } catch(e) {
+        $('backupStatus').textContent =
+            e.message || 'Could not save theme.';
+    }
+});
+
+$('disableCSP').addEventListener('change', async () => {
+    try {
+        const s = await window.sabboleSettings.save({
+            disableCSP: $('disableCSP').value === 'true'
+        });
+
+        $('disableCSP').value = String(s.disableCSP === true);
+
+        $('cspStatus').textContent = s.disableCSP
+            ? 'CSP disabling is enabled for booking windows.'
+            : 'CSP disabling is disabled.';
+    } catch(e) {
+        $('cspStatus').textContent =
+            e.message || 'Could not save CSP setting.';
+    }
+});
+
 $('backup').addEventListener('click',async()=>{try{const r=await window.sabboleSettings.backup();$('backupStatus').textContent=r.cancelled?'Backup cancelled.':('Backup saved: '+r.filePath);}catch(e){$('backupStatus').textContent=e.message||'Backup failed.';}});
 $('restore').addEventListener('click',async()=>{if(!confirm('Restore backup? Current app data files will be replaced. Create a backup first.'))return;try{const r=await window.sabboleSettings.restore();$('backupStatus').textContent=r.cancelled?'Restore cancelled.':(r.message||'Backup restored. Restart the app to refresh all windows.');}catch(e){$('backupStatus').textContent=e.message||'Restore failed.';}});
-$('reset').addEventListener('click',async()=>{if(!confirm('Reset app preferences to defaults? Saved IDs, tickets, proxy profiles and payment preferences will remain unchanged.'))return;try{const s=await window.sabboleSettings.reset();applyTheme(s.theme);$('resetStatus').textContent='Settings reset to defaults.';}catch(e){$('resetStatus').textContent=e.message||'Reset failed.';}});
+$('reset').addEventListener('click',async()=>{if(!confirm('Reset app preferences to defaults? Saved IDs, tickets, proxy profiles and payment preferences will remain unchanged.'))return;try{const s=await window.sabboleSettings.reset();applyTheme(s.theme);$('disableCSP').value = String(s.disableCSP === true);$('resetStatus').textContent='Settings reset to defaults.';}catch(e){$('resetStatus').textContent=e.message||'Reset failed.';}});
 init();
 loadAutoStart();
 </script>

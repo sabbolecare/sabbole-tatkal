@@ -152,13 +152,10 @@ body {
 }
 .content {
     display: flex;flex-direction: column;align-items: center;justify-content: center;gap: 5px;
-    padding:0 5px 5px;
+    padding:5px;
 }
 .details-row {
-    display:grid;
-    grid-template-columns:repeat(3, minmax(0, 1fr));
-    align-items:center;
-    gap:6px;
+    width: 100%;display: flex;flex-direction: row;align-items: center;justify-content: space-between;gap:6px;
     color:var(--text);
     font-size:11px;
     font-weight:800;
@@ -171,11 +168,8 @@ body {
 }
 
 .fare-row {
-    display:flex;
-    justify-content:flex-end;
-    align-items:center;
-    min-height:17px;
-    padding:0 4px;
+    width: 100%;display: flex;flex-direction: row;align-items: center;justify-content: space-between;gap:6px;
+    padding:0 5px;
     color:var(--muted);
     font-size:10px;
     font-weight:700;
@@ -190,7 +184,6 @@ select {
     outline:none;
     font-size:11px;
     font-weight:600;
-    min-width:0;
 }
 select:focus {
     border-color:#1764e8;
@@ -271,7 +264,14 @@ select:focus {
     <div class="content">
 
         <div class="details-row">
-            <strong id="quotaInfo">-</strong>
+            <select id="quotaSelect">
+                <option value="GENERAL">GN</option>
+                <option value="TATKAL">TQ</option>
+                <option value="PREMIUM TATKAL">PT</option>
+                <option value="LOWER BERTH/SR.CITIZEN">SR</option>
+                <option value="PERSON WITH DISABILITY">PWD</option>
+                <option value="DUTY PASS">DP</option>
+            </select>
             <strong id="classInfo">-</strong>
             <strong id="dateInfo">-</strong>
         </div>
@@ -280,14 +280,6 @@ select:focus {
 
             <select id="irctcProfileId">
                 <option value="">IRCTC ID</option>
-            </select>
-            <select id="quotaSelect">
-                <option value="GENERAL">GENERAL</option>
-                <option value="TATKAL">TATKAL</option>
-                <option value="PREMIUM TATKAL">PREMIUM TATKAL</option>
-                <option value="LOWER BERTH/SR.CITIZEN">LOWER BERTH/SR.CITIZEN</option>
-                <option value="PERSON WITH DISABILITY">PERSON WITH DISABILITY</option>
-                <option value="DUTY PASS">DUTY PASS</option>
             </select>
 
             <select id="proxyProfileId">
@@ -312,6 +304,7 @@ select:focus {
         </div>
         
         <div class="fare-row">
+            <strong id="quotaInfo">-</strong>
             <strong id="totalFare">FARE: -</strong>
         </div>
     </div>
@@ -416,13 +409,20 @@ function setPairStatus(message) {
 // ===============================
 // LIVE IRCTC STATUS FROM MAIN
 // ===============================
-
 window.sabbole.onIrctcStatus(message => {
 
     // Booking successful होने के बाद पुराना status ignore करें
     if (bookingResultReceived) return;
 
     setPairStatus(message);
+
+    if (
+        message === 'CHROME: PUPPETEER CONNECTED' &&
+        activeBookingType === 'chrome'
+    ) {
+        $('chromeBtn').textContent = 'CANCEL';
+        $('chromeBtn').disabled = false;
+    }
 });
 // ===============================
 // IRCTC BOOKING RESULT - PNR & FARE
@@ -627,24 +627,24 @@ function fillTicket(ticket) {
         return map[String(value || '').toUpperCase()] || value || '-';
     }
 
-    const travelClass = getClassCode(ticket.travelClass);
-    const quota = getQuotaCode(ticket.quota);
+    const travelClass = getClassCode(ticket?.travelClass);
+    const quota = getQuotaCode(ticket?.quota);
 
     $('stationHeading').textContent =
         from + ' - ' + to + ' [' + trainNumber + ']';
 
-    $('quotaSelect').value = Array.from($('quotaSelect').options).some(option => option.value === ticket.quota) ? ticket.quota : 'GENERAL';
+    $('quotaSelect').value = Array.from($('quotaSelect').options).some(option => option.value === ticket?.quota) ? ticket?.quota : 'GENERAL';
     currentSelectedQuota = document.getElementById("quotaSelect").value;
     $('classInfo').textContent = travelClass;
     $('quotaInfo').textContent = quota;
-    $('dateInfo').textContent = ticket.journeyDate || '-';
+    $('dateInfo').textContent = ticket?.journeyDate?.split("-").reverse().join("/") || '-';
 
-    $('proxyProfileId').value = ticket.proxyProfileId || '';
+    $('proxyProfileId').value = ticket?.proxyProfileId || '';
 
     const paymentSelect = $('paymentProfileId');
 
     const savedPayment = Array.from(paymentSelect.options).find(
-        option => option.dataset.method === ticket.paymentPreference
+        option => option.dataset.method === ticket?.paymentPreference
     );
 
     paymentSelect.value = savedPayment ? savedPayment.value : '';
@@ -692,18 +692,68 @@ async function loadTicket(data) {
     }
 }
 
+let activeBookingType = null;
+
+function setBookingControlsDisabled(disabled) {
+    $('quotaSelect').disabled = disabled;
+    $('irctcProfileId').disabled = disabled;
+    $('proxyProfileId').disabled = disabled;
+    $('paymentProfileId').disabled = disabled;
+}
+
+function resetBookingUI() {
+    activeBookingType = null;
+
+    const chromeBtn = $('chromeBtn');
+    const softwareBtn = $('softwareBtn');
+
+    chromeBtn.disabled = false;
+    softwareBtn.disabled = false;
+
+    chromeBtn.textContent = 'CHROME';
+    softwareBtn.textContent = 'SABBOLE';
+
+    setBookingControlsDisabled(false);
+}
+
 async function openBooking(button, bookingType) {
     const chromeBtn = $('chromeBtn');
     const softwareBtn = $('softwareBtn');
+
+    // Same active button means CANCEL
+    if (activeBookingType === bookingType) {
+        try {
+            button.disabled = true;
+            button.textContent = 'CANCELLING...';
+
+            await window.sabbole.cancelBooking();
+
+            setStatus('Cancelling booking browser...');
+        } catch (error) {
+            button.disabled = false;
+            button.textContent = 'CANCEL';
+            setStatus(error.message || 'Unable to cancel booking.', true);
+        }
+
+        return;
+    }
+
+    // Another browser is already active
+    if (activeBookingType !== null) return;
 
     try {
         if (!currentTicket || !currentTicketId) {
             throw new Error('Ticket not loaded.');
         }
 
+        activeBookingType = bookingType;
+
+        setBookingControlsDisabled(true);
+
         chromeBtn.disabled = true;
         softwareBtn.disabled = true;
 
+        button.disabled = true;
         button.textContent = 'WAIT...';
 
         setPairStatus('PREPARING BOOKING');
@@ -711,6 +761,7 @@ async function openBooking(button, bookingType) {
         const proxyId = $('proxyProfileId').value;
         const irctcId = $('irctcProfileId').value;
         const paymentId = $('paymentProfileId').value;
+
         if (bookingType === 'software') {
             await window.sabbole.openIrctcBooking(
                 currentTicketId,
@@ -719,7 +770,7 @@ async function openBooking(button, bookingType) {
                 paymentId
             );
 
-            setStatus('Software Booking window opened.');
+            setStatus('SABBOLE Booking window opened.');
 
         } else if (bookingType === 'chrome') {
             if (typeof window.sabbole.openChromeBooking !== 'function') {
@@ -736,27 +787,26 @@ async function openBooking(button, bookingType) {
             setStatus('Chrome Booking opened.');
         }
 
+        button.textContent = 'CANCEL';
+        button.disabled = false;
+
         setPairStatus('IRCTC BROWSER OPENING...');
 
     } catch (error) {
-        chromeBtn.disabled = false;
-        softwareBtn.disabled = false;
+        resetBookingUI();
 
         setPairStatus('READY - STANDBY');
         setStatus(error.message || 'Unable to open booking.', true);
-
-    } finally {
-        chromeBtn.textContent = 'CHROME';
-        softwareBtn.textContent = 'SABBOLE';
     }
 }
+
 window.sabbole.onBookingWindowClosed(() => {
-    $('chromeBtn').disabled = false;
-    $('softwareBtn').disabled = false;
+    resetBookingUI();
 
     setPairStatus('READY - STANDBY');
     setStatus('Booking Browser closed.');
 });
+
 $('chromeBtn').addEventListener('click', () => {
     openBooking($('chromeBtn'), 'chrome');
 });

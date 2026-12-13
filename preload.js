@@ -63,6 +63,8 @@ contextBridge.exposeInMainWorld('sabbole', {
         irctcId,
         paymentId
     ),
+    cancelBooking: () =>
+        ipcRenderer.invoke('sabbole:cancel-booking'),
     onIrctcStatus: callback => {
         const listener = (_event, data) => callback(data);
         ipcRenderer.on('sabbole:pair:irctc-status', listener);
@@ -143,6 +145,8 @@ contextBridge.exposeInMainWorld('sabbole', {
     openProxyManager: () => ipcRenderer.invoke('sabbole:open-proxy-manager'),
     openPaymentManager: () => ipcRenderer.invoke('sabbole:open-payment-manager'),
     openSettings: () => ipcRenderer.invoke('sabbole:open-settings'),
+    openHistory: () => ipcRenderer.invoke('sabbole:open-history'),
+    getBookingHistory: () => ipcRenderer.invoke('sabbole:history:list'),
     getVersion: () => ipcRenderer.invoke('sabbole:get-version')
 });
 

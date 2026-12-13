@@ -1,5 +1,17 @@
 ﻿const { ipcRenderer } = require('electron');
 console.log('[SABBOLE TEST] IRCTC Preload Loaded');
+function isTrustedEvent(event) {
+  return event.isTrusted === true;
+}
+document.addEventListener('click', event => {
+    console.log('[SABBOLE TRUST CHECK]', {
+        trusted: event.isTrusted,
+        target: event.target?.tagName,
+        text: event.target?.innerText?.trim()?.slice(0, 80),
+        url: location.href
+    }, true);
+}, true);
+
 let bookingData = null;
 let loginFlowStarted = false;
 let verifyUserTaskStarted = false;
@@ -25,6 +37,20 @@ let confirmationStop = false;
 let passengerSubmitRetryRunning = false;
 let passengerRouteWatcher = null;
 // Screen size ke hisaab se visible Continue button dhoondhna
+function findElementByText(tagName, searchText) {
+    const target = String(searchText || '').trim().toLowerCase();
+
+    if (!target) return null;
+
+    return Array.from(document.querySelectorAll(tagName)).find(element => {
+        const text = (element.innerText || element.textContent || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toLowerCase();
+
+        return text.includes(target);
+    }) || null;
+}
 function randomNumber(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
@@ -1441,8 +1467,7 @@ function startReviewBookingWatcher() {
         // =======================================
         // SEAT AVAILABILITY CHECK
         // =======================================
-
-        const isAvailable = /^AVAILABLE\b/i.test(seatStatus);
+        const isAvailable = /^(?:AVAILABLE|CURR_AVBL)\b/i.test(seatStatus);
         const isRac = /\bRAC\s*\d*/i.test(seatStatus);
 
         let eligibleSeat = true;
@@ -3327,6 +3352,7 @@ async function waitForJourneyForm(timeout = 600000) {
             toInput
         );
 
+        
         if (!loginVisible && journeyVisible) {
             console.log(
                 '[SABBOLE JOURNEY] Login completed. Journey form ready.'
@@ -3335,12 +3361,15 @@ async function waitForJourneyForm(timeout = 600000) {
             return form;
         }
 
+
         await new Promise(resolve => setTimeout(resolve, 500));
     }
 
+    
     console.log('[SABBOLE JOURNEY] Journey form timeout.');
 
     return null;
+
 }
 // Booking Time à¤†à¤¨à¥‡ à¤¤à¤• à¤‡à¤‚à¤¤à¤œà¤¾à¤° à¤•à¤°à¤¨à¤¾
 
@@ -3382,7 +3411,7 @@ async function waitForBookingOpening() {
     const formattedBookingTime = bookingTime.toLocaleTimeString(
         'en-IN',
         {
-            hour: '2-digit',
+            hour: 'numeric',
             minute: '2-digit',
             second: '2-digit',
             hour12: true
@@ -3436,7 +3465,7 @@ async function fillJourneyStations(form) {
     }
     
     const fromInput = form.querySelector('input#origin');
-    const fromStation = bookingData?.ticket?.fromStation || '';
+    const fromStation = getStationCode(bookingData?.ticket?.fromStation || '');
     if (!fromInput) {
         console.log('[SABBOLE JOURNEY] From/To station input not found.');
         return false;
@@ -3446,67 +3475,89 @@ async function fillJourneyStations(form) {
         return false;
     }
     if (fromInput && fromStation) {
-      // 1. Station code type karo
-      await humanLikeTyping(fromInput, getStationCode(fromStation));
-      // 2. Autocomplete options render hone ka wait karo
-      let fromOption = null;
-      for (let i = 0; i < 30; i++) {
-        await randomDelay(100, 150);
-        const listId = fromInput.getAttribute("aria-controls");
-        const list = listId? document.getElementById(listId) : document.querySelector("p-autocomplete[formcontrolname='origin'] ul[role='listbox']");
-        const options = list?.querySelectorAll("li[role='option']");
-        // Pehla actual station option select karo
-        fromOption = options? Array.from(options).find(li => li.querySelector("span:not(.disable-selection)") && !li.querySelector(".disable-selection")) : null;
-        if (fromOption) break;
-      }
-      // 3. Pehle station option par click karo
-      if (fromOption) {
-        await randomDelay(300, 500);
-        await simulateClick(fromOption);
-        await randomDelay(500, 800);
-      } else {
-        console.warn("[SABBOLE] From station suggestion not found:", fromStation);
-      }
+        const fromTrying = async () => {
+            // 1. Station code type karo
+            await humanLikeTyping(fromInput, fromStation);
+            // 2. Autocomplete options render hone ka wait karo
+            let fromOption = null;
+            for (let i = 0; i < 30; i++) {
+                await randomDelay(100, 150);
+                const listId = fromInput.getAttribute("aria-controls");
+                const list = listId? document.getElementById(listId) : document.querySelector("p-autocomplete[formcontrolname='origin'] ul[role='listbox']");
+                const options = list?.querySelectorAll("li[role='option']");
+                // Pehla actual station option select karo
+                fromOption = options? Array.from(options).find(li => li.querySelector("span:not(.disable-selection)") && !li.querySelector(".disable-selection")) : null;
+                if (fromOption) break;
+            }
+            // 3. Pehle station option par click karo
+            if (fromOption) {
+                await randomDelay(300, 500);
+                await simulateClick(fromOption);
+                await randomDelay(500, 800);
+            } else {
+                console.warn("[SABBOLE] From station suggestion not found:", fromStation);
+            }
+            await waitUntil(() => fromInput.value >= fromStation);
+            if(fromInput.value.length === (fromStation?.length ?? 0)){
+                await fromTrying();
+            }
+        }
+        await fromTrying();
     }
+
+    
+
     const toInput = form.querySelector('input#destination');
     if (!toInput) {
         console.log('[SABBOLE JOURNEY] From/To station input not found.');
         return false;
     }
-    const toStation = bookingData?.ticket?.toStation || '';
+    const toStation = getStationCode(bookingData?.ticket?.toStation || '');
 
     if (!toStation) {
         console.log('[SABBOLE JOURNEY] Station data missing.');
         return false;
     }
     if (toInput && toStation) {
-      // 1. Destination station code type karo
-      await humanLikeTyping(toInput, getStationCode(toStation));
-      // 2. Autocomplete suggestion ka wait karo
-      let toOption = null;
-      for (let i = 0; i < 30; i++) {
-        await randomDelay(100, 150);
-        const listId = toInput.getAttribute("aria-controls");
-        const list = listId? document.getElementById(listId) : document.querySelector("p-autocomplete[formcontrolname='destination'] ul[role='listbox']");
-        const options = list?.querySelectorAll("li[role='option']");
-        // Pehla actual station option select karo
-        toOption = options? Array.from(options).find(li => li.querySelector("span:not(.disable-selection)") && !li.querySelector(".disable-selection")) : null;
-        if (toOption) break;
-      }
-      // 3. Pehle station option par click karo
-      if (toOption) {
-        await randomDelay(300, 500);
-        await simulateClick(toOption);
-        await randomDelay(500, 800);
-      }
+        const toTrying = async () => {
+            // 1. Destination station code type karo
+            await humanLikeTyping(toInput, toStation);
+            // 2. Autocomplete suggestion ka wait karo
+            let toOption = null;
+            for (let i = 0; i < 30; i++) {
+                await randomDelay(100, 150);
+                const listId = toInput.getAttribute("aria-controls");
+                const list = listId? document.getElementById(listId) : document.querySelector("p-autocomplete[formcontrolname='destination'] ul[role='listbox']");
+                const options = list?.querySelectorAll("li[role='option']");
+                // Pehla actual station option select karo
+                toOption = options? Array.from(options).find(li => li.querySelector("span:not(.disable-selection)") && !li.querySelector(".disable-selection")) : null;
+                if (toOption) break;
+            }
+            // 3. Pehle station option par click karo
+            if (toOption) {
+                await randomDelay(300, 500);
+                await simulateClick(toOption);
+                await randomDelay(500, 800);
+            }
+            await waitUntil(() => toInput.value >= toStation);
+            if(toInput.value.length === (toStation?.length ?? 0)){
+                await toTrying();
+            }
+        }
+        await toTrying();
     }
     console.log('[SABBOLE JOURNEY] Both stations selected successfully.');
     const dateInput = form.querySelector("input#jDate");
     const ticketDate = bookingData?.ticket?.journeyDate;
     if (dateInput && ticketDate) {
-      const formattedDate = ticketDate?.split("-").reverse().join("/");
-      // await waitUntil(() => dateInput.value === formattedDate);
-      await humanLikeTyping(dateInput, formattedDate);
+        const dateTrying = async () => {
+            const formattedDate = ticketDate?.split("-").reverse().join("/");
+            await humanLikeTyping(dateInput, formattedDate);
+            if(dateInput.value.length !== (formattedDate?.length ?? 0)){
+                await dateTrying();
+            }
+        }
+        await dateTrying();
     }
     // const classContainer = form.querySelector("#journeyClass");
     // const travelClass = bookingData?.ticket?.travelClass;
@@ -4596,6 +4647,13 @@ async function startIrctcLoginFlow() {
 
         if (!userInput || !passInput) {
             console.log('[SABBOLE] Login fields not found.');
+
+            loginFlowStarted = false;
+
+            ipcRenderer.send(
+                'sabbole:irctc:journey-form-timeout'
+            );
+
             return;
         }
 
@@ -4606,6 +4664,13 @@ async function startIrctcLoginFlow() {
 
         if (!username || !password) {
             console.log('[SABBOLE] IRCTC credentials missing.');
+
+            loginFlowStarted = false;
+
+            ipcRenderer.send(
+                'sabbole:irctc:journey-form-timeout'
+            );
+
             return;
         }
 
@@ -4635,14 +4700,24 @@ async function startIrctcLoginFlow() {
 
                         const form = await waitForJourneyForm();
 
+                        
                         if (!form) {
                             console.log(
                                 '[SABBOLE LOGIN] Login wait timed out.'
                             );
 
+                            ipcRenderer.send(
+                                'sabbole:irctc:journey-form-timeout'
+                            );
+
                             journeyFlowStarted = false;
                             return;
                         }
+
+                        ipcRenderer.send(
+                            'sabbole:irctc:journey-form-ready'
+                        );
+
 
                         console.log(
                             '[SABBOLE LOGIN] Login completed. Notifying Main process.'
@@ -4659,16 +4734,33 @@ async function startIrctcLoginFlow() {
                             '[SABBOLE LOGIN] Error:',
                             error.message
                         );
+
+                        ipcRenderer.send(
+                            'sabbole:irctc:journey-form-timeout'
+                        );
                     }
+
                 })();
             }
 
         } else {
 
             console.log('[SABBOLE] SIGN IN button not available.');
+
+            loginFlowStarted = false;
+
+            ipcRenderer.send(
+                'sabbole:irctc:journey-form-timeout'
+            );
         }
     } catch (error) {
         console.error('[SABBOLE] Login flow error:', error.message);
+        loginFlowStarted = false;
+        journeyFlowStarted = false;
+
+        ipcRenderer.send(
+            'sabbole:irctc:journey-form-timeout'
+        );
     }
 }
 
@@ -4847,6 +4939,7 @@ function startPaymentGatewayWatcher() {
         clearInterval(paymentWatcher);
         paymentGatewayWatcherStarted = false;
         console.log('[SABBOLE PAYMENT] Payment Options page detected.');
+        ipcRenderer.send('sabbole:irctc:history-started');
         ipcRenderer.send(
             'sabbole:irctc:status',
             'PLEASE WAIT...'
@@ -5607,77 +5700,316 @@ waitForIrctcApplicationReady().catch(error => {
     console.error('[SABBOLE READY] Readiness check failed:', error);
 });
 
+// ========================================
+// SABBOLE INSPECTOR v6
+// ========================================
 
-// (() => {
-//     // ===========================================================
-//     // EVENT CAPTURE (Heatmap integration)
-//     // ===========================================================
-//     const types = ["click", "pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "input"];
-//     types.forEach(type => {
-//         window.addEventListener(type, e => {
-//         if (state.paused) return;
-//         const rec = {
-//             type,
-//             ts: performance.now(),
-//             isTrusted: e.isTrusted,
-//             clientX: e.clientX || 0,
-//             clientY: e.clientY || 0
-//         };
-//         classify(rec);
-//         state.events.push(rec);
-//         pushTimeline(rec);
-//         statusEl.textContent = `Last: ${rec.type}`;
-//         infoEl.textContent = `Events: ${state.events.length} | True: ${state.countTrue} | False: ${state.countFalse}`;
-//         // ---- HEATMAP (ONLY FIXED PART) ----
-//         if (state.heatmap) drawHeat(e.clientX, e.clientY);
-//         }, true);
-//     });
-//     function drawHeat(x, y) {
-//     if (!x || !y) return;
-//     const dot = document.createElement("div");
-//     dot.style.position = "fixed";
-//     dot.style.left = (x - 6) + "px";
-//     dot.style.top = (y - 6) + "px";
-//     dot.style.width = "12px";
-//     dot.style.height = "12px";
-//     dot.style.borderRadius = "50%";
-//     dot.style.pointerEvents = "none";
-//     dot.style.zIndex = PANEL_Z - 2;
-//     // v6 LOOK — soft cyan glow
-//     dot.style.background = "rgb(255, 0, 0)";
-//     dot.style.boxShadow = "0 0 14px rgba(255, 0, 0, 0.5)";
-//     document.body.appendChild(dot);
-//     // fade + remove
-//     dot.animate([
-//         { opacity: 1 },
-//         { opacity: 0 }
-//     ], {duration: 100, easing: "ease-out"});
-//     setTimeout(() => dot.remove(), 100);
-//     const cursor = document.createElement("div");
-//     cursor.style.position = "fixed";
-//     cursor.style.left = x + "px";
-//     cursor.style.top = y + "px";
-//     cursor.style.width = "24px";
-//     cursor.style.height = "32px";
-//     cursor.style.pointerEvents = "none";
-//     cursor.style.zIndex = PANEL_Z - 1;
-//     // Real mouse cursor shape
-//     cursor.style.clipPath = "polygon(0 0, 0 27px, 7px 20px, 12px 31px, 17px 29px, 12px 18px, 23px 18px)";
-//     // White cursor
-//     cursor.style.background = "#f2f2f2";
-//     // Red glow
-//     cursor.style.filter = "drop-shadow(0 0 1px #000) " + "drop-shadow(0 0 3px rgba(255,0,0,0.95)) " + "drop-shadow(0 0 7px rgba(255,0,0,0.55))";
-//     // Cursor ka tip exact click point par
-//     cursor.style.transformOrigin = "0 0";
-//     cursor.style.transform = "scale(1)";
-//     document.body.appendChild(cursor);
-//     // Click ke baad halka sa press effect + fade
-//     cursor.animate([
-//         {opacity: 1, transform: "scale(1)"},
-//         {opacity: 1, transform: "scale(0.75)"},
-//         {opacity: 0, transform: "scale(1)"}
-//     ], {duration: 100, easing: "ease-out"});
-//     setTimeout(() => cursor.remove(), 100);
-//     }
+function startSabboleInspector() {
 
-// })();
+(() => {
+  // ===========================================================
+  // 0) HELPERS
+  // ===========================================================
+  const PANEL_Z = 999999999;
+  const el = (tag, html = "", css = "") => {
+    const e = document.createElement(tag);
+    if (html) e.innerHTML = html;
+    if (css) e.style = css;
+    return e;
+  };
+  // ===========================================================
+  // 1) STATE
+  // ===========================================================
+  const state = {
+    events: [],
+    paused: false,
+    heatmap: true,
+    countTrue: 0,
+    countFalse: 0,
+    nativeMap: new WeakSet()
+  };
+  // ===========================================================
+  // 2) PANEL CREATION (FULL v6 LOOK)
+  // ===========================================================
+  const panel = el("div",
+    `<div id="g_head" style="font-weight:800;font-size:15px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);">SABBOLE Inspector v6</div><div id="g_body" style="margin-top:10px"></div>`,
+    `display:none;position: fixed;bottom: 50px;right: 10px;width: 350px;font-family: system-ui,Arial,sans-serif;color:#dfe6ff;background: linear-gradient(180deg,#0a0f18,#0e1522);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);box-shadow:0 12px 35px rgba(0,0,0,0.45);z-index: ${PANEL_Z};`);
+  document.body.appendChild(panel);
+  const body = panel.querySelector("#g_body");
+  body.innerHTML = `<div id="g_status" style="font-weight:700;margin-bottom:8px;font-size:14px;color:#9fd4ff">
+      Idle
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button id="btn_heat" class="g_btn">Heatmap: ON</button>
+      <button id="btn_clear" class="g_btn2">Clear</button>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px;">
+      <button id="btn_export" class="g_btn3">Export CSV</button>
+      <button id="btn_pause" class="g_btn2">Pause</button>
+    </div>
+    <div id="g_info" style="font-size:12px;color:#7da8d8;margin-top:6px;">Events: 0 | True: 0 | False: 0</div>
+    <div id="g_timeline" style="
+        margin-top:10px;
+        max-height:300px;
+        overflow:auto;
+        padding-right:6px;
+        scrollbar-width:thin;
+      ">
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px;">
+      <button id="btn_toggle_timeline" class="g_btn2">Hide Timeline</button>
+      <button id="btn_mark_native" class="g_btn4">Mark Native</button>
+    </div>
+  `;
+  const timelineEl = body.querySelector("#g_timeline");
+  const statusEl   = body.querySelector("#g_status");
+  const infoEl     = body.querySelector("#g_info");
+  const styleButtons = document.createElement("style");
+  styleButtons.textContent = `
+    .g_btn {
+      flex:1;
+      padding:7px 0;
+      border:none;
+      border-radius:6px;
+      background:#0b72a6;
+      color:white;
+      cursor:pointer;
+      font-size:13px;
+      font-weight:600;
+    }
+    .g_btn2 {
+      flex:1;
+      padding:7px 0;
+      border:none;
+      border-radius:6px;
+      background:#273343;
+      color:#bdd7ff;
+      cursor:pointer;
+      font-size:13px;
+    }
+    .g_btn3 {
+      flex:1;
+      padding:7px 0;
+      border:none;
+      border-radius:6px;
+      background:#238542;
+      color:white;
+      cursor:pointer;
+      font-size:13px;
+      font-weight:600;
+    }
+    .g_btn4 {
+      flex:1;
+      padding:7px 0;
+      border:none;
+      border-radius:6px;
+      background:#b66a1a;
+      color:white;
+      cursor:pointer;
+      font-size:13px;
+      font-weight:600;
+    }
+  `;
+  document.head.appendChild(styleButtons);
+  // ===========================================================
+  // 3) TIMELINE RENDER (EXACT v6)
+  // ===========================================================
+  function pushTimeline(rec) {
+    const elRow = el("div", "", `
+      padding:8px;
+      border-radius:6px;
+      margin-bottom:8px;
+      background:rgba(255,255,255,0.03);
+      border:1px solid rgba(255,255,255,0.06);
+      font-size:13px;
+      color:#dfefff;
+      line-height:1.38;
+    `);
+    const t = new Date(rec.ts).toLocaleTimeString();
+    const dt = rec.dt !== undefined ? `${rec.dt} ms` : "-";
+    const status = rec.suspicious ? "SUSPICIOUS" : "OK";
+    const statusColor = rec.suspicious ? "#ff6d6d" : "#9ccfff";
+    elRow.innerHTML = `<div style="font-weight:700;font-size:14px;margin-bottom:3px;">${rec.type} (${rec.isTrusted ? "TRUSTED" : "SYNTHETIC"})</div>
+                        <div style="font-size:12px;color:#b3c7e6;margin-bottom:3px;">${t}</div>
+                        <div style="font-size:12px;color:${statusColor}">dt: ${dt} • pos: ${rec.clientX},${rec.clientY} • ${status}</div>`;
+    if (rec.native) elRow.style.border = "1px solid rgba(255,140,0,0.25)";
+    if (rec.suspicious) elRow.style.border = "1px solid rgba(255,60,60,0.28)";
+    timelineEl.prepend(elRow);
+    while (timelineEl.childElementCount > 250)
+      timelineEl.removeChild(timelineEl.lastChild);
+  }
+  // ===========================================================
+  // 4) DETECTOR LOGIC (unchanged)
+  // ===========================================================
+  const lastEventTS = {};
+  function classify(rec) {
+    let suspicious = false;
+    const last = lastEventTS[rec.type];
+    if (last) {
+      const d = rec.ts - last;
+      rec.dt = d;
+      if (d <= 2) suspicious = true;
+    } else {
+      rec.dt = "-";
+    }
+    if (!rec.isTrusted) suspicious = true;
+    lastEventTS[rec.type] = rec.ts;
+    rec.suspicious = suspicious;
+    if (rec.isTrusted) state.countTrue++;
+    else state.countFalse++;
+    return rec;
+  }
+  // ===========================================================
+  // 5) EVENT CAPTURE (Heatmap integration)
+  // ===========================================================
+  const types = ["click", "pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "input"];
+  types.forEach(type => {
+    window.addEventListener(type, e => {
+      if (state.paused) return;
+      const rec = {
+        type,
+        ts: performance.now(),
+        isTrusted: e.isTrusted,
+        clientX: e.clientX || 0,
+        clientY: e.clientY || 0
+      };
+      classify(rec);
+      state.events.push(rec);
+      pushTimeline(rec);
+      statusEl.textContent = `Last: ${rec.type}`;
+      infoEl.textContent = `Events: ${state.events.length} | True: ${state.countTrue} | False: ${state.countFalse}`;
+      // ---- HEATMAP (ONLY FIXED PART) ----
+      if (state.heatmap) drawHeat(e.clientX, e.clientY);
+    }, true);
+  });
+  // ===========================================================
+  // 7) HEATMAP FIX (WORKING NOW)
+  // ===========================================================
+  // function drawHeat(x, y) {
+  //   if (!x || !y) return;
+  //   const dot = document.createElement("div");
+  //   dot.style.position = "fixed";
+  //   dot.style.left = (x - 6) + "px";
+  //   dot.style.top = (y - 6) + "px";
+  //   dot.style.width = "12px";
+  //   dot.style.height = "12px";
+  //   dot.style.borderRadius = "50%";
+  //   dot.style.pointerEvents = "none";
+  //   dot.style.zIndex = PANEL_Z - 1;
+  //   // v6 LOOK — soft cyan glow
+  //   dot.style.background = "rgb(255, 0, 0)";
+  //   dot.style.boxShadow = "0 0 14px rgba(255, 0, 0, 0.54)";
+  //   document.body.appendChild(dot);
+  //   // fade + remove
+  //   dot.animate([
+  //     { opacity: 1 },
+  //     { opacity: 0 }
+  //   ], {
+  //     duration: 900,
+  //     easing: "ease-out"
+  //   });
+  //   setTimeout(() => dot.remove(), 900);
+  // }
+  
+function drawHeat(x, y) {
+  if (!x || !y) return;
+  const dot = document.createElement("div");
+  dot.style.position = "fixed";
+  dot.style.left = (x - 6) + "px";
+  dot.style.top = (y - 6) + "px";
+  dot.style.width = "12px";
+  dot.style.height = "12px";
+  dot.style.borderRadius = "50%";
+  dot.style.pointerEvents = "none";
+  dot.style.zIndex = PANEL_Z - 2;
+  // v6 LOOK — soft cyan glow
+  dot.style.background = "rgb(255, 0, 0)";
+  dot.style.boxShadow = "0 0 14px rgba(255, 0, 0, 0.5)";
+  document.body.appendChild(dot);
+  // fade + remove
+  dot.animate([
+    { opacity: 1 },
+    { opacity: 0 }
+  ], {duration: 100, easing: "ease-out"});
+  setTimeout(() => dot.remove(), 100);
+  const cursor = document.createElement("div");
+  cursor.style.position = "fixed";
+  cursor.style.left = x + "px";
+  cursor.style.top = y + "px";
+  cursor.style.width = "24px";
+  cursor.style.height = "32px";
+  cursor.style.pointerEvents = "none";
+  cursor.style.zIndex = PANEL_Z - 1;
+  // Real mouse cursor shape
+  cursor.style.clipPath = "polygon(0 0, 0 27px, 7px 20px, 12px 31px, 17px 29px, 12px 18px, 23px 18px)";
+  // White cursor
+  cursor.style.background = "#f2f2f2";
+  // Red glow
+  cursor.style.filter = "drop-shadow(0 0 1px #000) " + "drop-shadow(0 0 3px rgba(255,0,0,0.95)) " + "drop-shadow(0 0 7px rgba(255,0,0,0.55))";
+  // Cursor ka tip exact click point par
+  cursor.style.transformOrigin = "0 0";
+  cursor.style.transform = "scale(1)";
+  document.body.appendChild(cursor);
+  // Click ke baad halka sa press effect + fade
+  cursor.animate([
+    {opacity: 1, transform: "scale(1)"},
+    {opacity: 1, transform: "scale(0.75)"},
+    {opacity: 0, transform: "scale(1)"}
+  ], {duration: 100, easing: "ease-out"});
+  setTimeout(() => cursor.remove(), 100);
+}
+
+  // ===========================================================
+  // 8) BUTTON HANDLERS
+  // ===========================================================
+  body.querySelector("#btn_pause").onclick = () => {
+    state.paused = !state.paused;
+    body.querySelector("#btn_pause").textContent =
+      state.paused ? "Resume" : "Pause";
+  };
+  body.querySelector("#btn_clear").onclick = () => {
+    state.events = [];
+    timelineEl.innerHTML = "";
+    state.countTrue = 0;
+    state.countFalse = 0;
+    infoEl.textContent = "Events: 0 | True: 0 | False: 0";
+  };
+  body.querySelector("#btn_heat").onclick = () => {
+    state.heatmap = !state.heatmap;
+    body.querySelector("#btn_heat").textContent = state.heatmap ? "Heatmap: ON" : "Heatmap: OFF";
+  };
+  body.querySelector("#btn_toggle_timeline").onclick = () => {
+    if (timelineEl.style.display === "none") {
+      timelineEl.style.display = "block";
+      body.querySelector("#btn_toggle_timeline").textContent = "Hide Timeline";
+    } else {
+      timelineEl.style.display = "none";
+      body.querySelector("#btn_toggle_timeline").textContent = "Show Timeline";
+    }
+  };
+  body.querySelector("#btn_mark_native").onclick = () => {
+    window._trustedNative = document.activeElement;
+    alert("Marked current focused element as native-trusted.");
+  };
+  body.querySelector("#btn_export").onclick = () => {
+    let csv = "type,ts,isTrusted,dt,x,y,suspicious\n";
+    for (const r of state.events) csv += `${r.type},${r.ts},${r.isTrusted},${r.dt},${r.clientX},${r.clientY},${r.suspicious}\n`;
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = el("a");
+    a.href = url;
+    a.download = "inspector_log.csv";
+    a.click();
+  };
+})();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener(
+        'DOMContentLoaded',
+        startSabboleInspector,
+        { once: true }
+    );
+} else {
+    startSabboleInspector();
+}
