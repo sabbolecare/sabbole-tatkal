@@ -51,14 +51,22 @@ body {
 }
 
 .close-btn {
+    flex: 0 0 30px;
     width: 30px;
+    min-width: 30px;
+    max-width: 30px;
     height: 30px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     border: none;
     border-radius: 7px;
     background: #293548;
     color: white;
     font-size: 20px;
     cursor: pointer;
+    line-height: 1;
     -webkit-app-region: no-drag;
 }
 
@@ -178,7 +186,7 @@ button:disabled {
 
 <div class="header">
     <div class="brand">
-        <img src="./icons/sabbole-rounded.png" alt="SABBOLE">
+        <img src="./icons/sabbole.ico" alt="SABBOLE">
         <span>SABBOLE UPDATE</span>
     </div>
 
@@ -201,7 +209,7 @@ button:disabled {
     <div class="version">
         Current Version: <strong id="currentVersion">--</strong>
         <br><br>
-        New Version: <strong id="newVersion">Checking...</strong>
+        Latest Version: <strong id="newVersion">Checking...</strong>
     </div>
 
     <div class="buttons">
@@ -227,11 +235,8 @@ const progressContainer = document.getElementById('progressContainer');
 const progressBar = document.getElementById('progressBar');
 
 window.sabboleUpdate.onPromptInfo((data) => {
-    document.getElementById('currentVersion').textContent =
-        data.currentVersion || '--';
-
-    document.getElementById('newVersion').textContent =
-        data.version || '--';
+    document.getElementById('currentVersion').textContent = data.currentVersion || '--';
+    document.getElementById('newVersion').textContent = data.version || '--';
 });
 
 async function startUpdate() {

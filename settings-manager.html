@@ -164,7 +164,7 @@ window.sabboleUpdate.onStatus((data) => {
     if (data.status === 'available') {
         updateAndInstallBtn.disabled = false;
         updateStatus.textContent =
-            'New version ' + data.version + ' is available.';
+            'New Version ' + data.version + ' is available.';
     }
 
     if (data.status === 'not-available') {
@@ -198,10 +198,9 @@ async function init(){
         $('disableCSP').value = String(s.disableCSP === true);
 
         $('version').textContent = s.version || '1.0.0';
-        $('currentVersion').textContent = s.version || '1.0.0';
+        $('currentVersion').textContent = 'Current Version: '+(s.version || '1.0.0');
     } catch(e) {
-        $('backupStatus').textContent =
-            e.message || 'Could not load settings.';
+        $('backupStatus').textContent = e.message || 'Could not load settings.';
     }
 }
 

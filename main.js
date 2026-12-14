@@ -1756,7 +1756,13 @@ let loginWindowOpening = false;
 let adminSessionWindowId = null;
 
 async function openLoginWindow() {
-
+    // Update download/install ke dauran Login block.
+    if (installAfterDownload) {
+        console.log(
+            '[SABBOLE LOGIN] Blocked: Update download/install in progress.'
+        );
+        return;
+    }
     if (loginWindow && !loginWindow.isDestroyed()) {
         loginWindow.show();
         loginWindow.focus();
@@ -5141,6 +5147,14 @@ function clearStartupUpdateTimer() {
 function continueStartupToLogin() {
     if (!startupUpdateGateActive || startupLoginStarted) return;
 
+    // Update download/install ke dauran Login nahi khulega.
+    if (installAfterDownload) {
+        console.log(
+            '[SABBOLE STARTUP] Login blocked: Update download/install in progress.'
+        );
+        return;
+    }
+
     startupLoginStarted = true;
     clearStartupUpdateTimer();
 
@@ -5204,7 +5218,11 @@ function openUpdatePrompt(info) {
     });
 
     const currentUpdateWindow = updateWindow;
-
+    // Update prompt open hote hi Splash band karo.
+    if (splashWindow && !splashWindow.isDestroyed()) {
+        splashWindow.close();
+        splashWindow = null;
+    }
     currentUpdateWindow.loadFile(
         path.join(__dirname, 'update-dialog.html')
     );
@@ -5277,7 +5295,7 @@ autoUpdater.on('update-downloaded', (info) => {
     });
 
     if (installAfterDownload) {
-        installAfterDownload = false;
+        console.log('[SABBOLE UPDATE] Download complete. Starting installer...');
 
         setImmediate(() => {
             autoUpdater.quitAndInstall();
