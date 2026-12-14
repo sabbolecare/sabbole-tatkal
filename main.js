@@ -5314,17 +5314,17 @@ autoUpdater.on('download-progress', (progress) => {
     });
 });
 
-// Update Download ???? ???
+// Update Download + Silent Install + Automatic Relaunch
 autoUpdater.on('update-downloaded', (info) => {
     sendUpdateStatus('downloaded', {
         version: info.version
     });
 
     if (installAfterDownload) {
-        console.log('[SABBOLE UPDATE] Download complete. Starting installer...');
+        console.log('[SABBOLE UPDATE] Download complete. Starting silent installer...');
 
         setImmediate(() => {
-            autoUpdater.quitAndInstall();
+            autoUpdater.quitAndInstall(true, true);
         });
     }
 });

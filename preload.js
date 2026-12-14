@@ -1,4 +1,3 @@
-
 const { contextBridge, ipcRenderer } = require('electron');
 // ===============================
 // SABBOLE AUTO UPDATE API
