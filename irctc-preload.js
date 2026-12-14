@@ -3555,6 +3555,11 @@ async function fillJourneyStations(form) {
             await waitUntil(() => fromInput.value >= fromStation);
             if(fromInput.value.length === (fromStation?.length ?? 0)){
                 await fromTrying();
+            }else{
+                ipcRenderer.send(
+                    'sabbole:irctc:status',
+                    'JOURNEY FROM STATION FILLED...'
+                );
             }
         }
         await fromTrying();
@@ -3597,6 +3602,11 @@ async function fillJourneyStations(form) {
             await waitUntil(() => toInput.value >= toStation);
             if(toInput.value.length === (toStation?.length ?? 0)){
                 await toTrying();
+            }else{
+                ipcRenderer.send(
+                    'sabbole:irctc:status',
+                    'JOURNEY TO STATION FILLED...'
+                );
             }
         }
         await toTrying();
@@ -3610,23 +3620,31 @@ async function fillJourneyStations(form) {
             await humanLikeTyping(dateInput, formattedDate);
             if(dateInput.value.length !== (formattedDate?.length ?? 0)){
                 await dateTrying();
+            }else{
+                ipcRenderer.send(
+                    'sabbole:irctc:status',
+                    'JOURNEY DATE FILLED...'
+                );
             }
         }
         await dateTrying();
     }
-    // const classContainer = form.querySelector("#journeyClass");
-    // const travelClass = bookingData?.ticket?.travelClass;
-    // if (classContainer && travelClass) {
-    //   const classBtn = classContainer.querySelector("div[role='button']");
-    //   await randomDelay(150, 300);
-    //   if (classBtn) await simulateClick(classBtn);
-    //   if (travelClass) {
-    //     const classOption = [...classContainer.querySelectorAll("ul li")].find((el) => el.innerText.trim().toLowerCase() === travelClass.trim().toLowerCase());
-    //     await randomDelay(150, 300);
-    //     if (classOption) await simulateClick(classOption);
-    //   }
-    // }
-    
+    const classContainer = form.querySelector("#journeyClass");
+    const travelClass = bookingData?.ticket?.travelClass;
+    if (classContainer && travelClass) {
+      const classBtn = classContainer.querySelector("div[role='button']");
+      await randomDelay(150, 300);
+      if (classBtn) await simulateClick(classBtn);
+      if (travelClass) {
+        const classOption = [...classContainer.querySelectorAll("ul li")].find((el) => el.innerText.trim().toLowerCase() === travelClass.trim().toLowerCase());
+        await randomDelay(150, 300);
+        if (classOption) await simulateClick(classOption);
+      }
+    }
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'JOURNEY CLASS FILLED...'
+    );
     const quotaContainer = form.querySelector("#journeyQuota");
     const quota = bookingData?.ticket?.quota;
     if (quotaContainer) {
@@ -3639,8 +3657,10 @@ async function fillJourneyStations(form) {
         if (quotaOption) await simulateClick(quotaOption);
       }
     }
-    // STEP 3: Search Button à¤•à¥€ à¤œà¤¾à¤¨à¤•à¤¾à¤°à¥€ à¤ªà¥à¤°à¤¾à¤ªà¥à¤¤ à¤•à¤°à¤¨à¤¾
-
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'JOURNEY QUOTA FILLED...'
+    );
     const visibleButtons = Array.from(
         document.querySelectorAll('button')
     ).filter(button =>
@@ -3659,6 +3679,10 @@ async function fillJourneyStations(form) {
             null,
             2
         )
+    );
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'ALL JOURNEY DETAILS FILLED...'
     );
     const searchButton = form.querySelector('button[type="submit"][class="search_btn train_Search"]');
     if (searchButton && !searchButton.disabled) {
@@ -4054,6 +4078,10 @@ async function fillJourneyStations(form) {
 
 let finalClicked = false, journeyObserver = false, toastInterval = ''; // Track if final booking click happened
 async function selectJourney() {
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'TRAIN NO. & CLASS SERACHING...'
+    );
     await randomDelay(1000, 1500);
   if (finalClicked) return;
   if (journeyObserver && typeof journeyObserver.disconnect === "function") {
@@ -4093,12 +4121,12 @@ async function selectJourney() {
   const formattedDate = journeyDate.toDateString().split(" ")[0] + ", " + journeyDate.toDateString().split(" ")[2] + " " + journeyDate.toDateString().split(" ")[1];
   // ✅ Step 4: Find train block by number
   const selectedTrain = trainItems.find(e => e.querySelector("div.train-heading")?.innerText.trim().includes(trainNo));
-  if (!selectedTrain) {
-    ipcRenderer.send(
-        'sabbole:irctc:status',
-        'TRAIN NO. '+trainNo+' NOT FOUND!'
-    );
-    return;
+    if (!selectedTrain) {
+        ipcRenderer.send(
+            'sabbole:irctc:status',
+            'TRAIN NO./CLASS '+trainNo+'/'+className+' NOT FOUND!'
+        );
+        return;
     }
   // ✅ Helper to check if an element is visible
   const isLoaderVisible = (el) => {
@@ -4114,13 +4142,11 @@ async function selectJourney() {
     const visibleText = span.innerText.trim();
     return (visibleText === className || (className.includes("(") && visibleText === className.match(/\(([^)]+)\)/)?.[1]));
   });
-  if (!classCell){
+  if (!classCell) return false;
     ipcRenderer.send(
         'sabbole:irctc:status',
-        className+' CLASS NOT FOUND!'
+        'TRAIN NO. & CLASS SUCCESSFULLY FIND...'
     );
-    return false;
-  }
   // ✅ Step 6: Wait for loader to disappear before next action
   const loader = document.querySelector("#loaderP");
   if (isLoaderVisible(loader)) return;
