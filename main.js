@@ -6,6 +6,25 @@ const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const os = require('os');
 const { autoUpdater } = require('electron-updater');
+// =======================================
+// SABBOLE STARTUP UPDATE LOGGER
+// =======================================
+function startupUpdateLog(message) {
+    try {
+        const logFile = path.join(
+            app.getPath('userData'),
+            'startup-update.log'
+        );
+
+        fs.appendFileSync(
+            logFile,
+            `[${new Date().toISOString()}] ${message}\r\n`,
+            'utf8'
+        );
+    } catch (error) {
+        console.error('[SABBOLE STARTUP LOG]', error);
+    }
+}
 let mainWindow;
 let splashWindow = null;
 let dashboardReadyPromise = Promise.resolve();
@@ -5257,12 +5276,16 @@ function openUpdatePrompt(info) {
 
 // Update ?????? ??
 autoUpdater.on('update-available', (info) => {
+    startupUpdateLog(
+        `UPDATE AVAILABLE | version=${info.version} | startupPrompt=${showPromptOnAvailable}`
+    );
     sendUpdateStatus('available', {
         version: info.version
     });
 
     if (showPromptOnAvailable) {
         clearStartupUpdateTimer();
+        startupUpdateLog('Opening startup update prompt.');
         openUpdatePrompt(info);
     }
 
@@ -5271,6 +5294,9 @@ autoUpdater.on('update-available', (info) => {
 
 // ??? ??? Update ???? ??
 autoUpdater.on('update-not-available', (info) => {
+    startupUpdateLog(
+        `UPDATE NOT AVAILABLE | currentVersion=${info.version}`
+    );
     showPromptOnAvailable = false;
     clearStartupUpdateTimer();
 
@@ -5312,7 +5338,7 @@ autoUpdater.on('error', (error) => {
     sendUpdateStatus('error', {
         message: error.message
     });
-
+    startupUpdateLog(`UPDATE CHECK ERROR | ${error.message}`);
     console.error('[SABBOLE STARTUP] Update check failed:', error);
     continueStartupToLogin();
 });
@@ -5331,11 +5357,15 @@ async function beginStartupFlow() {
         }
 
         console.log('[SABBOLE STARTUP] Checking for updates...');
+        startupUpdateLog(
+            `STARTUP UPDATE CHECK STARTED | appVersion=${app.getVersion()}`
+        );
 
         showPromptOnAvailable = true;
 
         // 30 ????? ??? ???? ???? ??? ?? Login ??? ??
         startupUpdateTimer = setTimeout(() => {
+            startupUpdateLog('STARTUP UPDATE TIMEOUT after 30 seconds.');
             console.log('[SABBOLE STARTUP] Update check timed out.');
             showPromptOnAvailable = false;
             continueStartupToLogin();
@@ -5346,7 +5376,7 @@ async function beginStartupFlow() {
     } catch (error) {
         showPromptOnAvailable = false;
         clearStartupUpdateTimer();
-
+        startupUpdateLog(`UPDATE CHECK ERROR | ${error.message}`);
         console.error('[SABBOLE STARTUP] Update check failed:', error);
         continueStartupToLogin();
     }
