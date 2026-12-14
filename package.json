@@ -1,6 +1,6 @@
 {
   "name": "sabbole",
-  "version": "1.0.31",
+  "version": "1.0.32",
   "description": "SABBOLE Software",
   "author": "SABBOLE",
   "main": "main.js",
@@ -22,6 +22,18 @@
       {
         "from": "focus-lock.ps1",
         "to": "focus-lock.ps1"
+      },
+      {
+        "from": "build/installation-popup.ps1",
+        "to": "installation-popup.ps1"
+      },
+      {
+        "from": "icons/sabbole.ico",
+        "to": "icons/sabbole.ico"
+      },
+      {
+        "from": "icons/sabbole.png",
+        "to": "icons/sabbole.png"
       }
     ],
     "publish": {

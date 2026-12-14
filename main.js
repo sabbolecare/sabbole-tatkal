@@ -5181,7 +5181,53 @@ function continueStartupToLogin() {
     openLoginWindow();
 }
 let installAfterDownload = false;
+let installationPopupProcess = null;
 
+function startInstallationPopup() {
+    if (installationPopupProcess) {
+        return;
+    }
+
+    const helperPath = app.isPackaged
+        ? path.join(process.resourcesPath, 'installation-popup.ps1')
+        : path.join(__dirname, 'build', 'installation-popup.ps1');
+
+    if (!fs.existsSync(helperPath)) {
+        console.error('[SABBOLE UPDATE] Installation popup missing:', helperPath);
+        return;
+    }
+
+    installationPopupProcess = spawn(
+        'powershell.exe',
+        [
+            '-NoLogo',
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-STA',
+            '-File',
+            helperPath,
+            '-ParentPid',
+            String(process.pid)
+        ],
+        {
+            windowsHide: false,
+            stdio: 'ignore'
+        }
+    );
+
+    installationPopupProcess.on('error', (error) => {
+        console.error('[SABBOLE UPDATE] Installation popup error:', error);
+        installationPopupProcess = null;
+    });
+
+    installationPopupProcess.on('exit', () => {
+        installationPopupProcess = null;
+    });
+
+    console.log('[SABBOLE UPDATE] Installation popup started.');
+}
 // ??? ???? Windows ?? Update ?? ??????? ?????
 function sendUpdateStatus(status, data = {}) {
     BrowserWindow.getAllWindows().forEach(win => {
@@ -5321,11 +5367,13 @@ autoUpdater.on('update-downloaded', (info) => {
     });
 
     if (installAfterDownload) {
-        console.log('[SABBOLE UPDATE] Download complete. Starting silent installer...');
+        console.log('[SABBOLE UPDATE] Download complete. Starting installer popup...');
 
-        setImmediate(() => {
+        startInstallationPopup();
+
+        setTimeout(() => {
             autoUpdater.quitAndInstall(true, true);
-        });
+        }, 1000);
     }
 });
 
