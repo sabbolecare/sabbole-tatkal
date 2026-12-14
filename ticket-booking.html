@@ -305,6 +305,7 @@ select:focus {
         
         <div class="fare-row">
             <strong id="quotaInfo">-</strong>
+            <strong id="seatStatus">-</strong>
             <strong id="totalFare">FARE: -</strong>
         </div>
     </div>
@@ -423,6 +424,36 @@ window.sabbole.onIrctcStatus(message => {
         $('chromeBtn').textContent = 'CANCEL';
         $('chromeBtn').disabled = false;
     }
+});
+// ===============================
+// LIVE SEAT STATUS & FARE FROM IRCTC
+// ===============================
+
+window.sabbole.onLiveBookingData(data => {
+
+    if (!data || bookingResultReceived) {
+        return;
+    }
+
+    // Review Page ki Seat Availability
+    if (
+        data.source === 'review' &&
+        typeof data.seatStatus === 'string' &&
+        data.seatStatus.trim()
+    ) {
+        $('seatStatus').textContent = data.seatStatus.trim();
+    }
+
+    // Review Page ya Payment Page ka Fare
+    if (
+        typeof data.totalFare === 'string' &&
+        data.totalFare.trim()
+    ) {
+        $('totalFare').textContent =
+            'FARE: ' + data.totalFare.trim();
+    }
+
+    console.log('[SABBOLE LIVE DATA] Updated:', data);
 });
 // ===============================
 // IRCTC BOOKING RESULT - PNR & FARE
@@ -572,6 +603,18 @@ async function loadProfiles() {
         proxySelect.appendChild(option);
     });
 
+    const paymentMethodLabels = {
+        PAYTMVPAQR: 'PayTM VPA QR Code',
+        PAYTMQR: 'PayTM QR Code',
+        PHONEPEQR: 'PhonePe QR Code',
+        PAYUQR: 'PayU QR Code',
+        IRCQR: 'IRCTC QR Code',
+        IRCWA: 'IRCTC e-Wallet',
+        IRCTC_DC: 'IPAY DC',
+        HDFCDB: 'HDFC Bank Debit Card',
+        AMZPAYWAL: 'Amazon Pay Wallet',
+        AMZPAYBAL: 'Amazon Pay Balance'
+    };
     const payments = await window.sabbolePayments.list();
     const paymentSelect = $('paymentProfileId');
 
@@ -581,8 +624,7 @@ async function loadProfiles() {
         const option = document.createElement('option');
         option.value = p.id;
         option.dataset.method = p.method || '';
-        option.textContent =
-            [p.method, p.provider].filter(Boolean).join(' - ') || 'Payment';
+        option.textContent = [paymentMethodLabels[p.method] || p.method, p.provider].filter(Boolean).join(' - ') || 'Payment';
         paymentSelect.appendChild(option);
     });
 }

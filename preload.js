@@ -73,6 +73,18 @@ contextBridge.exposeInMainWorld('sabbole', {
             ipcRenderer.removeListener('sabbole:pair:irctc-status', listener);
         };
     },
+    onLiveBookingData: callback => {
+        const listener = (_event, data) => callback(data);
+
+        ipcRenderer.on('sabbole:pair:live-data', listener);
+
+        return () => {
+            ipcRenderer.removeListener(
+                'sabbole:pair:live-data',
+                listener
+            );
+        };
+    },
     onPaymentQrCode: callback => {
         const listener = (_event, data) => callback(data);
 

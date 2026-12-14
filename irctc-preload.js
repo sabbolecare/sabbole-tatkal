@@ -1390,6 +1390,7 @@ function startReviewBookingWatcher() {
 
     let reviewStatusSent = false;
     let seatStatusSent = false;
+    let fareDebugSent = false;
     console.log('[SABBOLE REVIEW] Waiting for Review Booking page...');
 
     const reviewWatcher = setInterval(async () => {
@@ -1417,6 +1418,56 @@ function startReviewBookingWatcher() {
         );
 
         const seatStatus = seatStatusElement?.innerText?.trim();
+        // =======================================
+        // SEND REVIEW SEAT STATUS & TOTAL FARE
+        // =======================================
+
+        const totalFareLabel = Array.from(
+            document.querySelectorAll('span.pull-left')
+        ).find(el => el.innerText?.trim() === 'Total Fare');
+
+        const totalFare = totalFareLabel
+            ?.parentElement
+            ?.querySelector('strong')
+            ?.innerText
+            ?.trim();
+
+        if (seatStatus && totalFare) {
+            ipcRenderer.send(
+                'sabbole:irctc:live-data',
+                {
+                    source: 'review',
+                    seatStatus,
+                    totalFare
+                }
+            );
+
+            console.log('[SABBOLE REVIEW] Live data sent:', {
+                seatStatus,
+                totalFare
+            });
+        }
+        if (!fareDebugSent && seatStatus) {
+            const fareElements = Array.from(
+                document.querySelectorAll('body *')
+            )
+                .filter(el =>
+                    el.children.length === 0 &&
+                    /₹|Rs\.?|Fare|Amount|Total/i.test(el.innerText || '')
+                )
+                .map(el => ({
+                    tag: el.tagName,
+                    className: String(el.className),
+                    text: el.innerText.trim()
+                }));
+
+            console.log(
+                '[SABBOLE REVIEW FARE DEBUG]',
+                JSON.stringify(fareElements, null, 2)
+            );
+
+            fareDebugSent = true;
+        }
         // SABBOLE REVIEW DEBUG - Seat Eligibility Snapshot
         if (!seatStatusSent && seatStatus) {
             console.log('[SABBOLE REVIEW DEBUG] Seat Eligibility Snapshot:', {
@@ -1566,7 +1617,11 @@ function startPassengerSubmitObserver() {
 
                     // Retry lock à¤¬à¤‚à¤¦ à¤•à¤°à¥‡à¤‚
                     passengerSubmitRetryRunning = false;
-
+                    // =======================================
+                    // START REVIEW BOOKING WATCHER
+                    // =======================================
+                    startReviewBookingWatcher();
+                    console.log('[SABBOLE PASSENGER] Review Booking watcher triggered.');
                     return;
                 }
 
@@ -4945,7 +5000,55 @@ function startPaymentGatewayWatcher() {
             'PLEASE WAIT...'
         );
         await new Promise(resolve => setTimeout(resolve, 500));
+        // =======================================
+        // PAYMENT PAGE FARE DEBUG
+        // =======================================
 
+        const paymentFareElements = Array.from(
+            document.querySelectorAll('body *')
+        )
+            .filter(el =>
+                el.children.length === 0 &&
+                /₹|Rs\.?|Fare|Amount|Total/i.test(el.innerText || '')
+            )
+            .map(el => ({
+                tag: el.tagName,
+                className: String(el.className),
+                text: el.innerText.trim()
+            }));
+
+        console.log(
+            '[SABBOLE PAYMENT FARE DEBUG]',
+            JSON.stringify(paymentFareElements, null, 2)
+        );
+        // =======================================
+        // SEND PAYMENT PAGE TOTAL FARE
+        // =======================================
+
+        const paymentTotalFareLabel = Array.from(
+            document.querySelectorAll('span.pull-left')
+        ).find(el => el.innerText?.trim() === 'Total Fare');
+
+        const paymentTotalFare = paymentTotalFareLabel
+            ?.parentElement
+            ?.querySelector('strong')
+            ?.innerText
+            ?.trim();
+
+        if (paymentTotalFare) {
+            ipcRenderer.send(
+                'sabbole:irctc:live-data',
+                {
+                    source: 'payment',
+                    totalFare: paymentTotalFare
+                }
+            );
+
+            console.log(
+                '[SABBOLE PAYMENT] Live fare sent:',
+                paymentTotalFare
+            );
+        }
         const selected = await selectPreferredPaymentGateway();
 
         if (selected) {

@@ -2383,7 +2383,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
     const workArea = screen.getPrimaryDisplay().workArea;
 
     const windowWidth = 260;
-    const windowHeight = 200;
+    const windowHeight = 250;
 
     // ??? ???? ?? ??? Pair Windows ?????
     const ticketPairs = [...ticketBookingWindows.entries()]
@@ -2451,7 +2451,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
             !entry.window.isDestroyed()
         ).length;
 
-    if (openPairCount >= 5) {
+    if (openPairCount >= 3) {
         return null;
     }
 
@@ -2936,7 +2936,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
     const { screen } = require('electron');
     const workArea = screen.getPrimaryDisplay().workArea;
 
-    const irctcWindowWidth = Math.floor(workArea.width / 5);
+    const irctcWindowWidth = Math.floor(workArea.width / 3);
     const irctcWindowHeight = workArea.height;
 
     const irctcWindowX = workArea.x + ((pairEntry.pairNumber - 1) * irctcWindowWidth);
@@ -3049,7 +3049,29 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
             sendPairIrctcStatus(details);
             return;
         }
-                // ===============================
+        // ===============================
+        // IRCTC LIVE BOOKING DATA - SAME PAIR
+        // ===============================
+
+        if (channel === 'sabbole:irctc:live-data') {
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (!owner?.window || owner.window.isDestroyed()) {
+                return;
+            }
+
+            if (!details || typeof details !== 'object') {
+                return;
+            }
+
+            owner.window.webContents.send(
+                'sabbole:pair:live-data',
+                details
+            );
+
+            return;
+        }
+        // ===============================
         // BOOKING HISTORY - PAYMENT PAGE
         // ===============================
 
@@ -4077,7 +4099,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
     const { screen } = require('electron');
     const workArea = screen.getPrimaryDisplay().workArea;
 
-    const chromeWindowWidth = Math.floor(workArea.width / 5);
+    const chromeWindowWidth = Math.floor(workArea.width / 3);
     const chromeWindowHeight = workArea.height;
 
     const chromeWindowX =
