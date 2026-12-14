@@ -3512,13 +3512,17 @@ async function waitForBookingOpening() {
 async function fillJourneyStations(form) {
     ipcRenderer.send(
         'sabbole:irctc:status',
-        'JOURNEY DETAILS FILLING...'
+        'SUCCESSFULLY LOGIN...'
     );
     if (!form) {
         console.log('[SABBOLE JOURNEY] Journey form not found.');
         return false;
     }
     
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'JOURNEY DETAILS FILLING...'
+    );
     const fromInput = form.querySelector('input#origin');
     const fromStation = getStationCode(bookingData?.ticket?.fromStation || '');
     if (!fromInput) {
@@ -3643,7 +3647,7 @@ async function fillJourneyStations(form) {
     }
     ipcRenderer.send(
         'sabbole:irctc:status',
-        'JOURNEY CLASS FILLED...'
+        'JOURNEY CLASS SELECTED...'
     );
     const quotaContainer = form.querySelector("#journeyQuota");
     const quota = bookingData?.ticket?.quota;
@@ -3659,7 +3663,7 @@ async function fillJourneyStations(form) {
     }
     ipcRenderer.send(
         'sabbole:irctc:status',
-        'JOURNEY QUOTA FILLED...'
+        'JOURNEY QUOTA SELECTED...'
     );
     const visibleButtons = Array.from(
         document.querySelectorAll('button')
@@ -4078,10 +4082,6 @@ async function fillJourneyStations(form) {
 
 let finalClicked = false, journeyObserver = false, toastInterval = ''; // Track if final booking click happened
 async function selectJourney() {
-    ipcRenderer.send(
-        'sabbole:irctc:status',
-        'TRAIN NO. & CLASS SERACHING...'
-    );
     await randomDelay(1000, 1500);
   if (finalClicked) return;
   if (journeyObserver && typeof journeyObserver.disconnect === "function") {
@@ -4121,12 +4121,12 @@ async function selectJourney() {
   const formattedDate = journeyDate.toDateString().split(" ")[0] + ", " + journeyDate.toDateString().split(" ")[2] + " " + journeyDate.toDateString().split(" ")[1];
   // ✅ Step 4: Find train block by number
   const selectedTrain = trainItems.find(e => e.querySelector("div.train-heading")?.innerText.trim().includes(trainNo));
-    if (!selectedTrain) {
-        ipcRenderer.send(
-            'sabbole:irctc:status',
-            'TRAIN NO./CLASS '+trainNo+'/'+className+' NOT FOUND!'
-        );
-        return;
+  if (!selectedTrain) {
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'TRAIN NO. '+trainNo+' NOT FOUND!'
+    );
+    return;
     }
   // ✅ Helper to check if an element is visible
   const isLoaderVisible = (el) => {
@@ -4142,11 +4142,13 @@ async function selectJourney() {
     const visibleText = span.innerText.trim();
     return (visibleText === className || (className.includes("(") && visibleText === className.match(/\(([^)]+)\)/)?.[1]));
   });
-  if (!classCell) return false;
+  if (!classCell){
     ipcRenderer.send(
         'sabbole:irctc:status',
-        'TRAIN NO. & CLASS SUCCESSFULLY FIND...'
+        className+' CLASS NOT FOUND!'
     );
+    return false;
+  }
   // ✅ Step 6: Wait for loader to disappear before next action
   const loader = document.querySelector("#loaderP");
   if (isLoaderVisible(loader)) return;
