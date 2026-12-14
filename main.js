@@ -4838,22 +4838,17 @@ function cleanPaymentMethod(input) {
     const method = String(input.method || '').toUpperCase();
     const provider = String(input.provider || '').trim();
     const allowedMethods = [
-        'PAYTMVPAUPIQR',
-        'PAYTMUPIQR',
-        'PAYTMUPIID',
-        'PHONEPEUPIQR',
-        'PAYUUPIQR',
-        'IRCUPIQR',
+        'PAYTMVPAQR',
+        'PAYTMQR',
+        'PHONEPEQR',
+        'PAYUQR',
+        'IRCQR',
         'IRCWA',
-        'IRCUPIID',
         'IRCTC_DC',
         'HDFCDB',
         'AMZPAYWAL',
-        'AMZPAYBAL',
-        'PHONEPEUPIID',
-        'MOBUPIID'
+        'AMZPAYBAL'
     ];
-
     if (!allowedMethods.includes(method)) {
         throw new Error('Select a valid payment method.');
     }
