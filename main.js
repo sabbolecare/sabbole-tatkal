@@ -40,6 +40,7 @@ const ticketBookingWindows = new Map();
 let pairWindowCounter = 0;
 let irctcBookingWindow = null;
 const irctcBookingWindows = new Map();
+const irctcWindowSlots = new Map();
 const chromeBookingProcesses = new Map();
 const chromeAutomationSessions = new Map();
 const chromeLaunchQueues = new Map();
@@ -2674,6 +2675,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
         }
 
         irctcBookingWindows.delete(pairWindowId);
+        irctcWindowSlots.delete(pairWindowId);
     }
 
     if (chromeBookingProcesses.has(pairWindowId)) {
@@ -2957,18 +2959,28 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
         }
     }
     // =====================================
-    // IRCTC BROWSER - PAIR WISE POSITION
+    // IRCTC BROWSER - 3 x 3 GRID POSITION
     // =====================================
 
     const { screen } = require('electron');
     const workArea = screen.getPrimaryDisplay().workArea;
 
+    // Find first available screen slot
+    const occupiedSlots = new Set(irctcWindowSlots.values());
+
+    const slotIndex = Array.from(
+        { length: 9 },
+        (_, index) => index
+    ).find(index => !occupiedSlots.has(index));
+
+    if (slotIndex === undefined) {
+        throw new Error('Maximum 9 IRCTC booking windows already open.');
+    }
+
     const irctcWindowWidth = Math.floor(workArea.width / 3);
-    const irctcWindowHeight = workArea.height;
-
-    const irctcWindowX = workArea.x + ((pairEntry.pairNumber - 1) * irctcWindowWidth);
-
-    const irctcWindowY = workArea.y;
+    const irctcWindowHeight = Math.floor(workArea.height / 3);
+    const irctcWindowX = workArea.x + ((slotIndex % 3) * irctcWindowWidth);
+    const irctcWindowY = workArea.y + (Math.floor(slotIndex / 3) * irctcWindowHeight);
     const newWindow = new BrowserWindow({
         width: irctcWindowWidth,
         height: irctcWindowHeight,
@@ -2982,11 +2994,13 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
             preload: path.join(__dirname, 'irctc-preload.js'),
             nodeIntegration: false,
             contextIsolation: true,
-            sandbox: true
+            sandbox: true,
+            backgroundThrottling: false
         }
     });
 
     irctcBookingWindows.set(pairWindowId, newWindow);
+    irctcWindowSlots.set(pairWindowId, slotIndex);
     // =====================================
     // AUTOMATIC COMBINED PAIR WARM-UP
     // =====================================
@@ -3545,7 +3559,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
 
     newWindow.on('closed', () => {
         releaseIrctcLaunchQueue(ticketId, pairWindowId);
-
+        irctcWindowSlots.delete(pairWindowId);
         if (irctcBookingWindows.get(pairWindowId) === newWindow) {
             irctcBookingWindows.delete(pairWindowId);
         }

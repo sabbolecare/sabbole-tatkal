@@ -775,6 +775,25 @@ async function simulateFastClick(element) {
   return true;
 }
 
+// Zoom In
+function zoomIn() {
+    const currentZoom = parseFloat(document.documentElement.dataset.sabboleZoom || "1");
+    const newZoom = Math.min(currentZoom + 0.1, 2);
+    document.documentElement.dataset.sabboleZoom = newZoom;
+    document.body.style.zoom = newZoom;
+}
+// Zoom Out
+function zoomOut() {
+    const currentZoom = parseFloat(document.documentElement.dataset.sabboleZoom || "1");
+    const newZoom = Math.max(currentZoom - 0.25, 0.5);
+    document.documentElement.dataset.sabboleZoom = newZoom;
+    document.body.style.zoom = newZoom;
+}
+// Reset
+function zoomReset() {
+    document.documentElement.dataset.sabboleZoom = "1";
+    document.body.style.zoom = "1";
+}
 function getVisibleContinueButton() {
 
     // à¤•à¥‡à¤µà¤² Passenger page à¤ªà¤° Continue à¤–à¥‹à¤œà¥‡à¤‚
@@ -4061,6 +4080,12 @@ async function selectJourney() {
   // ✅ Step 6: Wait for loader to disappear before next action
   const loader = document.querySelector("#loaderP");
   if (isLoaderVisible(loader)) return;
+    const rect = classCell.getBoundingClientRect();
+    const isVisible = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+    if (!isVisible) {
+        classCell.scrollIntoView({behavior: "smooth", block: "center", inline: "center"});
+        await waitForScrollEnd();
+    }
 //   const ranges = [
 //     {start: "07:59:00", end: "08:01:00", at: "07:59:59:500"},
 //     {start: "09:59:00", end: "10:01:00", at: "09:59:59:500"},
@@ -4607,7 +4632,7 @@ async function startIrctcLoginFlow() {
             console.log('[SABBOLE FLOW] Already started');
             return;
         }
-
+        // zoomOut();
         loginFlowStarted = true;
         console.log('[SABBOLE FLOW] Login process initialized');
         // STEP 1: English Alert à¤¬à¤‚à¤¦ à¤•à¤°à¤¨à¤¾
@@ -4624,20 +4649,24 @@ async function startIrctcLoginFlow() {
         }
         await randomDelay(1000, 1500);
         // STEP 2: LOGIN / REGISTER à¤¬à¤Ÿà¤¨ à¤¢à¥‚à¤‚à¤¢à¤¨à¤¾
-        
         ipcRenderer.send(
             'sabbole:irctc:status',
             'LOGIN PROCESSING...'
         );
         await loginButton(document.querySelector('app-main-page'));
         await randomDelay(1000, 1500);
-
         // STEP 3: Login form à¤†à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
         // const userInput = await waitForElement("#divMain > app-login input[type='text'][formcontrolname='userid']", 5000);
         // const passInput = document.querySelector("#divMain > app-login input[type='password'][formcontrolname='password']");
 
         const loginContainer = document.querySelector("#divMain > app-login");
         if (!loginContainer) return;
+        const logInBtn = loginContainer.querySelector("button[type='submit'][class='search_btn train_Search train_Search_custom_hover']");
+        if (logInBtn) {
+            await randomDelay(500, 1000);
+            await simulateClick(logInBtn);
+        }
+        await randomDelay(1000, 1500);
         const userInput = loginContainer.querySelector("input[type='text'][formcontrolname='userid']");
         const passInput = loginContainer.querySelector("input[type='password'][formcontrolname='password']");
 
@@ -4684,67 +4713,90 @@ async function startIrctcLoginFlow() {
             console.log('[SABBOLE] Username and password filled successfully.');
             await randomDelay(500, 1000);
             await simulateClick(signInBtn);
-            // SIGN IN à¤•à¥‡ à¤¬à¤¾à¤¦ Login Complete à¤¹à¥‹à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
-            if (!journeyFlowStarted) {
-                journeyFlowStarted = true;
-
-                (async () => {
-                    try {
-                        console.log(
-                            '[SABBOLE LOGIN] Waiting for login completion...'
-                        );
-
-                        const form = await waitForJourneyForm();
-
-                        
-                        if (!form) {
+            const isLoaderVisible = (el) => {
+                if (!el) return false;
+                const style = window.getComputedStyle(el);
+                return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== '0';
+            };
+            const logInChecking = async () => {
+            const loaderP = document.querySelector("#loaderP");
+            if (isLoaderVisible(loaderP)) return setTimeout(async () => await logInChecking(), 250);
+                if(loginContainer.querySelector("div.loginError").innerText != ''){
+                    ipcRenderer.send(
+                        'sabbole:irctc:status',
+                        'LOGIN ERROR...'
+                    );
+                    return false;
+                }
+                if(document.querySelector('div.ui-toast-detail') || findElementByText('div', 'Error!')){
+                    const closeErr = document.querySelector('a.ui-toast-close-icon');
+                    if (closeErr) {
+                        await simulateFastClick(closeErr);
+                    }
+                    ipcRenderer.send(
+                        'sabbole:irctc:status',
+                        'CLIENT IP ISSUE...'
+                    );
+                    return false;
+                }
+                // SIGN IN à¤•à¥‡ à¤¬à¤¾à¤¦ Login Complete à¤¹à¥‹à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
+                if (!journeyFlowStarted) {
+                    journeyFlowStarted = true;
+                    (async () => {
+                        try {
                             console.log(
-                                '[SABBOLE LOGIN] Login wait timed out.'
+                                '[SABBOLE LOGIN] Waiting for login completion...'
+                            );
+
+                            const form = await waitForJourneyForm();
+
+                            
+                            if (!form) {
+                                console.log(
+                                    '[SABBOLE LOGIN] Login wait timed out.'
+                                );
+
+                                ipcRenderer.send(
+                                    'sabbole:irctc:journey-form-timeout'
+                                );
+
+                                journeyFlowStarted = false;
+                                return;
+                            }
+
+                            ipcRenderer.send(
+                                'sabbole:irctc:journey-form-ready'
+                            );
+
+
+                            console.log(
+                                '[SABBOLE LOGIN] Login completed. Notifying Main process.'
+                            );
+
+                            ipcRenderer.send(
+                                'sabbole:irctc:login-complete'
+                            );
+
+                        } catch (error) {
+                            journeyFlowStarted = false;
+
+                            console.error(
+                                '[SABBOLE LOGIN] Error:',
+                                error.message
                             );
 
                             ipcRenderer.send(
                                 'sabbole:irctc:journey-form-timeout'
                             );
-
-                            journeyFlowStarted = false;
-                            return;
                         }
 
-                        ipcRenderer.send(
-                            'sabbole:irctc:journey-form-ready'
-                        );
-
-
-                        console.log(
-                            '[SABBOLE LOGIN] Login completed. Notifying Main process.'
-                        );
-
-                        ipcRenderer.send(
-                            'sabbole:irctc:login-complete'
-                        );
-
-                    } catch (error) {
-                        journeyFlowStarted = false;
-
-                        console.error(
-                            '[SABBOLE LOGIN] Error:',
-                            error.message
-                        );
-
-                        ipcRenderer.send(
-                            'sabbole:irctc:journey-form-timeout'
-                        );
-                    }
-
-                })();
+                    })();
+                }
             }
-
+            await logInChecking();
         } else {
-
             console.log('[SABBOLE] SIGN IN button not available.');
-
             loginFlowStarted = false;
-
             ipcRenderer.send(
                 'sabbole:irctc:journey-form-timeout'
             );
