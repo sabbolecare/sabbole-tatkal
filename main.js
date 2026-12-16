@@ -2226,7 +2226,8 @@ function createMainWindow() {
         center: true,
         show: false,
         roundedCorners: true,
-        backgroundColor: '#101722'
+        transparent: true,
+        backgroundColor: '#00000000'
     }, 'splash.html');
 
     let mainReady = false;
@@ -2409,7 +2410,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
     const workArea = screen.getPrimaryDisplay().workArea;
 
     const windowWidth = 260;
-    const windowHeight = 250;
+    const windowHeight = 215;
 
     // ??? ???? ?? ??? Pair Windows ?????
     const ticketPairs = [...ticketBookingWindows.entries()]
