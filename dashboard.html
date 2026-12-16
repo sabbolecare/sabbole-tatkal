@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
 <title>SABBOLE Tatkal</title>
 
 <style>
@@ -28,10 +28,6 @@
     --muted: #667085;
     --red: #dc2626;
     --hover: #edf1f7;
-}
-
-* {
-    box-sizing: border-box;
 }
 
 *, *::before, *::after {
@@ -316,7 +312,7 @@ function updateClock() {
 
     document.getElementById('clockTime').textContent =
         now.toLocaleTimeString('en-IN', {
-            hour: '2-digit',
+            hour: 'numeric',
             minute: '2-digit',
             second: '2-digit'
         });

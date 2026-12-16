@@ -42,7 +42,8 @@ body {
     box-sizing:border-box;
     overflow:hidden;
 }
-.pair {position:relative;
+.pair {
+    position:relative;
     width:100%;
     margin:auto;
     border:1px solid var(--line);
@@ -245,7 +246,7 @@ select:focus {
             </button>
 
             <button type="button" class="close-btn" id="closeBtn">
-                Ã—
+                X
             </button>
 
         </div>
@@ -338,7 +339,7 @@ select:focus {
             cursor:pointer;
             z-index:2;
         "
-    >Ã—</button>
+    >X</button>
 
     <img
         id="sabbolePaymentQrImage"
@@ -370,7 +371,7 @@ function updatePairClock() {
     const now = new Date();
     $('pairClock').textContent =
         now.toLocaleTimeString('en-US', {
-            hour: '2-digit',
+            hour: 'numeric',
             minute: '2-digit',
             second: '2-digit',
             hour12: true
