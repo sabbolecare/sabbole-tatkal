@@ -1808,8 +1808,6 @@ async function openLoginWindow() {
             show: false,
             title: 'SABBOLE Login',
             autoHideMenuBar: true,
-            transparent: true,
-            backgroundColor: '#00000000',
             webPreferences: {
                 preload: path.join(__dirname, 'preload.js'),
                 nodeIntegration: false,
@@ -2975,7 +2973,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
         height: irctcWindowHeight,
         x: irctcWindowX,
         y: irctcWindowY,
-        // show: false, // Show & Hide Mode
+        show: false, // Show & Hide Mode
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
         webPreferences: {
