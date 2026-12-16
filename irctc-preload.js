@@ -1052,95 +1052,29 @@ function getPaymentGatewayDetails(paymentCode) {
 
     const gatewayMap = {
         // Paytm VPA
-        PAYTMVPAUPI: {
-            category: 'Multiple Payment Service',
-            provider: 'Paytm'
-        },
         PAYTMVPAQR: {
             category: 'Multiple Payment Service',
             provider: 'Paytm'
-        },
-        PAYTMVPAUPIQR: {
-            category: 'Multiple Payment Service',
-            provider: 'Paytm'
-        },
-
-        // Paytm UPI
-        PAYTMUPI: {
-            category: 'BHIM/ UPI/ USSD',
-            provider: 'Paytm UPI'
         },
         PAYTMQR: {
             category: 'BHIM/ UPI/ USSD',
             provider: 'Paytm UPI'
         },
-        PAYTMUPIQR: {
-            category: 'BHIM/ UPI/ USSD',
-            provider: 'Paytm UPI'
-        },
-        PAYTMUPIID: {
-            category: 'BHIM/ UPI/ USSD',
-            provider: 'Paytm UPI'
-        },
-
         // PhonePe
-        PHONEPEUPI: {
-            category: 'Multiple Payment Service',
-            provider: 'PhonePe'
-        },
         PHONEPEQR: {
             category: 'Multiple Payment Service',
             provider: 'PhonePe'
         },
-        PHONEPEUPIQR: {
-            category: 'Multiple Payment Service',
-            provider: 'PhonePe'
-        },
-        PHONEPEUPIID: {
-            category: 'Multiple Payment Service',
-            provider: 'PhonePe'
-        },
-        MOBUPI: {
-            category: 'Multiple Payment Service',
-            provider: 'PhonePe'
-        },
-        MOBUPIID: {
-            category: 'Multiple Payment Service',
-            provider: 'PhonePe'
-        },
-
         // PayU
-        PAYUUPI: {
-            category: 'Multiple Payment Service',
-            provider: 'PayU'
-        },
         PAYUQR: {
             category: 'Multiple Payment Service',
             provider: 'PayU'
         },
-        PAYUUPIQR: {
-            category: 'Multiple Payment Service',
-            provider: 'PayU'
-        },
-
         // IRCTC iPay UPI
-        IRCUPI: {
-            category: 'IRCTC iPay (Credit Card/Debit Card/UPI)',
-            provider: 'IRCTC iPay New'
-        },
         IRCQR: {
             category: 'IRCTC iPay (Credit Card/Debit Card/UPI)',
             provider: 'IRCTC iPay New'
         },
-        IRCUPIQR: {
-            category: 'IRCTC iPay (Credit Card/Debit Card/UPI)',
-            provider: 'IRCTC iPay New'
-        },
-        IRCUPIID: {
-            category: 'IRCTC iPay (Credit Card/Debit Card/UPI)',
-            provider: 'IRCTC iPay New'
-        },
-
         // IRCTC iPay Cards
         IRCTC_DC: {
             category: 'IRCTC iPay (Credit Card/Debit Card/UPI)',
@@ -1178,20 +1112,11 @@ const paymentTestCodes = [
     'PHONEPEQR',
     'PAYUQR',
     'IRCQR',
-    'PAYTMVPAUPIQR',
-    'PAYTMUPIQR',
-    'PAYTMUPIID',
-    'PHONEPEUPIQR',
-    'PAYUUPIQR',
-    'IRCUPIQR',
     'IRCWA',
-    'IRCUPIID',
     'IRCTC_DC',
     'HDFCDB',
     'AMZPAYWAL',
-    'AMZPAYBAL',
-    'PHONEPEUPIID',
-    'MOBUPIID'
+    'AMZPAYBAL'
 ];
 
 for (const code of paymentTestCodes) {
@@ -1251,17 +1176,11 @@ async function selectPreferredPaymentGateway() {
                 navigationState
             );
         }
-
         
         // Primary Paytm à¤¹à¥‹à¤¨à¥‡ à¤ªà¤° à¤µà¤¿à¤¶à¥‡à¤· fallback à¤•à¥à¤°à¤®
         const paytmCodes = [
             'PAYTMQR',
-            'PAYTMVPAQR',
-            'PAYTMUPI',
-            'PAYTMUPIQR',
-            'PAYTMUPIID',
-            'PAYTMVPAUPI',
-            'PAYTMVPAUPIQR'
+            'PAYTMVPAQR'
         ];
 
         const isPaytmPrimary = paytmCodes.includes(primaryCode);
@@ -1270,24 +1189,10 @@ async function selectPreferredPaymentGateway() {
             const paytmFallbackCodes = [
                 'PAYTMQR',
                 'PAYTMVPAQR',
-                'PAYTMUPI',
-                'PAYTMUPIQR',
-                'PAYTMUPIID',
-                'PAYTMVPAUPI',
-                'PAYTMVPAUPIQR',
-
                 // PhonePe
                 'PHONEPEQR',
-                'PHONEPEUPI',
-                'PHONEPEUPIQR',
-                'PHONEPEUPIID',
-                'MOBUPI',
-                'MOBUPIID',
-
                 // PayU
-                'PAYUQR',
-                'PAYUUPI',
-                'PAYUUPIQR'
+                'PAYUQR'
             ];
 
             for (const code of paytmFallbackCodes) {
@@ -2119,7 +2024,7 @@ function startPassengerCountdown() {
     // à¤¤à¥à¤°à¤‚à¤¤ à¤ªà¤¹à¤²à¥€ value Pair à¤®à¥‡à¤‚ à¤­à¥‡à¤œà¥‹
     ipcRenderer.send(
         'sabbole:irctc:status',
-        remainingSeconds + 's - SUBMITTING...'
+        remainingSeconds + 's - PASSENGER SUBMITTING...'
     );
 
     const countdownTimer = setInterval(() => {
@@ -2128,7 +2033,7 @@ function startPassengerCountdown() {
         if (remainingSeconds > 0) {
             ipcRenderer.send(
                 'sabbole:irctc:status',
-                remainingSeconds + 's - SUBMITTING...'
+                remainingSeconds + 's - PASSENGER SUBMITTING...'
             );
 
             console.log(
@@ -3514,6 +3419,10 @@ async function fillJourneyStations(form) {
         'sabbole:irctc:status',
         'SUCCESSFULLY LOGIN...'
     );
+    let lastTxnPopupbtn = document.querySelectorAll('button.btn.btn-primary[type="button"]');
+    if (lastTxnPopupbtn.length > 0 && lastTxnPopupbtn[1]) {
+      await simulateFastClick(lastTxnPopupbtn[1], 'Last Transaction Popup Closed!');
+    }
     if (!form) {
         console.log('[SABBOLE JOURNEY] Journey form not found.');
         return false;
@@ -4700,33 +4609,37 @@ async function startIrctcLoginFlow() {
         }
 
         loginFlowStarted = true;
-        ipcRenderer.send(
-            'sabbole:irctc:status',
-            'LOGIN PROCESSING...'
-        );
         console.log('[SABBOLE FLOW] Login process initialized');
         // STEP 1: English Alert à¤¬à¤‚à¤¦ à¤•à¤°à¤¨à¤¾
         const confirmBtn = Array.from(document.querySelectorAll('button.btn.btn-primary')).find(btn => btn.innerText.trim() === "English");
         if (confirmBtn && getComputedStyle(confirmBtn).display !== "none" && !confirmBtn.disabled) {
             await simulateClick(confirmBtn, '❌ अलर्ट बॉक्स को बंद कर दिया गया।');
             console.log('[SABBOLE] English click sequence dispatched.');
+            ipcRenderer.send(
+                'sabbole:irctc:status',
+                'ALERT BOX CLOSED...'
+            );
         } else {
             console.log('[SABBOLE] English button not found.');
         }
         await randomDelay(1000, 1500);
         // STEP 2: LOGIN / REGISTER à¤¬à¤Ÿà¤¨ à¤¢à¥‚à¤‚à¤¢à¤¨à¤¾
         
+        ipcRenderer.send(
+            'sabbole:irctc:status',
+            'LOGIN PROCESSING...'
+        );
         await loginButton(document.querySelector('app-main-page'));
+        await randomDelay(1000, 1500);
 
         // STEP 3: Login form à¤†à¤¨à¥‡ à¤•à¤¾ à¤‡à¤‚à¤¤à¤œà¤¾à¤°
-        const userInput = await waitForElement(
-            "#divMain > app-login input[type='text'][formcontrolname='userid']",
-            5000
-        );
+        // const userInput = await waitForElement("#divMain > app-login input[type='text'][formcontrolname='userid']", 5000);
+        // const passInput = document.querySelector("#divMain > app-login input[type='password'][formcontrolname='password']");
 
-        const passInput = document.querySelector(
-            "#divMain > app-login input[type='password'][formcontrolname='password']"
-        );
+        const loginContainer = document.querySelector("#divMain > app-login");
+        if (!loginContainer) return;
+        const userInput = loginContainer.querySelector("input[type='text'][formcontrolname='userid']");
+        const passInput = loginContainer.querySelector("input[type='password'][formcontrolname='password']");
 
         if (!userInput || !passInput) {
             console.log('[SABBOLE] Login fields not found.');
@@ -4740,7 +4653,6 @@ async function startIrctcLoginFlow() {
             return;
         }
 
-        await randomDelay(1000, 1500);
         // STEP 4: à¤šà¥à¤¨à¥€ à¤¹à¥à¤ˆ IRCTC ID à¤¸à¥‡ credentials à¤­à¤°à¤¨à¤¾
         const username = bookingData?.irctcProfile?.username || '';
         const password = bookingData?.irctcProfile?.password || '';
@@ -4765,7 +4677,8 @@ async function startIrctcLoginFlow() {
 
         console.log('[SABBOLE] Username and password filled.');
         // STEP 5: SIGN IN à¤¬à¤Ÿà¤¨ à¤•à¥€ à¤‰à¤ªà¤²à¤¬à¥à¤§à¤¤à¤¾ à¤œà¤¾à¤à¤šà¤¨à¤¾
-        const signInBtn = await waitForElement("#divMain app-login button[type='submit'][class='search_btn train_Search train_Search_custom_hover']",);
+        // const signInBtn = await waitForElement("#divMain app-login button[type='submit'][class='search_btn train_Search train_Search_custom_hover']",);
+        const signInBtn = loginContainer.querySelector("button[type='submit'][class='search_btn train_Search train_Search_custom_hover']");
         if (signInBtn && !signInBtn.disabled) {
             console.log('[SABBOLE] SIGN IN button found and enabled.');
             console.log('[SABBOLE] Username and password filled successfully.');
@@ -4972,7 +4885,7 @@ async function checkBookPayButtonReadiness(timeout = 30000) {
 
                 ipcRenderer.send(
                     'sabbole:irctc:status',
-                    'PAYMENT PROCESSING START...'
+                    'PLEASE WAIT...'
                 );
 
                 await simulateClick(button);
@@ -5007,10 +4920,7 @@ function startPaymentGatewayWatcher() {
 
     const paymentWatcher = setInterval(async () => {
 
-        if (
-            window.location.pathname !==
-            '/nget/payment/bkgPaymentOptions'
-        ) {
+        if (window.location.pathname !== '/nget/payment/bkgPaymentOptions') {
             return;
         }
 
@@ -5025,7 +4935,7 @@ function startPaymentGatewayWatcher() {
         ipcRenderer.send('sabbole:irctc:history-started');
         ipcRenderer.send(
             'sabbole:irctc:status',
-            'PLEASE WAIT...'
+            'PAYMENT PROCESSING...'
         );
         await new Promise(resolve => setTimeout(resolve, 500));
         // =======================================
@@ -5448,33 +5358,38 @@ let lastQrCodeDataUrl = '';
 let qrHiddenSent = false;
 
 function sendQrCodeToMain(dataUrl) {
-    if (
-        typeof dataUrl !== 'string' ||
-        !/^data:image\/(png|jpeg|webp);base64,/i.test(dataUrl)
-    ) {
+    if (typeof dataUrl !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/i.test(dataUrl)) {
         return;
     }
 
     if (dataUrl === lastQrCodeDataUrl) return;
 
     lastQrCodeDataUrl = dataUrl;
-    qrHiddenSent = false;
+    qrHiddenSent = true;
 
     ipcRenderer.send('sabbole:irctc:qr-code', {
         dataUrl: dataUrl
     });
 
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'QR CODE SCAN & PAY...'
+    );
     console.log('[SABBOLE QR] QR Code detected and sent.');
 }
 
 function sendQrCodeHidden() {
-    if (qrHiddenSent) return;
+    if (!qrHiddenSent) return;
 
     lastQrCodeDataUrl = '';
-    qrHiddenSent = true;
+    qrHiddenSent = false;
 
     ipcRenderer.send('sabbole:irctc:qr-code-hidden');
 
+    ipcRenderer.send(
+        'sabbole:irctc:status',
+        'PAYMENT VERIFYING...'
+    );
     console.log('[SABBOLE QR] QR Code hidden signal sent.');
 }
 
@@ -5483,19 +5398,13 @@ function sendQrCodeHidden() {
 // ===============================
 
 function detectPaytmQrCode() {
-    const qrImage = document.querySelector(
-        '#ptm-qr img[data-key="qr-code"]'
-    );
-
-    // QR element à¤—à¤¾à¤¯à¤¬ à¤¹à¥‹à¤¨à¥‡ à¤ªà¤° Pair à¤¸à¥‡ à¤­à¥€ QR à¤¹à¤Ÿà¤¾à¤“
+    const qrImage = document.querySelector('#ptm-qr img[data-key="qr-code"]');
     if (!qrImage) {
         sendQrCodeHidden();
         return;
     }
 
     const qrDataUrl = qrImage.getAttribute('src');
-
-    // QR image à¤•à¤¾ src à¤¹à¤Ÿà¤¨à¥‡ à¤ªà¤° Pair à¤¸à¥‡ QR à¤¹à¤Ÿà¤¾à¤“
     if (!qrDataUrl) {
         sendQrCodeHidden();
         return;
@@ -5552,110 +5461,92 @@ let paymentVerifyingStatusSent = false;
 function detectIrctcBookingResult() {
     const currentUrl = location.href;
 
-    const isIrctcBookingPage =
-        currentUrl.startsWith('https://www.irctc.co.in/') &&
-        (
-            currentUrl.includes('booking/train-ticket') ||
-            currentUrl.includes('eticket') ||
-            currentUrl.includes('booking-confirm')
+    const isIrctcBookingPage = currentUrl.startsWith('https://www.irctc.co.in/') && (currentUrl.includes('booking/train-ticket') || currentUrl.includes('eticket') || currentUrl.includes('booking-confirm'));
+
+    if (isIrctcBookingPage) {
+        if (!paymentVerifyingStatusSent) {
+            paymentVerifyingStatusSent = true;
+                ipcRenderer.send(
+                'sabbole:irctc:status',
+                'PNR HITTING...'
+            );
+        }
+        const bodyText = document.body?.innerText || '';
+
+        const bookingSuccess = /Congratulations!\s*,?\s*You have successfully booked a ticket/i.test(bodyText);
+        if (!bookingSuccess) return;
+
+        const pnrMatch = bodyText.match(/PNR\s*:\s*(\d{10})/i);
+
+        if (!pnrMatch) return;
+
+        const pnr = pnrMatch[1];
+
+        // Train Details
+        const trainHeader = document.querySelector('.train-Header');
+        const trainName = trainHeader?.innerText?.split('\n')[0]?.trim() || '';
+
+        // Payment Details Container
+        const containers = Array.from(document.querySelectorAll('.border-all.form-group'));
+
+        const paymentContainer = containers.find(container => /Payment Details/i.test(container.innerText) && /Total Amount/i.test(container.innerText));
+
+        if (!paymentContainer) return;
+
+        const fareRows = Array.from(
+            paymentContainer.querySelectorAll('.line-def')
         );
 
-    if (!isIrctcBookingPage) return;
+        function getAmount(label) {
+            const row = fareRows.find(item => item.querySelector('.pull-left')?.innerText.trim().toLowerCase() === label.toLowerCase());
+            return row?.querySelector('.pull-right')?.innerText.trim() || '';
+        }
 
-    const bodyText = document.body?.innerText || '';
+        const totalAmount = getAmount('Total Amount');
+        const ticketFare = getAmount('Ticket Fare');
 
-    const bookingSuccess =
-        /Congratulations!\s*,?\s*You have successfully booked a ticket/i.test(bodyText);
-    if (!paymentVerifyingStatusSent) {
-        paymentVerifyingStatusSent = true;
+        if (!totalAmount) return;
+
+        // Transaction ID
+        const transactionId = getAmount('Transaction ID');
+
+        const resultKey = `${pnr}_${transactionId}`;
+
+        // Duplicate result à¤°à¥‹à¤•à¤¨à¤¾
+        if (resultKey === lastBookingResultKey) return;
+
+        lastBookingResultKey = resultKey;
+
+        const bookingResult = {
+            bookingSuccess: true,
+            pnr,
+            trainName,
+            transactionId,
+            ticketFare,
+            totalAmount,
+            pageUrl: currentUrl
+        };
+
+        console.log(
+            '[SABBOLE BOOKING] Booking result detected:',
+            bookingResult
+        );
 
         ipcRenderer.send(
-            'sabbole:irctc:status',
-            'PAYMENT VERIFYING...'
+            'sabbole:irctc:booking-result',
+            bookingResult
         );
+    }else{
+        const paymentPage = currentUrl.startsWith('https://www.irctc.co.in/') && (currentUrl.includes('payment/bkgPaymentOptions'));
+        if(paymentPage){
+            if (paymentVerifyingStatusSent) {
+                paymentVerifyingStatusSent = false;
+                ipcRenderer.send(
+                    'sabbole:irctc:payment-failed'
+                );
+            }
+        }
     }
-    if (!bookingSuccess) return;
-
-    // PNR à¤¨à¤¿à¤•à¤¾à¤²à¤¨à¤¾
-    const pnrMatch = bodyText.match(/PNR\s*:\s*(\d{10})/i);
-
-    if (!pnrMatch) return;
-
-    const pnr = pnrMatch[1];
-
-    // PNR à¤®à¤¿à¤²à¤¨à¥‡ à¤ªà¤° Pair Window à¤®à¥‡à¤‚ Status à¤­à¥‡à¤œà¤¨à¤¾
-    ipcRenderer.send(
-        'sabbole:irctc:status',
-        'PNR HITTING...'
-    );
-
-    // Train Details
-    const trainHeader = document.querySelector('.train-Header');
-    const trainName = trainHeader?.innerText
-        ?.split('\n')[0]
-        ?.trim() || '';
-
-    // Payment Details Container
-    const containers = Array.from(
-        document.querySelectorAll('.border-all.form-group')
-    );
-
-    const paymentContainer = containers.find(container =>
-        /Payment Details/i.test(container.innerText) &&
-        /Total Amount/i.test(container.innerText)
-    );
-
-    if (!paymentContainer) return;
-
-    const fareRows = Array.from(
-        paymentContainer.querySelectorAll('.line-def')
-    );
-
-    function getAmount(label) {
-        const row = fareRows.find(item =>
-            item.querySelector('.pull-left')
-                ?.innerText.trim()
-                .toLowerCase() === label.toLowerCase()
-        );
-
-        return row?.querySelector('.pull-right')
-            ?.innerText.trim() || '';
-    }
-
-    const totalAmount = getAmount('Total Amount');
-    const ticketFare = getAmount('Ticket Fare');
-
-    if (!totalAmount) return;
-
-    // Transaction ID
-    const transactionId = getAmount('Transaction ID');
-
-    const resultKey = `${pnr}_${transactionId}`;
-
-    // Duplicate result à¤°à¥‹à¤•à¤¨à¤¾
-    if (resultKey === lastBookingResultKey) return;
-
-    lastBookingResultKey = resultKey;
-
-    const bookingResult = {
-        bookingSuccess: true,
-        pnr,
-        trainName,
-        transactionId,
-        ticketFare,
-        totalAmount,
-        pageUrl: currentUrl
-    };
-
-    console.log(
-        '[SABBOLE BOOKING] Booking result detected:',
-        bookingResult
-    );
-
-    ipcRenderer.send(
-        'sabbole:irctc:booking-result',
-        bookingResult
-    );
 }
 
 // Page à¤ªà¤° à¤¬à¤¦à¤²à¤¾à¤µ à¤¹à¥‹à¤¨à¥‡ à¤ªà¤° booking result check à¤•à¤°à¤¨à¤¾

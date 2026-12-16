@@ -1,6 +1,6 @@
 {
   "name": "sabbole",
-  "version": "1.0.35",
+  "version": "1.0.36",
   "description": "SABBOLE Software",
   "author": "SABBOLE",
   "main": "main.js",
@@ -15,6 +15,7 @@
   "build": {
     "appId": "com.sabbole.mysoftware",
     "productName": "SABBOLE",
+    "artifactName": "SABBOLE-Setup-${version}.${ext}",
     "directories": {
       "output": "dist"
     },

@@ -24,12 +24,6 @@ $exe = Join-Path $dist "SABBOLE-Setup-$version.exe"
 $blockmap = "$exe.blockmap"
 $yml = Join-Path $dist "latest.yml"
 
-foreach ($file in @($exe, $blockmap, $yml)) {
-    if (!(Test-Path $file)) {
-        throw "Required release file missing: $file"
-    }
-}
-
 Write-Host "Creating installer build..." -ForegroundColor Yellow
 npm.cmd run build
 

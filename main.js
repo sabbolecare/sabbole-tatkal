@@ -3004,23 +3004,23 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
 
         // Countdown ?? ????? ????? status messages ?????
         const isPassengerCountdown =
-            /^\d+s - PASSENGER PAGE SUBMITTING\.\.\.$/.test(message);
+            /^\d+s - PASSENGER SUBMITTING\.\.\.$/.test(message);
 
         if (
             owner.passengerCountdownActive &&
             !isPassengerCountdown &&
-            message !== 'please wait...'
+            message !== 'PLEASE WAIT...'
         ) {
             return;
         }
 
         // Countdown ????
-        if (message.startsWith('45s - PASSENGER PAGE SUBMITTING')) {
+        if (message.startsWith('45s - PASSENGER SUBMITTING')) {
             owner.passengerCountdownActive = true;
         }
 
         // Countdown ????
-        if (message === 'please wait...') {
+        if (message === 'PLEASE WAIT...') {
             owner.passengerCountdownActive = false;
         }
 
@@ -3078,15 +3078,45 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
         // IRCTC LIVE BOOKING DATA - SAME PAIR
         // ===============================
 
+        
         if (channel === 'sabbole:irctc:live-data') {
             const owner = ticketBookingWindows.get(pairWindowId);
 
-            if (!owner?.window || owner.window.isDestroyed()) {
+            if (
+                !owner?.window ||
+                owner.window.isDestroyed() ||
+                owner.ticketId !== ticketId
+            ) {
                 return;
             }
 
             if (!details || typeof details !== 'object') {
                 return;
+            }
+
+            // Payment page ka Fare History mein save karo
+            if (
+                details.source === 'payment' &&
+                typeof details.totalFare === 'string' &&
+                details.totalFare.trim()
+            ) {
+                const history = readBookingHistory();
+
+                const record = history.find(
+                    item => item.pairWindowId === pairWindowId
+                );
+
+                if (record && record.status !== 'SUCCESS') {
+                    record.fare = details.totalFare.trim();
+                    record.updatedAt = new Date().toISOString();
+
+                    saveBookingHistory(history);
+
+                    console.log(
+                        '[SABBOLE HISTORY] Fare saved:',
+                        record.fare
+                    );
+                }
             }
 
             owner.window.webContents.send(
@@ -3096,6 +3126,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
 
             return;
         }
+
         // ===============================
         // BOOKING HISTORY - PAYMENT PAGE
         // ===============================
@@ -3123,6 +3154,38 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
         }
 
         
+        // =====================================
+        // PAYMENT FAILED - BOOKING HISTORY
+        // =====================================
+
+        if (channel === 'sabbole:irctc:payment-failed') {
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (
+                !owner ||
+                owner.ticketId !== ticketId ||
+                owner.bookingSuccessReceived
+            ) {
+                console.log(
+                    '[SABBOLE HISTORY] Payment failure ignored: invalid Pair or booking already successful.'
+                );
+                return;
+            }
+
+            const updated = updateBookingHistory(
+                pairWindowId,
+                'FAILED'
+            );
+            sendPairIrctcStatus('PAYMENT FAILED...');
+            console.log(
+                '[SABBOLE HISTORY] Payment failed:',
+                updated ? 'FAILED saved' : 'History entry not found',
+                pairWindowId
+            );
+
+            return;
+        }
+
         // =======================================
         // LOGIN COMPLETE ? LOAD JOURNEY DETAILS
         // =======================================
@@ -3496,7 +3559,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
 
     try {
         // newWindow.webContents.openDevTools({ mode: 'detach' });
-        await newWindow.loadURL('https://www.irctc.co.in/');
+        await newWindow.loadURL('https://www.irctc.co.in/');//https://api64.ipify.org
     } catch (error) {
         if (!newWindow.isDestroyed()) {
             newWindow.destroy();
@@ -5480,7 +5543,9 @@ ipcMain.handle('sabbole:update:install', () => {
 ipcMain.handle('sabbole:get-version', () => {
     return app.getVersion();
 });
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+    console.log('[SABBOLE VERSION] Electron:', process.versions.electron);
+    console.log('[SABBOLE VERSION] Chromium:', process.versions.chrome);
     createTray();
     createMainWindow();
 

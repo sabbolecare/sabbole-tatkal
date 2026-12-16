@@ -1,4 +1,4 @@
-
+﻿
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -64,7 +64,7 @@ body {
     -webkit-app-region: drag;
 }
 
-/* Buttons पर Drag Disable */
+/* Buttons à¤ªà¤° Drag Disable */
 .top button {
     -webkit-app-region: no-drag;
 }
@@ -246,7 +246,7 @@ select:focus {
             </button>
 
             <button type="button" class="close-btn" id="closeBtn">
-                ×
+                Ã—
             </button>
 
         </div>
@@ -339,7 +339,7 @@ select:focus {
             cursor:pointer;
             z-index:2;
         "
-    >×</button>
+    >Ã—</button>
 
     <img
         id="sabbolePaymentQrImage"
@@ -404,15 +404,29 @@ function setStatus(message, error = false) {
 
 function setPairStatus(message) {
     $('pairStatus').textContent = message;
-    $('pairStatus').style.color = '#dcecff';
-    $('pairStatus').style.background = '#18385d';
+
+    const yellow = /PAYMENT PROCESSING|QR CODE SCAN & PAY/i.test(message);
+    const purple = /PAYMENT VERIFYING/i.test(message);
+    const failed = /PAYMENT FAILED|NO SEAT AVAILABLE/i.test(message);
+
+    $('pairStatus').style.color =
+        yellow ? '#5c4500' :
+        purple ? '#e4c9ff' :
+        failed ? '#ff9da5' :
+        '#dcecff';
+
+    $('pairStatus').style.background =
+        yellow ? '#fff0a6' :
+        purple ? '#493064' :
+        failed ? '#4a1d27' :
+        '#18385d';
 }
 // ===============================
 // LIVE IRCTC STATUS FROM MAIN
 // ===============================
 window.sabbole.onIrctcStatus(message => {
 
-    // Booking successful होने के बाद पुराना status ignore करें
+    // Booking successful à¤¹à¥‹à¤¨à¥‡ à¤•à¥‡ à¤¬à¤¾à¤¦ à¤ªà¥à¤°à¤¾à¤¨à¤¾ status ignore à¤•à¤°à¥‡à¤‚
     if (bookingResultReceived) return;
 
     setPairStatus(message);
@@ -475,17 +489,13 @@ window.sabbole.onBookingResult(data => {
         clearInterval(pairClockInterval);
         pairClockInterval = null;
     }
-    // PNR और Success Message
-    setStatus(
-        'Booked By SABBOLE | PNR: ' + data.pnr
-    );
+    // PNR à¤”à¤° Success Message
+    setStatus('BOOKED BY SABBOLE | PNR: ' + data.pnr);
+    $('pairStatus').style.color = '#b8ffc5';
+    $('pairStatus').style.background = '#14532d';
 
     // Total Fare
-    $('totalFare').textContent =
-        'FARE: ' + (data.totalAmount || '-');
-
-    setStatus('BOOKED SUCCESSFULLY | PNR: ' + data.pnr);
-
+    $('totalFare').textContent = 'FARE: ' + (data.totalAmount || '-');
     console.log(
         '[SABBOLE BOOKING] PNR and Fare received:',
         data
@@ -505,10 +515,10 @@ window.sabbole.onNoSeatAvailable(data => {
         return;
     }
 
-    // पुराने IRCTC Status को रोकें
+    // à¤ªà¥à¤°à¤¾à¤¨à¥‡ IRCTC Status à¤•à¥‹ à¤°à¥‹à¤•à¥‡à¤‚
     bookingResultReceived = true;
 
-    // Pair Status में संदेश दिखाएँ
+    // Pair Status à¤®à¥‡à¤‚ à¤¸à¤‚à¤¦à¥‡à¤¶ à¤¦à¤¿à¤–à¤¾à¤à¤
     $('totalFare').textContent = 'FARE: -';
 
     setStatus('No seat available!', true);
@@ -705,7 +715,7 @@ async function loadTicket(data) {
 
         currentTicketId = ticketId;
         bookingResultReceived = false;
-        // पुराने Booking Result को Reset करें
+        // à¤ªà¥à¤°à¤¾à¤¨à¥‡ Booking Result à¤•à¥‹ Reset à¤•à¤°à¥‡à¤‚
         $('totalFare').textContent = 'FARE: -';
         setPairStatus('READY - STANDBY');
         currentPairNumber = data?.pairNumber || 1;
@@ -720,7 +730,7 @@ async function loadTicket(data) {
 
         await loadProfiles();
 
-        // Main process द्वारा निर्धारित IRCTC ID
+        // Main process à¤¦à¥à¤µà¤¾à¤°à¤¾ à¤¨à¤¿à¤°à¥à¤§à¤¾à¤°à¤¿à¤¤ IRCTC ID
         currentSelectedIrctcId = data?.selectedIrctcId || '';
         $('irctcProfileId').value = currentSelectedIrctcId;
 
@@ -870,7 +880,7 @@ $('pairBtn').addEventListener('click', async () => {
 
         await window.sabbole.openTicketBooking(currentTicketId);
 
-        setStatus('Next Pair Open.');
+        // setStatus('Next Pair Open.');
 
     } catch (error) {
         setStatus(error.message || 'Unable to open Pair Window.', true);
@@ -903,7 +913,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const qrImage = document.getElementById('sabbolePaymentQrImage');
     const closeButton = document.getElementById('sabboleClosePaymentQr');
 
-    // Main process से QR Code receive करना
+    // Main process à¤¸à¥‡ QR Code receive à¤•à¤°à¤¨à¤¾
     if (window.sabbole?.onPaymentQrCode) {
 
         window.sabbole.onPaymentQrCode((data) => {
@@ -916,7 +926,7 @@ document.addEventListener('DOMContentLoaded', () => {
             console.log('[SABBOLE QR] Payment QR received:', data.ticketId);
         });
     }
-    // Gateway से QR हटने पर Pair Window में भी QR हटाएँ
+    // Gateway à¤¸à¥‡ QR à¤¹à¤Ÿà¤¨à¥‡ à¤ªà¤° Pair Window à¤®à¥‡à¤‚ à¤­à¥€ QR à¤¹à¤Ÿà¤¾à¤à¤
     if (window.sabbole?.onPaymentQrCodeHidden) {
 
         window.sabbole.onPaymentQrCodeHidden((data) => {
@@ -932,7 +942,7 @@ document.addEventListener('DOMContentLoaded', () => {
             );
         });
     }
-    // QR popup बंद करना
+    // QR popup à¤¬à¤‚à¤¦ à¤•à¤°à¤¨à¤¾
     closeButton.addEventListener('click', () => {
         qrBox.style.display = 'none';
         qrImage.src = '';
@@ -943,3 +953,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
 </body>
 </html>
+
+
