@@ -1808,7 +1808,8 @@ async function openLoginWindow() {
             show: false,
             title: 'SABBOLE Login',
             autoHideMenuBar: true,
-            backgroundColor: '#0b1019',
+            transparent: true,
+            backgroundColor: '#00000000',
             webPreferences: {
                 preload: path.join(__dirname, 'preload.js'),
                 nodeIntegration: false,
@@ -2256,6 +2257,8 @@ function createMainWindow() {
         maximizable: false,
         minimizable: true,
         roundedCorners: true,
+        transparent: true,
+        backgroundColor: '#00000000',
         x: workArea.x + workArea.width - windowWidth,
         y: workArea.y + workArea.height - windowHeight,
 
@@ -5334,7 +5337,8 @@ function openUpdatePrompt(info) {
         maximizable: false,
         frame: false,
         roundedCorners: true,
-        backgroundColor: '#101722',
+        transparent: true,
+        backgroundColor: '#00000000',
         show: false,
 
         webPreferences: {

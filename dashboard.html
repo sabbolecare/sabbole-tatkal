@@ -33,18 +33,25 @@
 *, *::before, *::after {
     box-sizing:border-box;
 }
-body {
-    margin:0;
-    padding:0;
-    background:transparent;
-    color:var(--text);
-    font:11px 'Segoe UI',Arial,sans-serif;
-    box-sizing:border-box;
-    overflow:hidden;
+html {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border-radius: 15px;
+    overflow: hidden;
 }
 
-.toolbar {
+body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
     border-radius: 15px;
+    color: var(--text);
+    font: 11px 'Segoe UI',Arial,sans-serif;
     overflow: hidden;
 }
 .toolbar {
@@ -57,7 +64,9 @@ body {
     gap: 7px;
     padding: 7px 10px;
     border: 1px solid var(--line);
+    border-radius: 15px;
     background: var(--panel);
+    overflow: hidden;
 }
 
 .brand {

@@ -3465,7 +3465,7 @@ async function fillJourneyStations(form) {
             } else {
                 console.warn("[SABBOLE] From station suggestion not found:", fromStation);
             }
-            await waitUntil(() => fromInput.value >= fromStation);
+            // await waitUntil(() => fromInput.value >= fromStation);
             if(fromInput.value.length === (fromStation?.length ?? 0)){
                 await fromTrying();
             }else{
@@ -3512,7 +3512,7 @@ async function fillJourneyStations(form) {
                 await simulateClick(toOption);
                 await randomDelay(500, 800);
             }
-            await waitUntil(() => toInput.value >= toStation);
+            // await waitUntil(() => toInput.value >= toStation);
             if(toInput.value.length === (toStation?.length ?? 0)){
                 await toTrying();
             }else{
