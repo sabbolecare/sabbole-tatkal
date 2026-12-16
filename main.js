@@ -2972,7 +2972,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
         height: irctcWindowHeight,
         x: irctcWindowX,
         y: irctcWindowY,
-        show: false, // Show & Hide Mode
+        // show: false, // Show & Hide Mode
         title: 'SABBOLE - IRCTC Booking',
         autoHideMenuBar: true,
         webPreferences: {
