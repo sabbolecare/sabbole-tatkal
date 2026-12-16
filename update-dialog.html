@@ -8,75 +8,49 @@
 <title>SABBOLE Update</title>
 
 <style>
-* {
-    box-sizing: border-box;
+:root {
+    color-scheme: dark;
+    --bg:#090d15;
+    --panel:#111a29;
+    --line:#26364d;
+    --text:#edf4ff;
+    --muted:#94a6bf;
+    --input:#18263b;
 }
 
-html, body {
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    overflow: hidden;
+:root[data-theme="light"] {
+    color-scheme:light;
+    --bg:#edf2f8;
+    --panel:#fff;
+    --line:#d5deea;
+    --text:#202938;
+    --muted:#64748b;
+    --input:#f5f7fb;
+}
+
+*, *::before, *::after {
+    box-sizing:border-box;
 }
 
 body {
-    background: #101722;
-    color: #ffffff;
-    font-family: 'Segoe UI', Arial, sans-serif;
-    padding: 15px;
-}
-
-.header {
-    height: 35px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    -webkit-app-region: drag;
-}
-
-.brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 1px;
-}
-
-.brand img {
-    width: 27px;
-    height: 27px;
-    object-fit: contain;
-    border-radius: 6px;
-}
-
-.close-btn {
-    flex: 0 0 30px;
-    width: 30px;
-    min-width: 30px;
-    max-width: 30px;
-    height: 30px;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    border-radius: 7px;
-    background: #293548;
-    color: white;
-    font-size: 20px;
-    cursor: pointer;
-    line-height: 1;
-    -webkit-app-region: no-drag;
-}
-
-.close-btn:hover {
-    background: #dc2626;
+    margin:0;
+    padding:0;
+    width:100%;
+    min-width:0;
+    background:transparent;
+    color:var(--text);
+    font-family:Arial,sans-serif;
+    box-sizing:border-box;
+    overflow:hidden;
 }
 
 .container {
+    width:100%;
+    background:var(--panel);
     text-align: center;
-    padding: 12px 12px 5px;
+    padding: 20px;
+    border:1px solid var(--line);
+    border-radius:15px;
 }
 
 .logo {
@@ -183,16 +157,6 @@ button:disabled {
 </head>
 
 <body>
-
-<div class="header">
-    <div class="brand">
-        <img src="./icons/sabbole.ico" alt="SABBOLE">
-        <span>SABBOLE UPDATE</span>
-    </div>
-
-    <button class="close-btn" id="closeUpdate" title="Close">×</button>
-</div>
-
 <div class="container">
 
     <div class="logo">
@@ -228,7 +192,6 @@ button:disabled {
 <script>
 const updateNow = document.getElementById('updateNow');
 const updateLater = document.getElementById('updateLater');
-const closeUpdate = document.getElementById('closeUpdate');
 
 const statusText = document.getElementById('status');
 const progressContainer = document.getElementById('progressContainer');
@@ -242,7 +205,6 @@ window.sabboleUpdate.onPromptInfo((data) => {
 async function startUpdate() {
     updateNow.disabled = true;
     updateLater.disabled = true;
-    closeUpdate.disabled = true;
 
     statusText.textContent = 'Starting update download...';
     progressContainer.style.display = 'block';
@@ -253,7 +215,6 @@ async function startUpdate() {
         statusText.textContent = 'Update failed: ' + error.message;
         updateNow.disabled = false;
         updateLater.disabled = false;
-        closeUpdate.disabled = false;
     }
 }
 
@@ -263,9 +224,6 @@ updateLater.addEventListener('click', () => {
     window.close();
 });
 
-closeUpdate.addEventListener('click', () => {
-    window.close();
-});
 
 window.sabboleUpdate.onStatus((data) => {
     if (data.status === 'progress') {
@@ -284,7 +242,6 @@ window.sabboleUpdate.onStatus((data) => {
         statusText.textContent = 'Update failed: ' + data.message;
         updateNow.disabled = false;
         updateLater.disabled = false;
-        closeUpdate.disabled = false;
     }
 });
 </script>
