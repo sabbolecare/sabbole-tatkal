@@ -36,7 +36,117 @@ let passengerObserver = null;
 let confirmationStop = false;
 let passengerSubmitRetryRunning = false;
 let passengerRouteWatcher = null;
-// Screen size ke hisaab se visible Continue button dhoondhna
+
+(function () {
+    'use strict';
+    if (window.GOD_STEALTH_FINAL) return;
+    window.GOD_STEALTH_FINAL = true;
+    // console.log('%c GOD STEALTH + ORIGINAL MUTATION LISTENER 2025 → TU AB INVINCIBLE HAI! ', 'background:#000;color:#0ff;font-size:20px;padding:10px;font-weight:bold');
+    // ==================================================================
+    // 1. TERA FULL STEALTH FUNCTION (bilkul waise hi)
+    // ==================================================================
+    function activateFullStealth() {
+        Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true });
+        if (!window.chrome) {
+            window.chrome = {
+                runtime: { connect: () => ({}), sendMessage: () => Promise.resolve({}), onConnect: { addListener: () => {} }, onMessage: { addListener: () => {} } },
+                loadTimes: () => ({ firstPaintTime: Date.now() - Math.random() * 5000, requestTime: Date.now() - Math.random() * 10000 }),
+                csi: () => ({ onloadT: Date.now() - Math.random() * 3000, pageT: Date.now() - Math.random() * 2000 }),
+                app: {}
+            };
+        }
+        // Sab automation flags kill
+        ['__webdriver', 'webdriver', '__webdriver_function', '__webdriver_script', '__webdriver_evaluate', '__webdriver_unwrapped', 'callPhantom', '_phantom', '__nightmare', '_selenium', 'domAutomation', 'domAutomationController'].forEach(f => {
+            delete navigator[f]; delete window[f];
+        });
+        Object.defineProperty(navigator, 'plugins', { get: () => {
+            const p = []; for (let i = 0; i < 6; i++) p.push({ name: `Plugin ${i+1}`, filename: `plugin${i+1}.dll`, description: `Desc ${i+1}` });
+            return p;
+        }, configurable: true });
+        Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en', 'hi-IN'], configurable: true });
+        Object.defineProperty(navigator, 'permissions', { get: () => ({ query: () => Promise.resolve({ state: 'granted', onchange: null }) }), configurable: true });
+        const origLog = console.log;
+        console.log = function (...args) {
+            if (args[0] && typeof args[0] === 'string' && /automation|bot|webdriver|stealth/i.test(args[0])) return;
+            origLog.apply(console, args);
+        };
+        const origNow = performance.now;
+        performance.now = () => origNow.call(performance) + (Math.random() * 10 - 5);
+    }
+    activateFullStealth();
+    // ==================================================================
+    // 2. ORIGINAL mutation-listener.js EXACT BEHAVIOUR (jo tune di thi)
+    // ==================================================================
+    window.__webdriver_attribute = function(json) {
+        // Ye function bahar se call hoga ya console mein dikhega
+        // Real undetected-chromedriver mein ye Python ko bhejta hai, yahan hum log kar denge
+        console.log('%c[Original Mutation Listener] Attribute Changed →', 'color:#0f0;font-weight:bold', JSON.parse(json));
+    };
+    (function () {
+        const observer = new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                if (mutation.type === 'attributes') {
+                    if (mutation.attributeName === "data-__webdriver_id") {
+                        break;
+                    }
+                    const curr = mutation.target.getAttribute(mutation.attributeName);
+                    let id = mutation.target.dataset.__webdriver_id;
+                    if (!id) {
+                        id = Math.random().toString(36).substring(2) + Date.now().toString(36);
+                        mutation.target.dataset.__webdriver_id = id;
+                    }
+                    const json = JSON.stringify({
+                        'target': id,
+                        'name': mutation.attributeName,
+                        'value': curr,
+                        'oldValue': mutation.oldValue
+                    });
+                    // Exact original behaviour
+                    __webdriver_attribute(json);
+                }
+            }
+        });
+        observer.observe(document, {
+            attributes: true,
+            attributeOldValue: true,
+            characterData: true,
+            characterDataOldValue: true,
+            childList: true,
+            subtree: true
+        });
+        console.log('%c ORIGINAL mutation-listener.js SUCCESSFULLY INJECTED (Exact undetected-chromedriver style)', 'color:#ff0;background:#000;padding:5px;font-weight:bold');
+    })();
+    // ==================================================================
+    // 3. Extra GOD Level Protections (Canvas, WebGL, CDC)
+    // ==================================================================
+    const blockFP = () => {
+        const orig = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function () {
+            if (arguments[0] === 'webgl' || arguments[0] === 'webgl2') return null;
+            const ctx = orig.apply(this, arguments);
+            if (ctx && ctx.getImageData) {
+                const old = ctx.getImageData;
+                ctx.getImageData = function () {
+                    const data = old.apply(this, arguments);
+                    for (let i = 0; i < data.data.length; i += 4) data.data[i] += Math.floor(Math.random() * 9) - 4;
+                    return data;
+                };
+            }
+            return ctx;
+        };
+    };
+    blockFP();
+    delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+    delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+    delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+    // ==================================================================
+    // FINAL MESSAGE
+    // ==================================================================
+    setTimeout(() => {
+        console.log('%c GOD STEALTH 2025 + ORIGINAL MUTATION LISTENER → FULLY ACTIVE! TICKET 100% PAKKA ', 'background:#0f0;color:#000;font-size:24px;padding:15px;font-weight:bold');
+    }, 3000);
+})();
+
 function findElementByText(tagName, searchText) {
     const target = String(searchText || '').trim().toLowerCase();
 
@@ -794,6 +904,8 @@ function zoomReset() {
     document.documentElement.dataset.sabboleZoom = "1";
     document.body.style.zoom = "1";
 }
+
+// Screen size ke hisaab se visible Continue button dhoondhna
 function getVisibleContinueButton() {
 
     // à¤•à¥‡à¤µà¤² Passenger page à¤ªà¤° Continue à¤–à¥‹à¤œà¥‡à¤‚
@@ -4661,12 +4773,12 @@ async function startIrctcLoginFlow() {
 
         const loginContainer = document.querySelector("#divMain > app-login");
         if (!loginContainer) return;
-        const logInBtn = loginContainer.querySelector("button[type='submit'][class='search_btn train_Search train_Search_custom_hover']");
-        if (logInBtn) {
-            await randomDelay(500, 1000);
-            await simulateClick(logInBtn);
-        }
-        await randomDelay(1000, 1500);
+        // const logInBtn = loginContainer.querySelector("button[type='submit'][class='search_btn train_Search train_Search_custom_hover']");
+        // if (logInBtn) {
+        //     await randomDelay(500, 1000);
+        //     await simulateClick(logInBtn);
+        // }
+        // await randomDelay(1000, 1500);
         const userInput = loginContainer.querySelector("input[type='text'][formcontrolname='userid']");
         const passInput = loginContainer.querySelector("input[type='password'][formcontrolname='password']");
 
@@ -4721,13 +4833,6 @@ async function startIrctcLoginFlow() {
             const logInChecking = async () => {
             const loaderP = document.querySelector("#loaderP");
             if (isLoaderVisible(loaderP)) return setTimeout(async () => await logInChecking(), 250);
-                if(loginContainer.querySelector("div.loginError").innerText != ''){
-                    ipcRenderer.send(
-                        'sabbole:irctc:status',
-                        'LOGIN ERROR...'
-                    );
-                    return false;
-                }
                 if(document.querySelector('div.ui-toast-detail') || findElementByText('div', 'Error!')){
                     const closeErr = document.querySelector('a.ui-toast-close-icon');
                     if (closeErr) {
@@ -4736,6 +4841,13 @@ async function startIrctcLoginFlow() {
                     ipcRenderer.send(
                         'sabbole:irctc:status',
                         'CLIENT IP ISSUE...'
+                    );
+                    return false;
+                }
+                if(loginContainer.querySelector("div.loginError").innerText != ''){
+                    ipcRenderer.send(
+                        'sabbole:irctc:status',
+                        'LOGIN ERROR...'
                     );
                     return false;
                 }

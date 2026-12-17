@@ -6,6 +6,90 @@ const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const os = require('os');
 const { autoUpdater } = require('electron-updater');
+
+
+// =========================================
+// SABBOLE PAGE-WORLD STEALTH (Original Selenium style)
+// =========================================
+const SABBOLE_STEALTH_SCRIPT = `
+    (function () {
+        if (window.__SABBOLE_STEALTH_INJECTED__) return;
+        window.__SABBOLE_STEALTH_INJECTED__ = true;
+        // 1. Original Selenium-style stealth
+        try {
+            Object.defineProperty(navigator, 'webdriver', {
+                get: () => false,
+                configurable: true
+            });
+        } catch (e) {}
+        try {
+            Object.defineProperty(navigator, 'plugins', {
+                get: () => [{ name: 'Chrome PDF Viewer' }],
+                configurable: true
+            });
+        } catch (e) {}
+        try {
+            Object.defineProperty(navigator, 'languages', {
+                get: () => ['en-US', 'en'],
+                configurable: true
+            });
+        } catch (e) {}
+        // CDC leftovers (original)
+        try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array; } catch (e) {}
+        try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise; } catch (e) {}
+        try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol; } catch (e) {}
+        // Extra common automation flags
+        ['__webdriver', 'webdriver', '__webdriver_evaluate', '__webdriver_script',
+        '__webdriver_unwrapped', 'callPhantom', '_phantom', '__nightmare',
+        '_selenium', 'domAutomation', 'domAutomationController'].forEach(function (f) {
+            try { delete navigator[f]; } catch (e) {}
+            try { delete window[f]; } catch (e) {}
+        });
+        // 2. Original Mutation Listener (exact behaviour)
+        window.__webdriver_attribute = function (json) {
+            // Debug ke liye (production mein hata sakte ho)
+            // console.log('[SABBOLE Mutation]', JSON.parse(json));
+        };
+        try {
+            const observer = new MutationObserver(function (mutations) {
+                for (const mutation of mutations) {
+                    if (mutation.type === 'attributes') {
+                        if (mutation.attributeName === 'data-__webdriver_id') {
+                            break;
+                        }
+                        const curr = mutation.target.getAttribute(mutation.attributeName);
+                        let id = mutation.target.dataset.__webdriver_id;
+                        if (!id) {
+                            id = Math.random().toString(36).substring(2) + Date.now().toString(36);
+                            mutation.target.dataset.__webdriver_id = id;
+                        }
+                        const json = JSON.stringify({
+                            target: id,
+                            name: mutation.attributeName,
+                            value: curr,
+                            oldValue: mutation.oldValue
+                        });
+                        if (window.__webdriver_attribute) {
+                            window.__webdriver_attribute(json);
+                        }
+                    }
+                }
+            });
+            observer.observe(document, {
+                attributes: true,
+                attributeOldValue: true,
+                characterData: true,
+                characterDataOldValue: true,
+                childList: true,
+                subtree: true
+            });
+            console.log('%c[SABBOLE] Original Stealth + Mutation Listener injected (page world)', 'color: lime; font-weight: bold');
+        } catch (e) {
+            console.error('[SABBOLE] Mutation Listener error:', e);
+        }
+    })();
+`;
+
 // =======================================
 // SABBOLE STARTUP UPDATE LOGGER
 // =======================================
@@ -2998,9 +3082,39 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
             backgroundThrottling: false
         }
     });
-
     irctcBookingWindows.set(pairWindowId, newWindow);
     irctcWindowSlots.set(pairWindowId, slotIndex);
+
+
+
+
+    // =========================================
+    // STEALTH INJECT (page world)
+    // =========================================
+    async function injectSabboleStealth(win) {
+    if (!win || win.isDestroyed()) return;
+        try {
+            await win.webContents.executeJavaScript(SABBOLE_STEALTH_SCRIPT, true);
+        } catch (error) {
+            console.error('[SABBOLE STEALTH] Inject error:', error.message);
+        }
+    }
+    // Pehli load + SPA navigation pe inject
+    newWindow.webContents.on('did-finish-load', () => {
+        injectSabboleStealth(newWindow);
+    });
+
+    newWindow.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+        if (isMainFrame) {
+            injectSabboleStealth(newWindow);
+        }
+    });
+    // Turant bhi ek baar try (agar page already ready ho)
+    injectSabboleStealth(newWindow);
+
+
+
+
     // =====================================
     // AUTOMATIC COMBINED PAIR WARM-UP
     // =====================================
@@ -4396,6 +4510,95 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                 timeout: 120000
             });
         }
+
+
+
+        // =========================================
+        // SABBOLE STEALTH INJECTION
+        // =========================================
+        await page.evaluateOnNewDocument(() => {
+            // 1. webdriver flag hide
+            Object.defineProperty(navigator, 'webdriver', {
+                get: () => false,
+            });
+
+            // 2. plugins
+            Object.defineProperty(navigator, 'plugins', {
+                get: () => [{ name: 'Chrome PDF Viewer' }],
+            });
+
+            // 3. languages
+            Object.defineProperty(navigator, 'languages', {
+                get: () => ['en-US', 'en'],
+            });
+
+            // 4. CDC leftovers remove (common detection)
+            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+        });
+
+        // Mutation Listener (tumhare original Java code jaisa)
+        await page.evaluateOnNewDocument(() => {
+            (function () {
+                const observer = new MutationObserver((mutations) => {
+                    for (const mutation of mutations) {
+                        if (mutation.type === 'attributes') {
+                            if (mutation.attributeName === 'data-__webdriver_id') continue;
+
+                            let id = mutation.target.dataset.__webdriver_id;
+                            if (!id) {
+                                id = Math.random().toString(36).substring(2) + Date.now().toString(36);
+                                mutation.target.dataset.__webdriver_id = id;
+                            }
+
+                            const json = JSON.stringify({
+                                target: id,
+                                name: mutation.attributeName,
+                                value: mutation.target.getAttribute(mutation.attributeName),
+                                oldValue: mutation.oldValue,
+                            });
+
+                            if (window.__webdriver_attribute) {
+                                window.__webdriver_attribute(json);
+                            } else {
+                                // console.log('Attribute change:', json); // debug ke liye
+                            }
+                        }
+                    }
+                });
+
+                observer.observe(document, {
+                    attributes: true,
+                    attributeOldValue: true,
+                    characterData: true,
+                    characterDataOldValue: true,
+                    childList: true,
+                    subtree: true,
+                });
+
+                console.log('%c[SABBOLE] Mutation Listener + Stealth Active', 'color: lime; font-size: 13px');
+            })();
+        });
+
+        // Current page pe bhi turant apply karo (kyunki evaluateOnNewDocument sirf future documents pe lagta hai)
+        await page.evaluate(() => {
+            Object.defineProperty(navigator, 'webdriver', {
+                get: () => false,
+            });
+            Object.defineProperty(navigator, 'plugins', {
+                get: () => [{ name: 'Chrome PDF Viewer' }],
+            });
+            Object.defineProperty(navigator, 'languages', {
+                get: () => ['en-US', 'en'],
+            });
+            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+        });
+
+
+
 
         console.log(
             '[SABBOLE CHROME] Selected Chrome Page:',
