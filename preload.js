@@ -84,6 +84,12 @@ contextBridge.exposeInMainWorld('sabbole', {
             );
         };
     },
+    onPremiumFareLimit: callback => {
+        const listener = (_event, data) => callback(data);
+        ipcRenderer.on('sabbole:pair:premium-fare-limit', listener);
+        return () => ipcRenderer.removeListener('sabbole:pair:premium-fare-limit', listener);
+    },
+    continuePremiumFareLimit: () => ipcRenderer.invoke('sabbole:pair:premium-fare-limit:continue'),
     onPaymentQrCode: callback => {
         const listener = (_event, data) => callback(data);
 
@@ -183,6 +189,7 @@ contextBridge.exposeInMainWorld('sabboleProxies', {
 contextBridge.exposeInMainWorld('sabboleTickets', {
     list: () => ipcRenderer.invoke('sabbole:tickets:list'),
     get: id => ipcRenderer.invoke('sabbole:tickets:get', id),
+    getForBooking: id => ipcRenderer.invoke('sabbole:tickets:get-for-booking', id),
     save: data => ipcRenderer.invoke('sabbole:tickets:save', data),
     update: data => ipcRenderer.invoke('sabbole:tickets:update', data),
     delete: id => ipcRenderer.invoke('sabbole:tickets:delete', id),

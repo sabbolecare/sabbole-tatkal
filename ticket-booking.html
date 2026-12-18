@@ -1,4 +1,4 @@
-﻿
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -307,6 +307,7 @@ select:focus {
             <strong id="quotaInfo">-</strong>
             <strong id="seatStatus">-</strong>
             <strong id="totalFare">FARE: -</strong>
+            <strong id="premiumFareLimitInfo" style="display:none"></strong>
         </div>
     </div>
 </div>
@@ -357,6 +358,7 @@ select:focus {
     >
 </div>
 
+<div id="premiumFareLimitPopup" style="display:none;position:absolute;inset:63px 0 0 0;z-index:1000001;background:rgba(0, 0, 0, 0.25);align-items:end;justify-content:center;border-radius:9px;"><div style="width:100%;padding:20px;background:#171e2b;border:1px solid #f59e0b;border-radius:10px;color:#fff;text-align:center;box-shadow:0 10px 35px rgba(0,0,0,.5);"><p style="margin:8px 0;">Current Fare: <strong id="premiumCurrentFare">-</strong></p><p style="margin:8px 0 10px;">Fare Limit: <strong id="premiumSetFare">-</strong></p><button id="premiumFareContinue" type="button" style="width:100%;padding:11px;border:0;border-radius:6px;background:#16a34a;color:white;font-weight:bold;font-size:15px;cursor:pointer;">Continue</button></div></div>
 <script>
 const $ = id => document.getElementById(id);
 
@@ -579,6 +581,13 @@ document.getElementById("quotaSelect").addEventListener("change", async () => {
             return;
         }
         currentSelectedQuota = selectedQuota;
+        const fareLimitInfo = document.getElementById('premiumFareLimitInfo');
+        const fareLimit = currentTicket?.premiumTatkalMaxFare ?? '';
+        if (fareLimitInfo) {
+            const showFareLimit = selectedQuota.trim().toUpperCase() === 'PREMIUM TATKAL' && String(fareLimit).trim() !== '';
+            fareLimitInfo.textContent = showFareLimit ? 'Fare Limit: ' + fareLimit : '';
+            fareLimitInfo.style.display = showFareLimit ? 'inline' : 'none';
+        }
         const quotaCodes = { "GENERAL": "GN", "TATKAL": "TQ", "PREMIUM TATKAL": "PT", "LOWER BERTH/SR.CITIZEN": "SR" };
         document.getElementById("quotaInfo").textContent = quotaCodes[selectedQuota] || selectedQuota || "-";
         setStatus("Pair quota updated successfully.");
@@ -642,6 +651,18 @@ async function loadProfiles() {
 function fillTicket(ticket) {
 
     currentTicket = ticket;
+
+    const fareLimitInfo = document.getElementById('premiumFareLimitInfo');
+    const fareLimit = String(ticket?.premiumTatkalMaxFare ?? '').trim();
+    if (fareLimitInfo) {
+        if (String(ticket?.quota || '').trim().toUpperCase() === 'PREMIUM TATKAL' && fareLimit !== '') {
+            fareLimitInfo.textContent = 'Fare Limit: ' + fareLimit;
+            fareLimitInfo.style.display = 'inline';
+        } else {
+            fareLimitInfo.textContent = '';
+            fareLimitInfo.style.display = 'none';
+        }
+    }
 
     const from = ticket.fromStationCode || ticket.fromStation || '-';
     const to = ticket.toStationCode || ticket.toStation || '-';
@@ -722,7 +743,7 @@ async function loadTicket(data) {
 
         $('pairBtn').textContent = 'PAIR ' + currentPairNumber;
 
-        const ticket = await window.sabboleTickets.get(ticketId);
+        const ticket = await window.sabboleTickets.getForBooking(ticketId);
 
         if (!ticket) {
             throw new Error('Ticket not found.');
@@ -943,6 +964,25 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     // QR popup à¤¬à¤‚à¤¦ à¤•à¤°à¤¨à¤¾
+    const farePopup = document.getElementById('premiumFareLimitPopup');
+    const fareContinue = document.getElementById('premiumFareContinue');
+    if (window.sabbole?.onPremiumFareLimit) {
+        window.sabbole.onPremiumFareLimit(data => {
+            if (!data || !farePopup) return;
+            document.getElementById('premiumCurrentFare').textContent = data.currentFare;
+            document.getElementById('premiumSetFare').textContent = data.setFare;
+            farePopup.style.display = 'flex';
+            fareContinue.disabled = false;
+            fareContinue.textContent = 'Continue';
+        });
+    }
+    fareContinue.addEventListener('click', async () => {
+        fareContinue.disabled = true;
+        fareContinue.textContent = 'Please Wait...';
+        try { await window.sabbole.continuePremiumFareLimit(); farePopup.style.display = 'none'; }
+        catch (error) { console.error('[SABBOLE] Premium fare continue failed:', error); fareContinue.disabled = false; fareContinue.textContent = 'Continue'; }
+    });
+
     closeButton.addEventListener('click', () => {
         qrBox.style.display = 'none';
         qrImage.src = '';

@@ -24,6 +24,9 @@ let finalBookingClicked = false;
 let reviewBookingWatcherStarted = false;
 let paymentGatewayWatcherStarted = false;
 let paymentGatewaySelectionRunning = false;
+let premiumFareApprovalPending = false;
+let premiumFareApprovalResolver = null;
+let premiumFareApprovalPromise = null;
 let bookingErrorRetryRunning = false;
 let bookingConfirmationObserver = null;
 let bookingErrorObserver = null;
@@ -217,6 +220,9 @@ function waitForScrollEnd() {
 }
 async function humanLikeTyping(element, text) {
   if (!element) return;
+  text = String(text ?? "");
+  const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const valueSetter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
 //   ipcRenderer.send('sabbole:focus-lock:start');
     // -------------------------
   // STICKY INPUT FOCUS LOCK
@@ -259,20 +265,16 @@ async function humanLikeTyping(element, text) {
   }
   if (typeof element.focus === "function") {
     element.focus({preventScroll: true});
-    element.dispatchEvent(new FocusEvent("focus", {bubbles: false}));
+
     await randomDelay(75, 150);
   }
   // -------------------------
-  // 3) Clear existing text (backspace style)
+  // 3) Clear existing text
   // -------------------------
-  if (element.value && element.value.length > 0) {
-    for (let i = element.value.length - 1; i >= 0; i--) {
-      element.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
-      element.value = element.value.slice(0, -1);
-      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      element.dispatchEvent(new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }));
-      await randomDelay(50, 100);
-    }
+  if (typeof element.value === "string" && element.value.length > 0) {
+    if (valueSetter) { valueSetter.call(element, ""); } else { element.value = ""; }
+    element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
   }
   await randomDelay(75, 150);
   // -------------------------
@@ -280,25 +282,9 @@ async function humanLikeTyping(element, text) {
   // -------------------------
   for (let char of text) {
     let finalChar = char;
-    // 5% Mistake chance
-    if (Math.random() < 0.05) {
-      let wrong = generateSimilarChar(char);
-      // Wrong key
-      element.dispatchEvent(new KeyboardEvent("keydown", { key: wrong, bubbles: true }));
-      element.value += wrong;
-      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      element.dispatchEvent(new KeyboardEvent("keyup", { key: wrong, bubbles: true }));
-      await randomDelay(150, 300);
-      // Correction (Backspace)
-      element.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
-      element.value = element.value.slice(0, -1);
-      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      element.dispatchEvent(new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }));
-      await randomDelay(100, 200);
-    }
     // Correct key
     element.dispatchEvent(new KeyboardEvent("keydown", { key: finalChar, bubbles: true }));
-    element.value += finalChar;
+    if (valueSetter) { valueSetter.call(element, element.value + finalChar); } else { element.value += finalChar; }
     element.dispatchEvent(new InputEvent("input", { bubbles: true }));
     element.dispatchEvent(new KeyboardEvent("keyup", { key: finalChar, bubbles: true }));
     await randomDelay(100, 200);
@@ -307,6 +293,7 @@ async function humanLikeTyping(element, text) {
     }
   }
   element.dispatchEvent(new Event("change", { bubbles: true }));
+
 }
 function generateSimilarChar(correct) {
   const closeKeys = {
@@ -383,8 +370,8 @@ async function simulateClick(element) {
       screenY: window.screenY + y,
       pageX: window.scrollX + x,
       pageY: window.scrollY + y,
-      // pointerType: "mouse",
-      // isPrimary: true,
+      pointerType: "mouse",
+      isPrimary: true,
       button: 0,
       detail: 1
     }));
@@ -411,7 +398,6 @@ async function simulateClick(element) {
   await curvedMove(overshootX, overshootY, targetX, targetY);
   fire("mousemove", targetX, targetY);
   element.focus?.();
-  element.dispatchEvent(new Event("focus", {bubbles: true}));
   fire("pointerdown", targetX, targetY);
   fire("mousedown", targetX, targetY);
   await randomDelay(5, 10);
@@ -420,27 +406,6 @@ async function simulateClick(element) {
   fire("click", targetX, targetY);
   const tag = element.tagName.toLowerCase();
   const type = (element.type || "").toLowerCase();
-  if (type === "checkbox") {
-    element.checked = !element.checked;
-    element.dispatchEvent(new Event("input", {bubbles: true}));
-    element.dispatchEvent(new Event("change", {bubbles: true}));
-  }
-  if (type === "radio") {
-    element.checked = true;
-    element.dispatchEvent(new Event("input", {bubbles: true}));
-    element.dispatchEvent(new Event("change", {bubbles: true}));
-  }
-  if (type !== "submit" && tag === "button") {
-    const form = element.closest("form");
-    if (form) {
-      form.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
-    }
-  }
-  if (tag === "a" && element.href) {
-    window.location.href = element.href;
-  }
-  element.focus?.();
-  element.dispatchEvent(new Event("focus", {bubbles: true}));
   return true;
 }
 async function simulateFastClick(element) {
@@ -3590,9 +3555,8 @@ async function fillJourneyStations(form) {
             }
             // 3. Pehle station option par click karo
             if (fromOption) {
-                await randomDelay(300, 500);
+                await randomDelay(150, 300);
                 await simulateClick(fromOption);
-                await randomDelay(500, 800);
             } else {
                 console.warn("[SABBOLE] From station suggestion not found:", fromStation);
             }
@@ -3602,7 +3566,7 @@ async function fillJourneyStations(form) {
             }else{
                 ipcRenderer.send(
                     'sabbole:irctc:status',
-                    'JOURNEY FROM STATION FILLED...'
+                    'SOURCE STATION FILLED...'
                 );
             }
         }
@@ -3639,17 +3603,15 @@ async function fillJourneyStations(form) {
             }
             // 3. Pehle station option par click karo
             if (toOption) {
-                await randomDelay(300, 500);
+                await randomDelay(150, 300);
                 await simulateClick(toOption);
-                await randomDelay(500, 800);
             }
-            // await waitUntil(() => toInput.value >= toStation);
             if(toInput.value.length === (toStation?.length ?? 0)){
                 await toTrying();
             }else{
                 ipcRenderer.send(
                     'sabbole:irctc:status',
-                    'JOURNEY TO STATION FILLED...'
+                    'DESTINATION STATION FILLED...'
                 );
             }
         }
@@ -3667,7 +3629,7 @@ async function fillJourneyStations(form) {
             }else{
                 ipcRenderer.send(
                     'sabbole:irctc:status',
-                    'JOURNEY DATE FILLED...'
+                    'DATE FILLED...'
                 );
             }
         }
@@ -3687,7 +3649,7 @@ async function fillJourneyStations(form) {
     }
     ipcRenderer.send(
         'sabbole:irctc:status',
-        'JOURNEY CLASS SELECTED...'
+        'CLASS SELECTED...'
     );
     const quotaContainer = form.querySelector("#journeyQuota");
     const quota = bookingData?.ticket?.quota;
@@ -3703,7 +3665,7 @@ async function fillJourneyStations(form) {
     }
     ipcRenderer.send(
         'sabbole:irctc:status',
-        'JOURNEY QUOTA SELECTED...'
+        'QUOTA SELECTED...'
     );
     const visibleButtons = Array.from(
         document.querySelectorAll('button')
@@ -4189,9 +4151,18 @@ async function selectJourney() {
     );
     return false;
   }
-  // ✅ Step 6: Wait for loader to disappear before next action
-  const loader = document.querySelector("#loaderP");
-  if (isLoaderVisible(loader)) return;
+    // ✅ Step 6: Wait for loader to disappear before next action
+    const loader = document.querySelector("#loaderP");
+    if (isLoaderVisible(loader)) return;
+    const heading = document.querySelector('div.hidden-xs[tabindex="0"][aria-label\*="Result for and displayed"]');
+    if (heading) {
+        const style = window.getComputedStyle(heading);
+        const isVisible = style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0" && heading.getClientRects().length > 0;
+        if (isVisible) {
+            if (document.activeElement === heading) heading.blur();
+            heading.removeAttribute("tabindex");
+        }
+    }
     const rect = classCell.getBoundingClientRect();
     const isVisible = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
     if (!isVisible) {
@@ -4990,6 +4961,41 @@ async function loginButton(root) {
   return false;
 }
 // Book & Pay Button à¤•à¥€ Readiness Check à¤•à¤°à¤¨à¤¾
+async function verifyPremiumTatkalFareLimit() {
+    if (String(bookingData?.ticket?.quota || '').trim().toUpperCase() !== 'PREMIUM TATKAL') return true;
+    const rawLimit = String(bookingData?.ticket?.premiumTatkalMaxFare ?? '').trim();
+    if (!rawLimit) return true;
+    const setFare = Number(rawLimit.replace(/,/g, '').replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(setFare) || setFare <= 0) {
+        console.error('[SABBOLE PREMIUM FARE] Invalid configured fare limit.');
+        return false;
+    }
+    const label = Array.from(document.querySelectorAll('span.pull-left')).find(el => el.innerText?.trim() === 'Total Fare');
+    const fareText = label?.parentElement?.querySelector('strong')?.innerText?.trim();
+    const parsedText = String(fareText || '').replace(/,/g, '').replace(/[^0-9.]/g, '');
+    const currentFare = Number(parsedText);
+    if (!fareText || !Number.isFinite(currentFare) || currentFare <= 0) {
+        console.error('[SABBOLE PREMIUM FARE] Actual fare unavailable or invalid. Automatic payment stopped.');
+        return false;
+    }
+    console.log('[SABBOLE PREMIUM FARE] Comparison:', { currentFare, setFare, fareText });
+    if (currentFare <= setFare) return true;
+    if (premiumFareApprovalPending) return false;
+    premiumFareApprovalPending = true;
+    premiumFareApprovalPromise = new Promise(resolve => { premiumFareApprovalResolver = resolve; });
+    ipcRenderer.send('sabbole:irctc:premium-fare-limit', { currentFare, setFare, currentFareText: fareText, setFareText: '₹ ' + setFare.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) });
+    console.warn('[SABBOLE PREMIUM FARE] Fare exceeds limit. Waiting for Pair approval.');
+    const approval = await Promise.race([premiumFareApprovalPromise, new Promise(resolve => setTimeout(() => resolve(false), 300000))]);
+    if (!approval) {
+        premiumFareApprovalResolver = null;
+        premiumFareApprovalPending = false;
+        premiumFareApprovalPromise = null;
+        console.warn('[SABBOLE PREMIUM FARE] Approval timed out or was not received.');
+        return false;
+    }
+    return true;
+}
+
 async function checkBookPayButtonReadiness(timeout = 30000) {
     console.log('[SABBOLE BOOK & PAY] Searching for Book & Pay button...');
 
@@ -5043,6 +5049,11 @@ async function checkBookPayButtonReadiness(timeout = 30000) {
             });
 
             if (visible && enabled) {
+                const fareApproved = await verifyPremiumTatkalFareLimit();
+                if (!fareApproved) {
+                    ipcRenderer.send('sabbole:irctc:status', 'FARE LIMIT APPROVAL REQUIRED - BOOKING PAUSED');
+                    return false;
+                }
                 console.log(
                     '[SABBOLE BOOK & PAY] Button is READY. Clicking automatically...'
                 );
@@ -5208,6 +5219,22 @@ ipcRenderer.on('sabbole:irctc:booking-data', (_event, data) => {
 
 });
 // =======================================
+ipcRenderer.on('sabbole:irctc:update-quota', (_event, quota) => {
+    if (!bookingData?.ticket || typeof quota !== 'string') return;
+    bookingData.ticket.quota = quota.trim();
+    console.log('[SABBOLE QUOTA] Booking quota updated:', bookingData.ticket.quota);
+});
+
+ipcRenderer.on('sabbole:irctc:premium-fare-limit-continue', () => {
+    if (typeof premiumFareApprovalResolver !== 'function') return;
+    const resolveApproval = premiumFareApprovalResolver;
+    premiumFareApprovalResolver = null;
+    premiumFareApprovalPending = false;
+    premiumFareApprovalPromise = null;
+    resolveApproval(true);
+    console.log('[SABBOLE PREMIUM FARE] Pair approval received.');
+});
+
 // MAIN PROCESS TASK MESSAGE HANDLER
 // =======================================
 

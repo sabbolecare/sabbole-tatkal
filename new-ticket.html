@@ -326,6 +326,7 @@ button{
     <option>PERSON WITH DISABILITY</option>
     <option>DUTY PASS</option>
    </select>
+   <div id="premiumFareLimitField" style="display:none;margin-top:10px"><label for="premiumTatkalMaxFare">Premium Tatkal Maximum Fare (₹)</label><input id="premiumTatkalMaxFare" type="number" min="1" step="0.01" placeholder="Enter maximum fare"></div>
   </div>
   <div>
    <label for="travelClass">Class</label>
@@ -475,7 +476,7 @@ let infantCount = 0;
 
 const fields = [
  'trainNumber','trainName','fromStation','toStation','boardingStation',
- 'journeyDate','travelClass','quota',
+ 'journeyDate','travelClass','quota','premiumTatkalMaxFare',
  'proxyProfileId',
  'paymentPreference','backupPaymentPreference',
  'noFood','autoUpgradation','racallowed','confirmberths',
@@ -486,6 +487,12 @@ function setStatus(message,error=false){
  $('status').textContent=message;
  $('status').style.color=error?'#ff9da5':'#9fe0b0';
 }
+
+function updatePremiumFareVisibility(){
+ const field=$("premiumFareLimitField");
+ if(field) field.style.display=$("quota").value.trim()==="PREMIUM TATKAL"?"block":"none";
+}
+$("quota").addEventListener("change",updatePremiumFareVisibility);
 
 /* PASSENGER ROWS */
 function addPassenger(data={}){
@@ -753,6 +760,7 @@ function fillForm(ticket){
 
  const infants=Array.isArray(ticket.infants)?ticket.infants:[];
  infants.slice(0,2).forEach(p=>addInfant(p));
+ updatePremiumFareVisibility();
 }
 
 /* LOAD PROXIES */
@@ -881,6 +889,7 @@ $('resetBtn').addEventListener('click',()=>{
   loadTicket(editingTicketId);
  }else{
   $('ticketForm').reset();
+  updatePremiumFareVisibility();
     loadPaymentPreferences();
   $('passengerFields').innerHTML='';
   $('infantFields').innerHTML='';

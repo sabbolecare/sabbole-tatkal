@@ -38,12 +38,73 @@ const SABBOLE_STEALTH_SCRIPT = `
         try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array; } catch (e) {}
         try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise; } catch (e) {}
         try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol; } catch (e) {}
-        // Extra common automation flags
-        ['__webdriver', 'webdriver', '__webdriver_evaluate', '__webdriver_script',
-        '__webdriver_unwrapped', 'callPhantom', '_phantom', '__nightmare',
-        '_selenium', 'domAutomation', 'domAutomationController'].forEach(function (f) {
-            try { delete navigator[f]; } catch (e) {}
-            try { delete window[f]; } catch (e) {}
+        // =========================================
+        // EXTRA STEALTH (IRCTC friendly)
+        // =========================================
+
+        // 1. Chrome object (agar missing ho)
+        if (!window.chrome) {
+        window.chrome = {
+            runtime: {},
+            loadTimes: function () {},
+            csi: function () {},
+            app: {}
+        };
+        }
+
+        // 2. Permissions API mock
+        try {
+        const originalQuery = window.navigator.permissions.query;
+        window.navigator.permissions.query = (parameters) => (
+            parameters.name === 'notifications'
+            ? Promise.resolve({ state: Notification.permission })
+            : originalQuery(parameters)
+        );
+        } catch (e) {}
+
+        // 3. Hardware concurrency (common fingerprint)
+        try {
+        Object.defineProperty(navigator, 'hardwareConcurrency', {
+            get: () => 8,
+            configurable: true
+        });
+        } catch (e) {}
+
+        // 4. Device memory
+        try {
+        Object.defineProperty(navigator, 'deviceMemory', {
+            get: () => 8,
+            configurable: true
+        });
+        } catch (e) {}
+
+        // 5. Platform consistency
+        try {
+        Object.defineProperty(navigator, 'platform', {
+            get: () => 'Win32',
+            configurable: true
+        });
+        } catch (e) {}
+
+        // 6. Max touch points (desktop feel)
+        try {
+        Object.defineProperty(navigator, 'maxTouchPoints', {
+            get: () => 0,
+            configurable: true
+        });
+        } catch (e) {}
+
+        // 7. Webdriver related leftovers clean
+        [
+            '__webdriver', 'webdriver', '__webdriver_script', '__driver_evaluate', '__webdriver_evaluate',
+            'callPhantom', '_phantom', '__nightmare', '__selenium_evaluate',
+            '__fxdriver_evaluate', '__driver_unwrapped', '__webdriver_unwrapped',
+            '__selenium_unwrapped', '__fxdriver_unwrapped', '_Selenium_IDE_Recorder',
+            '_selenium', 'calledSelenium', 'domAutomation', 'domAutomationController'
+            '$cdc_asdjflasutopfhvcZLmcfl_', '$chrome_asyncScriptInfo', '__$webdriverAsyncExecutor'
+        ].forEach((prop) => {
+            try { delete window[prop]; } catch (e) {}
+            try { delete document[prop]; } catch (e) {}
         });
         // 2. Original Mutation Listener (exact behaviour)
         window.__webdriver_attribute = function (json) {
@@ -2843,7 +2904,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
 
 
     const bookingData = {
-        ticket: { ...structuredClone(ticket), quota: pairEntry.selectedQuota || ticket.quota || 'GENERAL' },
+        ticket: { ...structuredClone(ticket), quota: pairEntry.selectedQuota || ticket.quota || 'GENERAL', premiumTatkalMaxFare: ticket.premiumTatkalMaxFare !== '' && ticket.premiumTatkalMaxFare != null ? formatFare(ticket.premiumTatkalMaxFare) : '' },
         irctcProfile: publicProfile(selectedIrctcProfile),
         paymentMethod: structuredClone(selectedPayment),
         pairNumber: pairEntry.pairNumber
@@ -3209,6 +3270,17 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
         // ===============================
 
         
+        if (channel === 'sabbole:irctc:premium-fare-limit') {
+            const owner = ticketBookingWindows.get(pairWindowId);
+            const currentFare = Number(details?.currentFare);
+            const setFare = Number(details?.setFare);
+            if (!owner?.window || owner.window.isDestroyed() || owner.ticketId !== ticketId || !Number.isFinite(currentFare) || !Number.isFinite(setFare) || currentFare <= setFare || owner.premiumFareApprovalPending === true) return;
+            owner.premiumFareApprovalPending = true;
+            owner.window.webContents.send('sabbole:pair:premium-fare-limit', { currentFare: details.currentFareText || ('₹ ' + currentFare.toFixed(2)), setFare: details.setFareText || ('₹ ' + setFare.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))});
+            console.log('[SABBOLE] Premium fare approval requested:', pairWindowId);
+            return;
+        }
+
         if (channel === 'sabbole:irctc:live-data') {
             const owner = ticketBookingWindows.get(pairWindowId);
 
@@ -4034,6 +4106,19 @@ ipcMain.handle('sabbole:pair:set-quota-selection', async (event, quota) => {
     }
     return true;
 });
+ipcMain.handle('sabbole:pair:premium-fare-limit:continue', (event) => {
+    const pairEntry = [...ticketBookingWindows.entries()].find(([, entry]) => entry.window && !entry.window.isDestroyed() && entry.window.webContents === event.sender);
+    if (!pairEntry) throw new Error('Pair Window not found.');
+    const [pairWindowId, owner] = pairEntry;
+    if (owner.premiumFareApprovalPending !== true) throw new Error('No pending Premium Tatkal fare approval.');
+    const irctcWindow = irctcBookingWindows.get(pairWindowId);
+    if (!irctcWindow || irctcWindow.isDestroyed()) throw new Error('IRCTC booking window is not available.');
+    irctcWindow.webContents.send('sabbole:irctc:premium-fare-limit-continue');
+    owner.premiumFareApprovalPending = false;
+    console.log('[SABBOLE] Premium fare approval continued:', pairWindowId);
+    return true;
+});
+
 ipcMain.handle('sabbole:ids:add', (_event, input) => {
     if (!input || typeof input.username !== 'string' || !input.username.trim()) throw new Error('IRCTC User ID is required.');
     if (typeof input.password !== 'string' || !input.password) throw new Error('Password is required.');
@@ -4079,7 +4164,13 @@ function readTickets() {
     const data = readJson(ticketsFile(), []);
     return Array.isArray(data) ? data : [];
 }
-
+function formatFare(value) {
+    const amount = Number(String(value).replace(/[^\d.]/g, ''));
+    return '₹ ' + amount.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+}
 function cleanTicket(input) {
     if (!input || typeof input !== 'object') {
         throw new Error('Invalid ticket data.');
@@ -4135,6 +4226,7 @@ const infants = Array.isArray(input.infants)
 
         travelClass: cleanText(input.travelClass, 30),
         quota: cleanText(input.quota, 30),
+        premiumTatkalMaxFare: String(input.premiumTatkalMaxFare ?? '').trim() !== '' && Number.isFinite(Number(input.premiumTatkalMaxFare)) && Number(input.premiumTatkalMaxFare) > 0 ? Number(input.premiumTatkalMaxFare) : '',
 
         generalBookingTime: cleanText(input.generalBookingTime, 20),
         acBookingTime: cleanText(input.acBookingTime, 20),
@@ -4171,6 +4263,12 @@ ipcMain.handle('sabbole:tickets:get', (_event, id) => {
     const ticket = readTickets().find(item => item.id === id);
     if (!ticket) throw new Error('Ticket not found.');
     return ticket;
+});
+
+ipcMain.handle('sabbole:tickets:get-for-booking', (_event, id) => {
+    const ticket = readTickets().find(item => item.id === id);
+    if (!ticket) throw new Error('Ticket not found.');
+    return { ...ticket, premiumTatkalMaxFare: ticket.premiumTatkalMaxFare !== '' && ticket.premiumTatkalMaxFare != null ? formatFare(ticket.premiumTatkalMaxFare) : '' };
 });
 
 ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfileId, irctcId, paymentId) => {
@@ -4225,7 +4323,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
     // Chrome ?? ??? ??? Booking Data Structure
     const bookingData = {
-        ticket: { ...structuredClone(ticket), quota: pairData.selectedQuota || ticket.quota || 'GENERAL' },
+        ticket: { ...structuredClone(ticket), quota: pairData.selectedQuota || ticket.quota || 'GENERAL', premiumTatkalMaxFare: ticket.premiumTatkalMaxFare !== '' && ticket.premiumTatkalMaxFare != null ? formatFare(ticket.premiumTatkalMaxFare) : '' },
         irctcProfile: publicProfile(selectedIrctcProfile),
         paymentMethod: structuredClone(selectedPayment),
         pairNumber: pairData.pairNumber
