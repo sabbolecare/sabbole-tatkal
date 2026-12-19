@@ -1939,7 +1939,7 @@ async function waitAndClickBookNow(selectedTrain) {
     console.log('[SABBOLE BOOKING] Waiting for Book Now button...');
     const waitStart = Date.now();
 
-    while (Date.now() - waitStart < 3000) {
+    while (Date.now() - waitStart < 500) {
 
         if (finalBookingClicked) {
             console.log('[SABBOLE BOOKING] Already clicked. Stopping.');
@@ -4083,7 +4083,7 @@ async function fillJourneyStations(form) {
 // =======================================
 
 let finalClicked = false, journeyObserver = false, toastInterval = ''; // Track if final booking click happened
-async function selectJourney() {
+async function selectJourney1() {
     await randomDelay(1000, 1500);
   if (finalClicked) return;
   if (journeyObserver && typeof journeyObserver.disconnect === "function") {
@@ -4289,7 +4289,7 @@ async function selectJourney() {
     return true;
 }
 
-async function selectJourney1() {
+async function selectJourney() {
     console.log('[SABBOLE SELECT JOURNEY] Task started.');
 
     if (!bookingData?.ticket) {
@@ -4446,14 +4446,9 @@ async function selectJourney1() {
         selectedTravelClass
     );
 
-
-
-
-
-
     await simulateClick(classContainer);
 
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await new Promise(resolve => setTimeout(resolve, 500));
     const trainListParent = document.querySelector("#divMain > div > app-train-list");
     if (!trainListParent) return;
     const trainItems    = Array.from(trainListParent.querySelectorAll(".tbis-div app-train-avl-enq"));
@@ -4485,32 +4480,23 @@ async function selectJourney1() {
         '[SABBOLE SELECT JOURNEY] Saved Date Clicked. Waiting for DOM Update...'
     );
 
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    await new Promise(resolve => setTimeout(resolve, 500));
 
     // Refresh Train List
-    trainList = Array.from(
-        document.querySelectorAll('app-train-avl-enq')
-    );
+    trainList = Array.from(document.querySelectorAll('app-train-avl-enq'));
 
     // Find Same Train Again
     matchedTrain = trainList.find(train => {
-        const heading = train.querySelector('.train-heading')
-            ?.innerText?.trim() || '';
-
+        const heading = train.querySelector('.train-heading')?.innerText?.trim() || '';
         return heading.includes(`(${targetTrainNumber})`);
     });
 
     if (!matchedTrain) {
-        console.log(
-            '[SABBOLE SELECT JOURNEY] Train Not Found After Date Click.'
-        );
+        console.log('[SABBOLE SELECT JOURNEY] Train Not Found After Date Click.');
         return false;
     }
+    console.log('[SABBOLE SELECT JOURNEY] Refreshed Train After Date Click:', matchedTrain.innerText.trim());
 
-    console.log(
-        '[SABBOLE SELECT JOURNEY] Refreshed Train After Date Click:',
-        matchedTrain.innerText.trim()
-    );
     const bookButton = Array.from(
         matchedTrain.querySelectorAll('button')
     ).find(button =>
@@ -4562,8 +4548,10 @@ async function selectJourney1() {
     console.log(
         '[SABBOLE SELECT JOURNEY] Starting Booking Confirmation Watcher.'
     );
-
-    startBookingConfirmationWatcher();
+    await randomDelay(100, 150);
+    if (findElementByText('span', 'Confirmation') && findElementByText('span', 'Do you want to continue with the same?')) await simulateClick(findElementByText('span', 'Yes') || document.querySelector("button:contains('Yes')"));
+          
+    // startBookingConfirmationWatcher();
 
     console.log(
         '[SABBOLE SELECT JOURNEY] Book Now completed successfully.'

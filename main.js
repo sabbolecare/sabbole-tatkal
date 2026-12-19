@@ -38,73 +38,12 @@ const SABBOLE_STEALTH_SCRIPT = `
         try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array; } catch (e) {}
         try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise; } catch (e) {}
         try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol; } catch (e) {}
-        // =========================================
-        // EXTRA STEALTH (IRCTC friendly)
-        // =========================================
-
-        // 1. Chrome object (agar missing ho)
-        if (!window.chrome) {
-        window.chrome = {
-            runtime: {},
-            loadTimes: function () {},
-            csi: function () {},
-            app: {}
-        };
-        }
-
-        // 2. Permissions API mock
-        try {
-        const originalQuery = window.navigator.permissions.query;
-        window.navigator.permissions.query = (parameters) => (
-            parameters.name === 'notifications'
-            ? Promise.resolve({ state: Notification.permission })
-            : originalQuery(parameters)
-        );
-        } catch (e) {}
-
-        // 3. Hardware concurrency (common fingerprint)
-        try {
-        Object.defineProperty(navigator, 'hardwareConcurrency', {
-            get: () => 8,
-            configurable: true
-        });
-        } catch (e) {}
-
-        // 4. Device memory
-        try {
-        Object.defineProperty(navigator, 'deviceMemory', {
-            get: () => 8,
-            configurable: true
-        });
-        } catch (e) {}
-
-        // 5. Platform consistency
-        try {
-        Object.defineProperty(navigator, 'platform', {
-            get: () => 'Win32',
-            configurable: true
-        });
-        } catch (e) {}
-
-        // 6. Max touch points (desktop feel)
-        try {
-        Object.defineProperty(navigator, 'maxTouchPoints', {
-            get: () => 0,
-            configurable: true
-        });
-        } catch (e) {}
-
-        // 7. Webdriver related leftovers clean
-        [
-            '__webdriver', 'webdriver', '__webdriver_script', '__driver_evaluate', '__webdriver_evaluate',
-            'callPhantom', '_phantom', '__nightmare', '__selenium_evaluate',
-            '__fxdriver_evaluate', '__driver_unwrapped', '__webdriver_unwrapped',
-            '__selenium_unwrapped', '__fxdriver_unwrapped', '_Selenium_IDE_Recorder',
-            '_selenium', 'calledSelenium', 'domAutomation', 'domAutomationController'
-            '$cdc_asdjflasutopfhvcZLmcfl_', '$chrome_asyncScriptInfo', '__$webdriverAsyncExecutor'
-        ].forEach((prop) => {
-            try { delete window[prop]; } catch (e) {}
-            try { delete document[prop]; } catch (e) {}
+        // Extra common automation flags
+        ['__webdriver', 'webdriver', '__webdriver_evaluate', '__webdriver_script',
+        '__webdriver_unwrapped', 'callPhantom', '_phantom', '__nightmare',
+        '_selenium', 'domAutomation', 'domAutomationController'].forEach(function (f) {
+            try { delete navigator[f]; } catch (e) {}
+            try { delete window[f]; } catch (e) {}
         });
         // 2. Original Mutation Listener (exact behaviour)
         window.__webdriver_attribute = function (json) {
@@ -2083,12 +2022,11 @@ ipcMain.handle('sabbole:dashboard:get-license', (event) => {
         customerAuthenticated: customerAuthenticated,
         senderURL: event.sender.getURL()
     });
-    if (
-        !senderWindow ||
-        senderWindow !== mainWindow ||
-        !customerAuthenticated
-    ) {
+    if (!senderWindow || senderWindow !== mainWindow) {
         throw new Error('Unauthorized dashboard license request.');
+    }
+    if (!customerAuthenticated) {
+        return { ok: false, reason: 'WAITING_FOR_LOGIN' };
     }
 
     try {
