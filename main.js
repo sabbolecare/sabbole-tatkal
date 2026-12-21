@@ -1,4 +1,4 @@
-﻿const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu, shell } = require('electron');
 const puppeteer = require('puppeteer-core');
 const path = require('path');
 const fs = require('fs');
@@ -8,87 +8,276 @@ const os = require('os');
 const { autoUpdater } = require('electron-updater');
 
 
-// =========================================
-// SABBOLE PAGE-WORLD STEALTH (Original Selenium style)
-// =========================================
-const SABBOLE_STEALTH_SCRIPT = `
-    (function () {
-        if (window.__SABBOLE_STEALTH_INJECTED__) return;
-        window.__SABBOLE_STEALTH_INJECTED__ = true;
-        // 1. Original Selenium-style stealth
-        try {
-            Object.defineProperty(navigator, 'webdriver', {
-                get: () => false,
-                configurable: true
-            });
-        } catch (e) {}
-        try {
-            Object.defineProperty(navigator, 'plugins', {
-                get: () => [{ name: 'Chrome PDF Viewer' }],
-                configurable: true
-            });
-        } catch (e) {}
-        try {
-            Object.defineProperty(navigator, 'languages', {
-                get: () => ['en-US', 'en'],
-                configurable: true
-            });
-        } catch (e) {}
-        // CDC leftovers (original)
-        try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array; } catch (e) {}
-        try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise; } catch (e) {}
-        try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol; } catch (e) {}
-        // Extra common automation flags
-        ['__webdriver', 'webdriver', '__webdriver_evaluate', '__webdriver_script',
-        '__webdriver_unwrapped', 'callPhantom', '_phantom', '__nightmare',
-        '_selenium', 'domAutomation', 'domAutomationController'].forEach(function (f) {
-            try { delete navigator[f]; } catch (e) {}
-            try { delete window[f]; } catch (e) {}
-        });
-        // 2. Original Mutation Listener (exact behaviour)
-        window.__webdriver_attribute = function (json) {
-            // Debug ke liye (production mein hata sakte ho)
-            // console.log('[SABBOLE Mutation]', JSON.parse(json));
-        };
-        try {
-            const observer = new MutationObserver(function (mutations) {
-                for (const mutation of mutations) {
-                    if (mutation.type === 'attributes') {
-                        if (mutation.attributeName === 'data-__webdriver_id') {
-                            break;
-                        }
-                        const curr = mutation.target.getAttribute(mutation.attributeName);
-                        let id = mutation.target.dataset.__webdriver_id;
-                        if (!id) {
-                            id = Math.random().toString(36).substring(2) + Date.now().toString(36);
-                            mutation.target.dataset.__webdriver_id = id;
-                        }
-                        const json = JSON.stringify({
-                            target: id,
-                            name: mutation.attributeName,
-                            value: curr,
-                            oldValue: mutation.oldValue
-                        });
-                        if (window.__webdriver_attribute) {
-                            window.__webdriver_attribute(json);
-                        }
-                    }
-                }
-            });
-            observer.observe(document, {
-                attributes: true,
-                attributeOldValue: true,
-                characterData: true,
-                characterDataOldValue: true,
-                childList: true,
-                subtree: true
-            });
-            console.log('%c[SABBOLE] Original Stealth + Mutation Listener injected (page world)', 'color: lime; font-weight: bold');
-        } catch (e) {
-            console.error('[SABBOLE] Mutation Listener error:', e);
-        }
-    })();
-`;
+// // =========================================
+// // SABBOLE PAGE-WORLD STEALTH (Original Selenium style)
+// // =========================================
+// const SABBOLE_STEALTH_SCRIPT = `
+//     (function () {
+//         if (window.__SABBOLE_STEALTH_INJECTED__) return;
+//         window.__SABBOLE_STEALTH_INJECTED__ = true;
+//         // 1. Original Selenium-style stealth
+//         try {
+//             Object.defineProperty(navigator, 'webdriver', {
+//                 get: () => false,
+//                 configurable: true
+//             });
+//         } catch (e) {}
+//         try {
+//             Object.defineProperty(navigator, 'plugins', {
+//                 get: () => [{ name: 'Chrome PDF Viewer' }],
+//                 configurable: true
+//             });
+//         } catch (e) {}
+//         try {
+//             Object.defineProperty(navigator, 'languages', {
+//                 get: () => ['en-US', 'en'],
+//                 configurable: true
+//             });
+//         } catch (e) {}
+//         // CDC leftovers (original)
+//         try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array; } catch (e) {}
+//         try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise; } catch (e) {}
+//         try { delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol; } catch (e) {}
+//         // Extra common automation flags
+//         ['__webdriver', 'webdriver', '__webdriver_evaluate', '__webdriver_script',
+//         '__webdriver_unwrapped', 'callPhantom', '_phantom', '__nightmare',
+//         '_selenium', 'domAutomation', 'domAutomationController'].forEach(function (f) {
+//             try { delete navigator[f]; } catch (e) {}
+//             try { delete window[f]; } catch (e) {}
+//         });
+//         // 2. Original Mutation Listener (exact behaviour)
+//         window.__webdriver_attribute = function (json) {
+//             // Debug ke liye (production mein hata sakte ho)
+//             // console.log('[SABBOLE Mutation]', JSON.parse(json));
+//         };
+//         try {
+//             const observer = new MutationObserver(function (mutations) {
+//                 for (const mutation of mutations) {
+//                     if (mutation.type === 'attributes') {
+//                         if (mutation.attributeName === 'data-__webdriver_id') {
+//                             break;
+//                         }
+//                         const curr = mutation.target.getAttribute(mutation.attributeName);
+//                         let id = mutation.target.dataset.__webdriver_id;
+//                         if (!id) {
+//                             id = Math.random().toString(36).substring(2) + Date.now().toString(36);
+//                             mutation.target.dataset.__webdriver_id = id;
+//                         }
+//                         const json = JSON.stringify({
+//                             target: id,
+//                             name: mutation.attributeName,
+//                             value: curr,
+//                             oldValue: mutation.oldValue
+//                         });
+//                         if (window.__webdriver_attribute) {
+//                             window.__webdriver_attribute(json);
+//                         }
+//                     }
+//                 }
+//             });
+//             observer.observe(document, {
+//                 attributes: true,
+//                 attributeOldValue: true,
+//                 characterData: true,
+//                 characterDataOldValue: true,
+//                 childList: true,
+//                 subtree: true
+//             });
+//             console.log('%c[SABBOLE] Original Stealth + Mutation Listener injected (page world)', 'color: lime; font-weight: bold');
+//         } catch (e) {
+//             console.error('[SABBOLE] Mutation Listener error:', e);
+//         }
+//     })();
+// `;
+
+function findElementByText(tagName, searchText) {
+    const target = String(searchText || '').trim().toLowerCase();
+
+    if (!target) return null;
+
+    return Array.from(document.querySelectorAll(tagName)).find(element => {
+        const text = (element.innerText || element.textContent || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toLowerCase();
+
+        return text.includes(target);
+    }) || null;
+}
+function randomNumber(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+function randomDelay(min, max) {
+  return new Promise(res => setTimeout(res, randomNumber(min, max)));
+}
+function waitForNext(targetTime) {
+  return new Promise((resolve) => { // Format: HH:MM:SS:MS
+      let [h, m, s, ms] = targetTime.split(":").map(Number);
+      if (!ms) ms = 0;
+      const now = new Date();
+      const target = new Date();
+      target.setHours(h);
+      target.setMinutes(m);
+      target.setSeconds(s);
+      target.setMilliseconds(ms);
+      let diff = target.getTime() - now.getTime();
+      // ??? ??? ???? ???? ?? ?? ????? return
+      if (diff <= 0) return resolve(true);
+      // exact delay ?? wait
+      setTimeout(() => resolve(true), diff);
+  });
+}
+function waitUntil(checkFn) {
+  return new Promise(resolve => {
+    function loop() {
+      try {
+        if (checkFn()) return resolve(true);
+      } catch (e) {
+        console.error('Ignore error & keep retrying', e);
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+  });
+}
+function waitForScrollEnd() {
+  return new Promise(resolve => {
+    let lastPos = window.scrollY;
+    let stableCount = 0;
+    function check() {
+      const currentPos = window.scrollY;
+      if (Math.abs(currentPos - lastPos) <= 1) {
+        stableCount++;
+        if (stableCount >= 5) return resolve();
+      } else {
+        stableCount = 0;
+      }
+      lastPos = currentPos;
+      requestAnimationFrame(check);
+    }
+    requestAnimationFrame(check);
+  });
+}
+async function humanLikeTyping(element, text) {
+  if (!element) return;
+  text = String(text ?? "");
+  const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const valueSetter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+  // -------------------------
+  // 1) Scroll into view
+  // -------------------------
+  const rect = element.getBoundingClientRect();
+  const isVisible = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+  if (!isVisible) {
+      element.scrollIntoView({behavior: "smooth", block: "center", inline: "center"});
+      await waitForScrollEnd();
+  }
+  // -------------------------
+  // 2) Blur old element & focus new
+  // -------------------------
+  const old = document.activeElement;
+  if (old && old !== element && typeof old.blur === "function") {
+    old.blur();
+  }
+  if (typeof element.focus === "function") {
+    element.focus({preventScroll: true});
+
+    await randomDelay(75, 150);
+  }
+  // -------------------------
+  // 3) Clear existing text
+  // -------------------------
+  if (typeof element.value === "string" && element.value.length > 0) {
+    if (valueSetter) { valueSetter.call(element, ""); } else { element.value = ""; }
+    element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  await randomDelay(75, 150);
+  // -------------------------
+  // 4) Type text naturally
+  // -------------------------
+  for (let char of text) {
+    let finalChar = char;
+    // Correct key
+    element.dispatchEvent(new KeyboardEvent("keydown", { key: finalChar, bubbles: true }));
+    if (valueSetter) { valueSetter.call(element, element.value + finalChar); } else { element.value += finalChar; }
+    element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    element.dispatchEvent(new KeyboardEvent("keyup", { key: finalChar, bubbles: true }));
+    await randomDelay(100, 200);
+    if (Math.random() < 0.2) {
+      await randomDelay(150, 300);
+    }
+  }
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+
+}
+async function simulateClick(element) {
+  if (!element) return false;
+  if (element.tagName.toLowerCase() === "li") {
+    const span = element.querySelector("span");
+    if (span) element = span;
+  }
+  const rect = element.getBoundingClientRect();
+  const isVisible = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+  if (!isVisible) {
+      element.scrollIntoView({behavior: "smooth", block: "center", inline: "center"});
+      await waitForScrollEnd();
+  }
+  const r = element.getBoundingClientRect();
+  const padding = 10;
+  const targetX = r.left + padding + Math.random() * (r.width - padding * 2);
+  const targetY = r.top + padding + Math.random() * (r.height - padding * 2);
+  const overshootX = targetX + (Math.random() > 0.5 ? 12 : -12);
+  const overshootY = targetY + (Math.random() > 0.5 ? 12 : -12);
+  function fire(type, x, y) {
+    element.dispatchEvent(new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      clientX: x,
+      clientY: y,
+      screenX: window.screenX + x,
+      screenY: window.screenY + y,
+      pageX: window.scrollX + x,
+      pageY: window.scrollY + y,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      detail: 1
+    }));
+  }
+  async function curvedMove(fromX, fromY, toX, toY, steps = 22 + Math.random() * 12) {
+    for (let i = 0; i < steps; i++) {
+      const t = i / steps;
+      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const curveOffset = (Math.random() - 0.5) * 25;
+      const x = (fromX + (toX - fromX) * ease) + Math.random() * 0.8 * (Math.random() > 0.5 ? 1 : -1);
+      const y = (fromY + (toY - fromY) * ease) + curveOffset * 0.05;
+      fire("pointermove", x, y);
+      fire("mousemove", x, y);
+      await randomDelay(5, 10);
+    }
+  }
+  const old = document.activeElement;
+  if(old && old !== element && typeof old.blur === "function") {
+    old.blur();
+  }
+  await curvedMove(0, 0, overshootX, overshootY);
+  fire("mouseenter", overshootX, overshootY);
+  fire("mouseover", overshootX, overshootY);
+  await curvedMove(overshootX, overshootY, targetX, targetY);
+  fire("mousemove", targetX, targetY);
+  element.focus?.();
+  fire("pointerdown", targetX, targetY);
+  fire("mousedown", targetX, targetY);
+  await randomDelay(5, 10);
+  fire("pointerup", targetX, targetY);
+  fire("mouseup", targetX, targetY);
+  fire("click", targetX, targetY);
+  const tag = element.tagName.toLowerCase();
+  const type = (element.type || "").toLowerCase();
+  return true;
+}
 
 // =======================================
 // SABBOLE STARTUP UPDATE LOGGER
@@ -126,6 +315,7 @@ let irctcBookingWindow = null;
 const irctcBookingWindows = new Map();
 const irctcWindowSlots = new Map();
 const chromeBookingProcesses = new Map();
+const chromeLaunchLocks = new Set();
 const chromeAutomationSessions = new Map();
 const chromeLaunchQueues = new Map();
 const irctcLaunchQueues = new Map();
@@ -361,8 +551,7 @@ async function waitForChromeDebugPort(profilePath, timeout = 15000) {
 // ===============================
 // SABBOLE CHROME LOGIN AUTOMATION
 // ===============================
-
-async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourneyReady) {
+async function fillChromePassengerDetails(page, bookingData, sendStatus) { const ticket=bookingData?.ticket||{}; const passengers=ticket.passengers||[]; const mobileNumber=ticket.mobileNumber||''; if(!passengers.length&&!mobileNumber)return; sendStatus?.('CHROME: FILLING PASSENGER DETAILS'); await page.waitForSelector('p-autocomplete[formcontrolname="passengerName"] input',{timeout:30000}); const result=await page.evaluate(async ({passengers,mobileNumber,ticket})=>{ const delay=ms=>new Promise(r=>setTimeout(r,ms)); const setInput=(el,v)=>{if(!el)return false; const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set; if(!s)return false; s.call(el,String(v??'')); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); return true;}; const setSelect=(el,v)=>{if(!el||el.disabled)return false; const s=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value')?.set; if(!s)return false; s.call(el,String(v??'')); el.dispatchEvent(new Event('change',{bubbles:true})); el.dispatchEvent(new Event('input',{bubbles:true})); return el.value===String(v??'');}; const setCheck=(el,v)=>{if(!el||typeof v!=='boolean')return null; if(el.checked!==v){const l=el.id?document.querySelector('label[for="'+el.id+'"]'):null; (l||el).click();} return el.checked===v;}; for(let i=0;i<passengers.length;i++){let ns=document.querySelectorAll('p-autocomplete[formcontrolname="passengerName"] input'); while(ns.length<=i){const add=[...document.querySelectorAll('a')].find(x=>x.innerText?.includes('+ Add Passenger')); if(!add)break; add.click(); await delay(500); ns=document.querySelectorAll('p-autocomplete[formcontrolname="passengerName"] input');}} const names=document.querySelectorAll('p-autocomplete[formcontrolname="passengerName"] input'), ages=document.querySelectorAll('input[formcontrolname="passengerAge"]'), genders=document.querySelectorAll('select[formcontrolname="passengerGender"]'), berths=document.querySelectorAll('select[formcontrolname="passengerBerthChoice"]'); const gm={Male:'M',Female:'F',Transgender:'T'}, bm={'No Preference':'',Lower:'LB',Middle:'MB',Upper:'UB','Side Lower':'SL','Side Upper':'SU'}; let filled=0; const passengerResults=[]; for(let i=0;i<passengers.length;i++){const p=passengers[i]; const r={passenger:i+1,nameOK:setInput(names[i],p.name),ageOK:setInput(ages[i],p.age),genderOK:setSelect(genders[i],gm[p.gender]??p.gender),berthOK:setSelect(berths[i],bm[p.berthPreference]??'')}; if(r.nameOK&&r.ageOK&&r.genderOK&&r.berthOK)filled++; passengerResults.push(r);} const mob=document.querySelector('input[formcontrolname="mobileNumber"],input#mobileNumber'); const mobileFilled=mobileNumber?setInput(mob,mobileNumber):true; const noFood=setCheck(document.querySelector('input#noFood,input[formcontrolname="noFood"][type="checkbox"]'),ticket.noFood); const autoUpgradation=setCheck(document.querySelector('input#autoUpgradation,input[formcontrolname="autoUpgradationSelected"]'),ticket.autoUpgradation); const confirmBerth=setCheck(document.querySelector('input#confirmberths,input[formcontrolname="bookOnlyIfCnf"]'),ticket.confirmberths??ticket.racallowed); const iv=String(ticket.travelInsurance||'').toLowerCase()==='yes'?'true':'false'; const ii=[...document.querySelectorAll('p-radiobutton[formcontrolname="travelInsuranceOpted"] input')].find(x=>x.value===iv); const ir=ii?.closest('p-radiobutton')?.querySelector('div[role="radio"]'); if(ir&&!(ii.checked||ir.classList.contains('ui-state-active')))ir.click(); const insurance=!!ir&&(ii.checked||ir.classList.contains('ui-state-active')); const pv=String(ticket.paymentPreference||'').toUpperCase().includes('QR')?'2':'3'; const pi=[...document.querySelectorAll('p-radiobutton[formcontrolname="paymentType"] input[name="paymentType"]')].find(x=>x.value===pv); const pr=pi?.closest('p-radiobutton')?.querySelector('div[role="radio"]'); if(pr&&!(pi.checked||pr.classList.contains('ui-state-active')))pr.click(); const paymentCategory=!!pr&&(pi.checked||pr.classList.contains('ui-state-active')); await delay(300); const cb=[...document.querySelectorAll('button.train_Search.btnDefault,button.mob-bot-btn.search_btn')].find(x=>{const st=getComputedStyle(x),r=x.getBoundingClientRect(); return x.innerText.trim().toLowerCase()==='continue'&&!x.disabled&&st.display!=='none'&&st.visibility!=='hidden'&&Number(st.opacity)>0&&r.width>0&&r.height>0;}); return {filled,total:passengers.length,passengerResults,mobileFilled,noFood,autoUpgradation,confirmBerth,insurance,paymentCategory,paymentTypeValue:pv,continueReady:!!cb,continueDisabled:cb?cb.disabled:null};},{passengers,mobileNumber,ticket}); console.log('[SABBOLE CHROME] Passenger and settings result:',result); const continueClicked = result.continueReady ? await page.evaluate(() => { const button = [...document.querySelectorAll('button.train_Search.btnDefault,button.mob-bot-btn.search_btn')].find(x => x.innerText.trim().toLowerCase() === 'continue' && !x.disabled && getComputedStyle(x).display !== 'none' && getComputedStyle(x).visibility !== 'hidden' && x.getBoundingClientRect().width > 0); if (!button) return false; button.click(); return true; }) : false; sendStatus?.(continueClicked ? 'CHROME: PASSENGER CONTINUE CLICKED' : 'CHROME: PASSENGER CONTINUE NOT READY'); return result; }async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourneyReady) {
     console.log('[SABBOLE CHROME] Login flow started.');
     // HEADLESS CHROME PAGE DIAGNOSTIC
 
@@ -718,6 +907,8 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         }
         // STEP 8: From ?? To Station ????
 
+        sendStatus('CHROME: FILLING JOURNEY STATIONS');
+
         const fromStation = bookingData?.ticket?.fromStation || '';
         const toStation = bookingData?.ticket?.toStation || '';
 
@@ -836,6 +1027,8 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         console.log(
             '[SABBOLE CHROME] From and To Stations Filled.'
         );
+        sendStatus('CHROME: SELECTING TRAVEL CLASS AND QUOTA');
+
         // STEP 8.1: Travel Class ?? Quota Select ????
 
         const travelClass = String(
@@ -959,6 +1152,14 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         if (!classQuotaResult.success) {
             throw new Error(classQuotaResult.message);
         }
+        sendStatus('CHROME: FILLING JOURNEY DATE');
+
+        sendStatus('CHROME: FILLING JOURNEY DATE');
+
+        sendStatus('CHROME: FILLING JOURNEY DATE');
+
+        sendStatus('CHROME: FILLING JOURNEY DATE');
+
         // STEP 8.2: Journey Date ????
 
         console.log('[SABBOLE CHROME] Filling journey date...');
@@ -998,39 +1199,13 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
         const formattedDate = `${day}/${month}/${year}`;
 
-        const dateResult = await page.evaluate((formattedDate) => {
+        await page.waitForSelector('#jDate', { visible: true, timeout: 15000 });
 
-            // Angular form ??? input value ????
-            function setInputValue(input, value) {
-                if (!input) return;
+        await page.evaluate(() => { const input = document.querySelector('#jDate'); input.focus(); input.select(); });
+        await page.keyboard.press('Backspace');
+        await page.type('#jDate', formattedDate, { delay: 80 });
 
-                const setter = Object.getOwnPropertyDescriptor(
-                    HTMLInputElement.prototype,
-                    'value'
-                ).set;
-
-                setter.call(input, value);
-
-                input.dispatchEvent(new Event('input', {
-                    bubbles: true
-                }));
-
-                input.dispatchEvent(new Event('change', {
-                    bubbles: true
-                }));
-            }
-
-            const dateInput = document.querySelector('#jDate');
-
-            if (!dateInput) {
-                return 'DATE_INPUT_NOT_FOUND';
-            }
-
-            setInputValue(dateInput, formattedDate);
-
-            return dateInput.value;
-
-        }, formattedDate);
+        const dateResult = await page.$eval('#jDate', input => input.value);
 
         console.log(
             '[SABBOLE CHROME] Journey date filled:',
@@ -1044,6 +1219,8 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         console.log(
             '[SABBOLE CHROME] All Journey Details Filled Successfully.'
         );
+        sendStatus('CHROME: STARTING TRAIN SEARCH');
+
         // STEP 9: Search Trains Button ?? Focus ????
         await page.waitForSelector(
             'button[type="submit"].search_btn.train_Search',
@@ -1104,9 +1281,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         console.log(
             '[SABBOLE CHROME] Train List Page Loaded Successfully.'
         );
-
-        sendStatus('CHROME: TRAIN LIST PAGE LOADED');
-        // STEP 10: Saved Train Number Check
+                // STEP 10: Saved Train Number Check
 
         const savedTrainNumber = String(
             bookingData?.ticket?.trainNumber || ''
@@ -1221,7 +1396,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 const label = cell.querySelector('div strong');
 
                 return (
-                    label?.innerText.trim().toUpperCase() === classCode
+                    label?.innerText.trim().toUpperCase().includes(classCode)
                 );
             });
 
@@ -1297,7 +1472,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 )
             ).find(cell =>
                 cell.querySelector('div strong')
-                    ?.innerText.trim().toUpperCase() === classCode
+                    ?.innerText.trim().toUpperCase().includes(classCode)
             );
 
             if (!classCell) {
@@ -1327,8 +1502,11 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         sendStatus(
             `CHROME: CLASS ${savedClassCode} SELECTED`
         );
+        sendStatus('CHROME: CHECKING TRAIN DATE AVAILABILITY');
+
         // STEP 13: Wait for Journey Date Availability
 
+        try {
         await page.waitForFunction(({
             trainNumber,
             classCode
@@ -1353,28 +1531,24 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             if (!selectedTrain) return false;
 
-            const classCell = Array.from(
-                selectedTrain.querySelectorAll(
-                    'table tr td div.pre-avl'
-                )
-            ).find(cell =>
-                cell.querySelector('div strong')
-                    ?.innerText.trim().toUpperCase() === classCode
-            );
-
-            if (!classCell) return false;
-
-            return !!classCell.querySelector(
-                'input, button, .pre-avl, .avl'
-            ) || classCell.getClientRects().length > 0;
+            const loader = document.querySelector('#loaderP'); const style = loader ? getComputedStyle(loader) : null; const loaderVisible = !!(loader && style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'); const dateCells = Array.from(selectedTrain.querySelectorAll('div div table td div.pre-avl')); return !loaderVisible && dateCells.some(cell => /^[A-Za-z]{3},\s*\d{1,2}\s+[A-Za-z]{3}$/.test((cell.querySelector('div')?.innerText || cell.innerText || '').trim().split('\n')[0]));
 
         }, {
-            timeout: 15000,
+            timeout: 30000,
             polling: 250
         }, {
             trainNumber: savedTrainNumber,
             classCode: savedClassCode
         });
+        } catch (waitError) {
+            const snapshot = await page.evaluate((trainNumber) => {
+                const train = Array.from(document.querySelectorAll('app-train-avl-enq')).find(item => item.querySelector('div.train-heading')?.innerText.match(/\b\d{5}\b/)?.[0] === trainNumber);
+                const loader = document.querySelector('#loaderP');
+                return { loader: loader ? { display: getComputedStyle(loader).display, visibility: getComputedStyle(loader).visibility, opacity: getComputedStyle(loader).opacity, text: loader.innerText } : null, trainFound: !!train, cells: train ? Array.from(train.querySelectorAll('.pre-avl')).map(cell => cell.innerText.trim()) : [], html: train?.outerHTML.slice(0,10000) || '' };
+            }, savedTrainNumber);
+            console.error('[SABBOLE CHROME] DATE WAIT DIAGNOSTIC:', snapshot);
+            throw waitError;
+        }
 
         console.log(
             '[SABBOLE CHROME] Selected Class Availability Section Ready.'
@@ -1386,7 +1560,174 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         sendStatus(
             `CHROME: TRAIN ${savedTrainNumber} FOUND`
         );
-    } catch (error) {
+        sendStatus('CHROME: SELECTING JOURNEY DATE');
+
+        // STEP 14: Select Saved Journey Date
+
+        const savedDate = String(
+            bookingData?.ticket?.journeyDate || ''
+        ).trim();
+
+        const dateParts = savedDate.match(
+            /^(\d{4})-(\d{2})-(\d{2})$/
+        );
+
+        if (!dateParts) {
+            throw new Error(`Invalid journey date: ${savedDate}`);
+        }
+
+        const [, availabilityYear, availabilityMonth, availabilityDay] = dateParts;
+
+        const dateObject = new Date(
+            Number(availabilityYear),
+            Number(availabilityMonth) - 1,
+            Number(availabilityDay)
+        );
+
+        if (
+            dateObject.getFullYear() !== Number(availabilityYear) ||
+            dateObject.getMonth() !== Number(availabilityMonth) - 1 ||
+            dateObject.getDate() !== Number(availabilityDay)
+        ) {
+            throw new Error(`Invalid calendar date: ${savedDate}`);
+        }
+
+        const availabilityFormattedDate =
+            dateObject.toLocaleDateString('en-US', {
+                weekday: 'short'
+            }) +
+            ', ' + Number(availabilityDay) +
+            ' ' +
+            dateObject.toLocaleDateString('en-US', {
+                month: 'short'
+            });
+
+        const availabilityDateResult = await page.evaluate(({
+            trainNumber,
+            classCode,
+            availabilityFormattedDate
+        }) => {
+
+            const trainItems = Array.from(
+                document.querySelectorAll(
+                    '#divMain > div > app-train-list .tbis-div app-train-avl-enq'
+                )
+            );
+
+            const selectedTrain = trainItems.find(item => {
+                const heading = item.querySelector('div.train-heading');
+                const match = heading?.innerText.match(/\b\d{5}\b/);
+                return match && match[0] === trainNumber;
+            });
+
+            if (!selectedTrain) return 'TRAIN_NOT_FOUND';
+
+            const normalizeDate = value => {
+                const firstLine = String(value || '')
+                    .trim()
+                    .split('\n')[0]
+                    .replace(/\s+/g, ' ')
+                    .trim();
+
+                const match = firstLine.match(
+                    /^([A-Za-z]{3}),\s*(\d{1,2})\s+([A-Za-z]{3})$/
+                );
+
+                if (!match) return '';
+
+                return [
+                    match[1].toUpperCase(),
+                    Number(match[2]),
+                    match[3].toUpperCase()
+                ].join('|');
+            };
+
+            const dateCell = Array.from(
+                selectedTrain.querySelectorAll(
+                    'div div table td div.pre-avl'
+                )
+            ).find(element => {
+                const actualDate = normalizeDate(
+                    element.querySelector('div')?.innerText ||
+                    element.innerText
+                );
+
+                return actualDate === normalizeDate(availabilityFormattedDate);
+            });
+
+            if (!dateCell) {
+                return 'DATE_CELL_NOT_FOUND: ' + selectedTrain.outerHTML.slice(0, 12000);
+            }
+
+            dateCell.click();
+
+            return 'DATE_SELECTED';
+
+        }, {
+            trainNumber: savedTrainNumber,
+            classCode: savedClassCode,
+            availabilityFormattedDate
+        });
+
+        console.log(
+            '[SABBOLE CHROME] Journey Date Selection:',
+            availabilityDateResult
+        );
+
+        if (availabilityDateResult !== 'DATE_SELECTED') {
+            throw new Error(
+                `Journey date selection failed: ${availabilityDateResult}`
+            );
+        }
+
+        sendStatus('CHROME: JOURNEY DATE SELECTED');
+
+        // STEP 15: Check Book Now Readiness (No Click)
+
+        const bookNowResult = await page.waitForFunction((trainNumber) => {
+
+            const train = Array.from(
+                document.querySelectorAll(
+                    '#divMain > div > app-train-list .tbis-div app-train-avl-enq'
+                )
+            ).find(item => {
+                const heading = item.querySelector('div.train-heading');
+                const match = heading?.innerText.match(/\b\d{5}\b/);
+                return match && match[0] === trainNumber;
+            });
+
+            if (!train) return null;
+
+            const button = Array.from(
+                train.querySelectorAll('button')
+            ).find(item =>
+                item.innerText.trim().includes('Book Now')
+            );
+
+            if (!button) return null;
+
+            const ready =
+                !button.disabled &&
+                !button.classList.contains('disable-book');
+
+            if (!ready) return null;
+            return { found: true, ready: true, disabled: false, className: String(button.className) };
+
+        }, {
+            timeout: 30000,
+            polling: 250
+        }, savedTrainNumber);
+
+        const bookNowResultData = await bookNowResult.jsonValue();
+        console.log('[SABBOLE CHROME] BOOK NOW READINESS:', bookNowResultData);
+
+        if (!bookNowResultData?.ready) throw new Error('Book Now button is not ready.');
+
+        const bookNowClicked = await page.evaluate((trainNumber) => { const train = Array.from(document.querySelectorAll('#divMain > div > app-train-list .tbis-div app-train-avl-enq')).find(item => { const match = item.querySelector('div.train-heading')?.innerText.match(/\b\d{5}\b/); return match && match[0] === trainNumber; }); const button = Array.from(train?.querySelectorAll('button') || []).find(item => item.innerText.trim().includes('Book Now')); if (!button || button.disabled || button.classList.contains('disable-book')) return false; button.click(); return true; }, savedTrainNumber);
+        if (!bookNowClicked) throw new Error('Book Now click failed.');
+        sendStatus('CHROME: BOOK NOW CLICKED');
+        sendStatus('CHROME: TRAIN LIST PAGE LOADED');
+            } catch (error) {
 
         console.error(
             '[SABBOLE CHROME] Login error:',
@@ -2856,7 +3197,20 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
         `persist:sabbole-irctc-${safeTicketId}-pair-${pairEntry.pairNumber}`;
 
     const irctcSession = session.fromPartition(partition);
-
+    irctcSession.webRequest.onCompleted(
+        {
+            urls: [
+                '*://www.irctc.co.in/eticketing/protected/mapps1/allLapAvlFareEnq/Y*'
+            ]
+        },
+        details => {
+            console.log('[SABBOLE ELECTRON API]', {
+                method: details.method,
+                statusCode: details.statusCode,
+                resourceType: details.resourceType
+            });
+        }
+    );
     // =========================================
     // SABBOLE CSP ENABLE / DISABLE
     // =========================================
@@ -3087,29 +3441,29 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
 
 
 
-    // =========================================
-    // STEALTH INJECT (page world)
-    // =========================================
-    async function injectSabboleStealth(win) {
-    if (!win || win.isDestroyed()) return;
-        try {
-            await win.webContents.executeJavaScript(SABBOLE_STEALTH_SCRIPT, true);
-        } catch (error) {
-            console.error('[SABBOLE STEALTH] Inject error:', error.message);
-        }
-    }
-    // Pehli load + SPA navigation pe inject
-    newWindow.webContents.on('did-finish-load', () => {
-        injectSabboleStealth(newWindow);
-    });
+    // // =========================================
+    // // STEALTH INJECT (page world)
+    // // =========================================
+    // async function injectSabboleStealth(win) {
+    // if (!win || win.isDestroyed()) return;
+    //     try {
+    //         await win.webContents.executeJavaScript(SABBOLE_STEALTH_SCRIPT, true);
+    //     } catch (error) {
+    //         console.error('[SABBOLE STEALTH] Inject error:', error.message);
+    //     }
+    // }
+    // // Pehli load + SPA navigation pe inject
+    // newWindow.webContents.on('did-finish-load', () => {
+    //     injectSabboleStealth(newWindow);
+    // });
 
-    newWindow.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
-        if (isMainFrame) {
-            injectSabboleStealth(newWindow);
-        }
-    });
-    // Turant bhi ek baar try (agar page already ready ho)
-    injectSabboleStealth(newWindow);
+    // newWindow.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+    //     if (isMainFrame) {
+    //         injectSabboleStealth(newWindow);
+    //     }
+    // });
+    // // Turant bhi ek baar try (agar page already ready ho)
+    // injectSabboleStealth(newWindow);
 
 
 
@@ -3214,7 +3568,7 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
             const setFare = Number(details?.setFare);
             if (!owner?.window || owner.window.isDestroyed() || owner.ticketId !== ticketId || !Number.isFinite(currentFare) || !Number.isFinite(setFare) || currentFare <= setFare || owner.premiumFareApprovalPending === true) return;
             owner.premiumFareApprovalPending = true;
-            owner.window.webContents.send('sabbole:pair:premium-fare-limit', { currentFare: details.currentFareText || ('₹ ' + currentFare.toFixed(2)), setFare: details.setFareText || ('₹ ' + setFare.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))});
+            owner.window.webContents.send('sabbole:pair:premium-fare-limit', { currentFare: details.currentFareText || ('? ' + currentFare.toFixed(2)), setFare: details.setFareText || ('? ' + setFare.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))});
             console.log('[SABBOLE] Premium fare approval requested:', pairWindowId);
             return;
         }
@@ -3536,24 +3890,6 @@ async function openIrctcBookingWindow(ticketId, proxyProfileId, pairWindowId, ir
                     totalAmount: details.totalAmount
                 }
             );
-            // ???? ??? Ticket ?? ???? Pair Windows ??? ????
-            for (const [otherPairWindowId, otherPair] of ticketBookingWindows.entries()) {
-
-                if (
-                    otherPairWindowId === pairWindowId ||
-                    otherPair.ticketId !== ticketId ||
-                    !otherPair.window ||
-                    otherPair.window.isDestroyed()
-                ) {
-                    continue;
-                }
-
-                // Booking Success ?? ??? Close Protection bypass
-                otherPair.allowCloseAfterBookingSuccess = true;
-
-                otherPair.window.close();
-            }
-
             console.log(
                 '[SABBOLE BOOKING] Other Pairs closed for ticket:',
                 ticketId
@@ -4104,7 +4440,7 @@ function readTickets() {
 }
 function formatFare(value) {
     const amount = Number(String(value).replace(/[^\d.]/g, ''));
-    return '₹ ' + amount.toLocaleString('en-IN', {
+    return '? ' + amount.toLocaleString('en-IN', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     });
@@ -4298,6 +4634,18 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         throw new Error('Pair window is not available.');
     }
 
+    if (chromeLaunchLocks.has(pairWindowId)) {
+        throw new Error('Chrome launch is already in progress for this Pair.');
+    }
+
+    chromeLaunchLocks.add(pairWindowId);
+    let ownsChromeLaunchLock = true;
+    const releaseOwnedChromeLaunchLock = () => {
+        if (!ownsChromeLaunchLock) return;
+        chromeLaunchLocks.delete(pairWindowId);
+        ownsChromeLaunchLock = false;
+    };
+
     console.log(
         `[SABBOLE CHROME] Pair ${pairNumber} launching immediately.`
     );
@@ -4305,18 +4653,24 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
     // ?? Ticket ?? Pair ?? ???? ?????? Chrome Profile
     const safeTicketId = ticketId.replace(/[^a-zA-Z0-9_-]/g, '_');
 
-    const profileSessionId =
-        `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    // const profileSessionId =
+    //     `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    // const profilePath = path.join(
+    //     app.getPath('userData'),
+    //     'chrome-profiles',
+    //     `${safeTicketId}-pair-${pairNumber}-${profileSessionId}`
+    // );
 
+    const profileSessionId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const profilePath = path.join(
         app.getPath('userData'),
         'chrome-profiles',
         `${safeTicketId}-pair-${pairNumber}-${profileSessionId}`
     );
-
     try {
         fs.mkdirSync(profilePath, { recursive: true });
     } catch (error) {
+        releaseOwnedChromeLaunchLock();
         releaseChromeLaunchQueue(ticketId, pairWindowId);
         throw error;
     }
@@ -4330,6 +4684,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         console.log('[SABBOLE CHROME] Old Debugging Port file removed.');
     } catch (error) {
         if (error.code !== 'ENOENT') {
+            releaseOwnedChromeLaunchLock();
             releaseChromeLaunchQueue(ticketId, pairWindowId);
             throw error;
         }
@@ -4338,6 +4693,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
     if (!fs.existsSync(chromePath)) {
+        releaseOwnedChromeLaunchLock();
         releaseChromeLaunchQueue(ticketId, pairWindowId);
         throw new Error('Google Chrome not found.');
     }
@@ -4347,9 +4703,12 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
     try {
         localProxy = await createChromeLocalProxy(proxyProfileId);
     } catch (error) {
+        releaseOwnedChromeLaunchLock();
         releaseChromeLaunchQueue(ticketId, pairWindowId);
         throw error;
     }
+    let args;
+    try {
     const { screen } = require('electron');
     const workArea = screen.getPrimaryDisplay().workArea;
 
@@ -4361,7 +4720,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
     const chromeWindowY = workArea.y;
 
-    const args = [
+    args = [
         `--user-data-dir=${profilePath}`,
         `--window-position=${chromeWindowX},${chromeWindowY}`,
         `--window-size=${chromeWindowWidth},${chromeWindowHeight}`,
@@ -4370,13 +4729,24 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         '--remote-debugging-port=0',
         '--new-window',
         // '--headless=new',
-        // '--headless=old',
-        'https://www.irctc.co.in/'
+        // '--headless=old'
     ];
     if (localProxy.proxyUrl) {
         args.unshift(`--proxy-server=${localProxy.proxyUrl}`);
     } else {
         args.unshift('--no-proxy-server');
+    }
+
+    } catch (error) {
+        console.error('[SABBOLE CHROME] Pre-spawn setup failed:', error);
+        releaseOwnedChromeLaunchLock();
+        releaseChromeLaunchQueue(ticketId, pairWindowId);
+        try {
+            await localProxy.close();
+        } catch (proxyError) {
+            console.error('Proxy close error:', proxyError);
+        }
+        throw error;
     }
 
     let child;
@@ -4393,9 +4763,11 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         };
 
         chromeBookingProcesses.set(pairWindowId, processInfo);
+        releaseOwnedChromeLaunchLock();
 
         child.on('exit', async () => {
         chromeBookingProcesses.delete(pairWindowId);
+        releaseOwnedChromeLaunchLock();
         releaseChromeLaunchQueue(ticketId, pairWindowId);
         // Puppeteer Session ??? ???
         const session = chromeAutomationSessions.get(pairWindowId);
@@ -4430,6 +4802,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             console.error('Chrome launch error:', error);
 
             chromeBookingProcesses.delete(pairWindowId);
+            releaseOwnedChromeLaunchLock();
             releaseChromeLaunchQueue(ticketId, pairWindowId);
             try {
                 await localProxy.close();
@@ -4479,7 +4852,8 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         }
         // Puppeteer ?? ??? Pair ?? Chrome ?? Connect ???
         const browser = await puppeteer.connect({
-            browserURL: `http://127.0.0.1:${debugPort}`
+            browserURL: `http://127.0.0.1:${debugPort}`, 
+            defaultViewport: null
         });
         const pageUserAgent = await browser.userAgent();
 
@@ -4487,7 +4861,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             'HeadlessChrome/',
             'Chrome/'
         );
-
+        
         console.log('[SABBOLE CHROME] Original User-Agent:', pageUserAgent);
         console.log('[SABBOLE CHROME] Normal User-Agent:', normalUserAgent);
         // Chrome ?? IRCTC Tab ??????? ???
@@ -4498,9 +4872,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         );
 
         if (!page) {
-            page = pages.find(p =>
-                p.url() === 'about:blank'
-            );
+            page = pages.find(p => p.url() === 'about:blank') || pages[0];
         }
 
         if (!page) {
@@ -4511,11 +4883,14 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             await page.evaluate(() => navigator.userAgent)
         );
         // IRCTC Network Diagnostics
+                // IRCTC Network Diagnostics
         console.log('[SABBOLE NETWORK] Listeners Attached.');
 
         page.on('requestfailed', request => {
             console.log('[SABBOLE NETWORK FAILED]', {
                 url: request.url(),
+                method: request.method(),
+                resourceType: request.resourceType(),
                 error: request.failure()?.errorText
             });
         });
@@ -4525,10 +4900,42 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                 response.url().includes('irctc.co.in') &&
                 response.status() >= 400
             ) {
+                const request = response.request();
+
                 console.log('[SABBOLE NETWORK ERROR]', {
                     url: response.url(),
-                    status: response.status()
+                    method: request.method(),
+                    resourceType: request.resourceType(),
+                    status: response.status(),
+                    contentType: response.headers()['content-type'] || '',
+                    location: response.headers()['location'] || ''
                 });
+                if (
+                    response.url().includes(
+                        '/eticketing/protected/mapps1/allLapAvlFareEnq/Y'
+                    ) &&
+                    response.status() === 403
+                ) {
+                    response.text().then(body => {
+                        const safeText = body
+                            .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+                            .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+                            .replace(/<[^>]*>/g, ' ')
+                            .replace(/\s+/g, ' ')
+                            .trim()
+                            .slice(0, 500);
+
+                        console.error(
+                            '[SABBOLE IRCTC 403 MESSAGE]',
+                            safeText || 'No readable error message'
+                        );
+                    }).catch(error => {
+                        console.error(
+                            '[SABBOLE IRCTC 403 READ ERROR]',
+                            error.message
+                        );
+                    });
+                }
             }
         });
         // ??? ???? page ???? ?? ?? IRCTC ????
@@ -4549,89 +4956,90 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
 
 
+
         // =========================================
         // SABBOLE STEALTH INJECTION
         // =========================================
-        await page.evaluateOnNewDocument(() => {
-            // 1. webdriver flag hide
-            Object.defineProperty(navigator, 'webdriver', {
-                get: () => false,
-            });
+        // await page.evaluateOnNewDocument(() => {
+        //     // 1. webdriver flag hide
+        //     Object.defineProperty(navigator, 'webdriver', {
+        //         get: () => false,
+        //     });
 
-            // 2. plugins
-            Object.defineProperty(navigator, 'plugins', {
-                get: () => [{ name: 'Chrome PDF Viewer' }],
-            });
+        //     // 2. plugins
+        //     Object.defineProperty(navigator, 'plugins', {
+        //         get: () => [{ name: 'Chrome PDF Viewer' }],
+        //     });
 
-            // 3. languages
-            Object.defineProperty(navigator, 'languages', {
-                get: () => ['en-US', 'en'],
-            });
+        //     // 3. languages
+        //     Object.defineProperty(navigator, 'languages', {
+        //         get: () => ['en-US', 'en'],
+        //     });
 
-            // 4. CDC leftovers remove (common detection)
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
-        });
+        //     // 4. CDC leftovers remove (common detection)
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+        // });
 
         // Mutation Listener (tumhare original Java code jaisa)
-        await page.evaluateOnNewDocument(() => {
-            (function () {
-                const observer = new MutationObserver((mutations) => {
-                    for (const mutation of mutations) {
-                        if (mutation.type === 'attributes') {
-                            if (mutation.attributeName === 'data-__webdriver_id') continue;
+        // await page.evaluateOnNewDocument(() => {
+        //     (function () {
+        //         const observer = new MutationObserver((mutations) => {
+        //             for (const mutation of mutations) {
+        //                 if (mutation.type === 'attributes') {
+        //                     if (mutation.attributeName === 'data-__webdriver_id') continue;
 
-                            let id = mutation.target.dataset.__webdriver_id;
-                            if (!id) {
-                                id = Math.random().toString(36).substring(2) + Date.now().toString(36);
-                                mutation.target.dataset.__webdriver_id = id;
-                            }
+        //                     let id = mutation.target.dataset.__webdriver_id;
+        //                     if (!id) {
+        //                         id = Math.random().toString(36).substring(2) + Date.now().toString(36);
+        //                         mutation.target.dataset.__webdriver_id = id;
+        //                     }
 
-                            const json = JSON.stringify({
-                                target: id,
-                                name: mutation.attributeName,
-                                value: mutation.target.getAttribute(mutation.attributeName),
-                                oldValue: mutation.oldValue,
-                            });
+        //                     const json = JSON.stringify({
+        //                         target: id,
+        //                         name: mutation.attributeName,
+        //                         value: mutation.target.getAttribute(mutation.attributeName),
+        //                         oldValue: mutation.oldValue,
+        //                     });
 
-                            if (window.__webdriver_attribute) {
-                                window.__webdriver_attribute(json);
-                            } else {
-                                // console.log('Attribute change:', json); // debug ke liye
-                            }
-                        }
-                    }
-                });
+        //                     if (window.__webdriver_attribute) {
+        //                         window.__webdriver_attribute(json);
+        //                     } else {
+        //                         // console.log('Attribute change:', json); // debug ke liye
+        //                     }
+        //                 }
+        //             }
+        //         });
 
-                observer.observe(document, {
-                    attributes: true,
-                    attributeOldValue: true,
-                    characterData: true,
-                    characterDataOldValue: true,
-                    childList: true,
-                    subtree: true,
-                });
+        //         observer.observe(document, {
+        //             attributes: true,
+        //             attributeOldValue: true,
+        //             characterData: true,
+        //             characterDataOldValue: true,
+        //             childList: true,
+        //             subtree: true,
+        //         });
 
-                console.log('%c[SABBOLE] Mutation Listener + Stealth Active', 'color: lime; font-size: 13px');
-            })();
-        });
+        //         console.log('%c[SABBOLE] Mutation Listener + Stealth Active', 'color: lime; font-size: 13px');
+        //     })();
+        // });
 
-        // Current page pe bhi turant apply karo (kyunki evaluateOnNewDocument sirf future documents pe lagta hai)
-        await page.evaluate(() => {
-            Object.defineProperty(navigator, 'webdriver', {
-                get: () => false,
-            });
-            Object.defineProperty(navigator, 'plugins', {
-                get: () => [{ name: 'Chrome PDF Viewer' }],
-            });
-            Object.defineProperty(navigator, 'languages', {
-                get: () => ['en-US', 'en'],
-            });
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
-        });
+        // // Current page pe bhi turant apply karo (kyunki evaluateOnNewDocument sirf future documents pe lagta hai)
+        // await page.evaluate(() => {
+        //     Object.defineProperty(navigator, 'webdriver', {
+        //         get: () => false,
+        //     });
+        //     Object.defineProperty(navigator, 'plugins', {
+        //         get: () => [{ name: 'Chrome PDF Viewer' }],
+        //     });
+        //     Object.defineProperty(navigator, 'languages', {
+        //         get: () => ['en-US', 'en'],
+        //     });
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+        // });
 
 
 
@@ -4662,9 +5070,94 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             }
         };
 
+        // Chrome Live Booking Data Helper
+        let chromeHistoryStarted = false;
+
+        const sendChromeLiveData = details => {
+            const owner = ticketBookingWindows.get(pairWindowId);
+
+            if (
+                !owner?.window ||
+                owner.window.isDestroyed() ||
+                owner.ticketId !== ticketId ||
+                !details ||
+                typeof details !== 'object'
+            ) {
+                return;
+            }
+
+            if (
+                details.source === 'payment' &&
+                typeof details.totalFare === 'string' &&
+                details.totalFare.trim()
+            ) {
+                const history = readBookingHistory();
+                const record = history.find(
+                    item => item.pairWindowId === pairWindowId
+                );
+
+                if (record && record.status !== 'SUCCESS') {
+                    record.fare = details.totalFare.trim();
+                    record.updatedAt = new Date().toISOString();
+                    saveBookingHistory(history);
+                }
+            }
+
+            owner.window.webContents.send(
+                'sabbole:pair:live-data',
+                details
+            );
+        };
+
         // Chrome Page Loading Status
         page.on('domcontentloaded', async () => {
             sendChromePairStatus('CHROME: IRCTC PAGE LOADED');
+        });
+
+        // Chrome Review and Payment Live Data Capture
+        page.on('domcontentloaded', async () => {
+            try {
+                const url = page.url();
+                const isReview = url.includes('/nget/booking/reviewBooking');
+                const isPayment = url.includes('/nget/payment/bkgPaymentOptions');
+
+                if (!isReview && !isPayment) return;
+
+                if (isPayment && !chromeHistoryStarted) {
+                    const owner = ticketBookingWindows.get(pairWindowId);
+                    if (owner && owner.ticketId === ticketId) {
+                        const record = createBookingHistory(pairWindowId, ticketId, owner);
+                        if (record) chromeHistoryStarted = true;
+                    }
+                }
+
+                await page.waitForFunction(() => {
+                    const label = Array.from(
+                        document.querySelectorAll('span.pull-left')
+                    ).find(el => el.innerText?.trim() === 'Total Fare');
+                    return !!label?.parentElement?.querySelector('strong');
+                }, { timeout: 8000 });
+
+                const liveData = await page.evaluate(source => {
+                    const label = Array.from(
+                        document.querySelectorAll('span.pull-left')
+                    ).find(el => el.innerText?.trim() === 'Total Fare');
+                    const totalFare = label?.parentElement?.querySelector('strong')?.innerText?.trim() || '';
+                    if (source === 'review') {
+                        const seatElement = document.querySelector('div.col-xs-12.col-sm-3.text-center.ng-star-inserted span.hidden-xs span');
+                        return { source, seatStatus: seatElement?.innerText?.trim() || '', totalFare };
+                    }
+                    return { source, totalFare };
+                }, isReview ? 'review' : 'payment');
+
+
+                if (liveData.totalFare) {
+                    sendChromeLiveData(liveData);
+                    console.log('[SABBOLE CHROME] Live data captured:', liveData);
+                }
+            } catch (error) {
+                console.log('[SABBOLE CHROME] Live data capture:', error.message);
+            }
         });
 
         page.on('load', async () => {
@@ -4679,18 +5172,40 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             }
         });
 
-        // Chrome ??? URL ????? ?? Status
+        // Chrome URL Navigation Status
+        let chromePassengerFillStarted = false;
         page.on('framenavigated', frame => {
-            if (frame === page.mainFrame()) {
-                const url = frame.url();
+            if (frame !== page.mainFrame()) return;
 
-                if (url.includes('/nget/train-search')) {
-                    sendChromePairStatus('CHROME: JOURNEY SEARCH PAGE');
-                } else {
-                    sendChromePairStatus(`CHROME: ${url}`);
+            const url = frame.url();
+            console.log('[SABBOLE CHROME] Main-frame navigation:', url);
+            if (url.includes('/nget/train-search')) {
+                sendChromePairStatus('CHROME: JOURNEY SEARCH PAGE');
+            } else if (url.includes('/nget/booking/psgninput')) {
+                sendChromePairStatus('CHROME: PASSENGER DETAILS PAGE');
+                if (!chromePassengerFillStarted) {
+                    chromePassengerFillStarted = true;
+
+                    fillChromePassengerDetails(page, bookingData, sendChromePairStatus)
+                        .catch(error => {
+                            console.error(
+                                '[SABBOLE CHROME] Passenger filling failed:',
+                                error
+                            );
+                            sendChromePairStatus(
+                                'CHROME: PASSENGER FILL FAILED'
+                            );
+                        });
                 }
+            } else if (url.includes('/nget/booking/reviewBooking')) {
+                sendChromePairStatus('CHROME: REVIEW BOOKING PAGE');
+            } else if (url.includes('/nget/payment/bkgPaymentOptions')) {
+                sendChromePairStatus('CHROME: PAYMENT OPTIONS PAGE');
+            } else {
+                sendChromePairStatus(`CHROME: ${url}`);
             }
         });
+
 
         // Pair ?? ??? Chrome Automation Session ???????? ???
         chromeAutomationSessions.set(pairWindowId, {
@@ -4766,6 +5281,8 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                     `[SABBOLE CHROME QUEUE] Pair ${pairNumber} Journey Form ready.`
                 );
 
+                releaseOwnedChromeLaunchLock();
+
                 releaseChromeLaunchQueue(ticketId, pairWindowId);
             }
         );
@@ -4790,6 +5307,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         chromeBookingProcesses.delete(pairWindowId);
 
         // Queue release
+        releaseOwnedChromeLaunchLock();
         releaseChromeLaunchQueue(ticketId, pairWindowId);
 
         // Puppeteer session disconnect
@@ -5830,3 +6348,9 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
     // if (process.platform !== 'darwin') app.quit();
 });
+
+
+
+
+
+

@@ -857,13 +857,15 @@ async function openBooking(button, bookingType) {
                 paymentId
             );
 
-            setStatus('Chrome Booking opened.');
+            // Chrome live status is handled by onIrctcStatus.
         }
 
         button.textContent = 'CANCEL';
         button.disabled = false;
 
-        setPairStatus('IRCTC BROWSER OPENING...');
+        if (bookingType !== 'chrome') {
+            setPairStatus('IRCTC BROWSER OPENING...');
+        }
 
     } catch (error) {
         resetBookingUI();

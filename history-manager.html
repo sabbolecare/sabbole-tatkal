@@ -400,14 +400,14 @@ function render() {
         <table>
             <thead>
                 <tr>
-                    <th>Booking Date & Time</th>
+                    <th>Pair No.</th>
                     <th>User ID</th>
+                    <th>Journey Date</th>
                     <th>From - To</th>
                     <th>Train No.</th>
                     <th>Class / Quota</th>
-                    <th>Journey Date</th>
                     <th>Fare</th>
-                    <th>Pair</th>
+                    <th>Booking Date & Time</th>
                     <th>PNR</th>
                     <th>Status</th>
                 </tr>
@@ -415,14 +415,14 @@ function render() {
             <tbody>
                 ${records.map(item => `
                     <tr>
-                        <td>${formatDate(item.bookingDate)}</td>
+                        <td>${esc(item.pairNumber || '-')}</td>
                         <td>${esc(item.irctcUserId || '-')}</td>
+                        <td>${esc(item.journeyDate?.split("-").reverse().join("/") || '-')}</td>
                         <td>${esc(item.fromStation || '-')} - ${esc(item.toStation || '-')}</td>
                         <td>${esc(item.trainNumber || '-')}</td>
                         <td>${esc(getClassCode(item.travelClass))} / ${esc(getQuotaCode(item.quota))}</td>
-                        <td>${esc(item.journeyDate?.split("-").reverse().join("/") || '-')}</td>
                         <td>${esc(item.fare || '-')}</td>
-                        <td>${esc(item.pairNumber || '-')}</td>
+                        <td>${formatDate(item.bookingDate)}</td>
                         <td>${esc(item.pnr || '-')}</td>
                         <td>${statusBadge(item.status)}</td>
                     </tr>
