@@ -1,0 +1,34 @@
+let chromeReviewWatcherStarted = false;
+const startChromeReviewWatcher = () => {
+    if (chromeReviewWatcherStarted) return;
+    chromeReviewWatcherStarted = true;
+    let checking = false;
+    const reviewTimer = setInterval(async () => {
+        if (checking) return;
+        checking = true;
+        try {
+            if (!page.url().includes("/nget/booking/reviewBooking")) { clearInterval(reviewTimer); chromeReviewWatcherStarted = false; return; }
+            const liveData = await page.evaluate(() => {
+                const seat = document.querySelector("div.col-xs-12.col-sm-3.text-center.ng-star-inserted span.hidden-xs span")?.innerText?.trim() || "";
+                const fareLabel = Array.from(document.querySelectorAll("span.pull-left")).find(el => el.innerText?.trim() === "Total Fare");
+                const totalFare = fareLabel?.parentElement?.querySelector("strong")?.innerText?.trim() || "";
+                const button = Array.from(document.querySelectorAll("button.train_Search.btnDefault, button.mob-bot-btn.search_btn")).find(el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden" && !el.disabled; });
+                return { seat, totalFare, continueReady: Boolean(button) };
+            });
+            if (liveData.seat || liveData.totalFare) sendChromeLiveData({ source: "review", seatStatus: liveData.seat, totalFare: liveData.totalFare });
+            if (!liveData.seat || !liveData.continueReady) return;
+            const confirmOnly = Boolean(bookingData?.ticket?.confirmberths);
+            const racAllowed = Boolean(bookingData?.ticket?.racallowed);
+            const isAvailable = /^(?:AVAILABLE|CURR_AVBL)\b/i.test(liveData.seat);
+            const isRac = /\bRAC\s*\d*/i.test(liveData.seat);
+            const eligible = confirmOnly ? isAvailable : racAllowed ? isAvailable || isRac : true;
+            if (!eligible) { sendChromePairStatus("CURRENT AVAILABILITY: " + liveData.seat); clearInterval(reviewTimer); chromeReviewWatcherStarted = false; return; }
+            const buttonBox = await page.evaluate(() => { const el = Array.from(document.querySelectorAll("button.train_Search.btnDefault, button.mob-bot-btn.search_btn")).find(el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden" && !el.disabled; }); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+            if (!buttonBox || !page.url().includes("/nget/booking/reviewBooking")) return;
+            clearInterval(reviewTimer); chromeReviewWatcherStarted = false;
+            await page.mouse.click(buttonBox.x + buttonBox.width / 2, buttonBox.y + buttonBox.height / 2);
+            sendChromePairStatus("CHROME: REVIEW CONTINUE CLICKED");
+        } catch (error) { console.error("[SABBOLE CHROME] Review watcher error:", error); }
+        finally { checking = false; }
+    }, 500);
+};
