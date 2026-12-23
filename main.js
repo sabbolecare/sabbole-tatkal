@@ -1670,6 +1670,25 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         sendStatus(
             `CHROME: TRAIN ${savedTrainNumber} AND CLASS ${savedClassCode} FOUND`
         );
+        // Chrome Booking Time Gate - after saved train and class are found
+        const chromeTicket = bookingData?.ticket;
+        if (!chromeTicket) throw new Error('[SABBOLE CHROME TIME] Ticket data missing.');
+        const chromeQuota = String(chromeTicket.quota || '').trim().toUpperCase();
+        const chromeTravelClass = String(chromeTicket.travelClass || '').trim().toUpperCase();
+        const chromeClassCode = (chromeTravelClass.match(/\(([^)]+)\)/)?.[1] || chromeTravelClass).trim().toUpperCase();
+        const chromeAcClasses = ['CC', 'VC', '3E', '3A', '2A', 'EC', 'EV', '1A', 'EA'];
+        let chromeTargetHour = 8;
+        if (chromeQuota === 'TATKAL' || chromeQuota === 'PREMIUM TATKAL') chromeTargetHour = chromeAcClasses.includes(chromeClassCode) ? 10 : 11;
+        const chromeBookingTime = new Date();
+        chromeBookingTime.setHours(chromeTargetHour, 0, 0, 0);
+        const chromeFormattedBookingTime = chromeBookingTime.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+        if (Date.now() < chromeBookingTime.getTime()) {
+            console.log('[SABBOLE CHROME TIME] Waiting until:', chromeFormattedBookingTime);
+            sendStatus('CHROME: BOOKING WILL START AT ' + chromeFormattedBookingTime);
+            while (Date.now() < chromeBookingTime.getTime()) await new Promise(resolve => setTimeout(resolve, 250));
+        }
+        console.log('[SABBOLE CHROME TIME] Booking time reached. Starting journey.');
+        sendStatus('CHROME: BOOKING TIME REACHED - STARTING JOURNEY');
         // STEP 12: Select Saved Train Class
 
         const classSelected = await page.evaluate(({
@@ -3279,6 +3298,7 @@ ticketBookingWindows.set(pairWindowId, {
 
     newWindow.on('closed', () => {
         // Close Chrome booking process
+        chromeAutomationSessions.get(pairWindowId)?.stopObservers?.();
         const chromeProcessInfo =
             chromeBookingProcesses.get(pairWindowId);
 
@@ -5456,7 +5476,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             try {
                 const currentUrl = page.url();
                 const isIrctcPayment = currentUrl.includes('/nget/payment/bkgPaymentOptions');
-                const isPaytmGateway = currentUrl.includes('secure.paytmpayments.com/theia/processTransaction');
+                const isPaytmGateway = currentUrl.includes('secure.paytmpayments.com/oltp-web/processTransaction');
 
                 if (!isIrctcPayment && !isPaytmGateway) {
                     hideChromeQr();
@@ -5520,7 +5540,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                 console.log('[SABBOLE CHROME QR] QR detected and sent to Pair.');
 
             } catch (error) {
-                console.log('[SABBOLE CHROME QR] Watcher error:', error.message);
+                if (!/Execution context was destroyed|detached Frame|Target closed|Session closed/i.test(error.message)) { console.log('[SABBOLE CHROME QR] Watcher error:', error.message); }
             } finally {
                 chromeQrWatcherBusy = false;
             }
@@ -5602,7 +5622,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                 console.log('[SABBOLE CHROME BOOKING] PNR and Fare forwarded to Pair:', result.pnr, result.totalAmount);
                 stopChromeBookingSuccessObserver();
             } catch (error) {
-                if (!page.isClosed()) console.log('[SABBOLE CHROME BOOKING] Observer error:', error.message);
+                if (!page.isClosed() && !/Execution context was destroyed|detached Frame|Target closed|Session closed/i.test(error.message)) console.log('[SABBOLE CHROME BOOKING] Observer error:', error.message);
             } finally {
                 chromeBookingSuccessBusy = false;
             }
@@ -5610,11 +5630,12 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         chromeBookingSuccessObserver = setInterval(checkChromeBookingSuccess, 1000);
         checkChromeBookingSuccess();
 
-        page.on('close', () => {
+        const stopChromeObservers = () => {
             hideChromeQr();
             clearInterval(chromeQrWatcherTimer);
             stopChromeBookingSuccessObserver();
-        });
+        };
+        page.on('close', () => stopChromeObservers());
         // Chrome Page Loading Status
         page.on('domcontentloaded', async () => {
             sendChromePairStatus('CHROME: IRCTC PAGE LOADED');
@@ -6561,6 +6582,7 @@ const startChromeReviewWatcher = () => {
         chromeAutomationSessions.set(pairWindowId, {
             browser,
             page,
+            stopObservers: stopChromeObservers,
             debugPort,
             profilePath,
             bookingData,
@@ -7700,6 +7722,11 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
     // if (process.platform !== 'darwin') app.quit();
 });
+
+
+
+
+
 
 
 
