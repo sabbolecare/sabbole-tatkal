@@ -410,6 +410,7 @@ function render() {
                     <th>Booking Date & Time</th>
                     <th>PNR</th>
                     <th>Status</th>
+                    <th>Payment</th>
                 </tr>
             </thead>
             <tbody>
@@ -425,14 +426,17 @@ function render() {
                         <td>${formatDate(item.bookingDate)}</td>
                         <td>${esc(item.pnr || '-')}</td>
                         <td>${statusBadge(item.status)}</td>
+                        <td>${esc(item.paymentState || '-')}</td>
                     </tr>
                 `).join('')}
             </tbody>
         </table>
     `;
 }
-
+let historyLoading = false;
 async function loadHistory() {
+    if (historyLoading) return;
+    historyLoading = true;
     $('refreshBtn').disabled = true;
     $('refreshBtn').textContent = 'Loading...';
 
@@ -455,6 +459,7 @@ async function loadHistory() {
 
     } finally {
         $('refreshBtn').disabled = false;
+        historyLoading = false;
         $('refreshBtn').textContent = '↻ Refresh';
     }
 }
@@ -486,6 +491,7 @@ window.sabboleTheme.onChanged(theme => {
 
 applyHistoryTheme();
 loadHistory();
+setInterval(loadHistory, 2000);
 </script>
 
 </body>

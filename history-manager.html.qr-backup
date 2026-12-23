@@ -1,0 +1,492 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<title>Booking History - SABBOLE Tatkal</title>
+
+<style>
+:root {
+    color-scheme: dark;
+    --bg: #0b0e14;
+    --panel: #121722;
+    --line: #283244;
+    --text: #edf2fa;
+    --muted: #8994a7;
+    --red: #ef4444;
+    --input-bg: #0c111a;
+    --input-line: #344055;
+    --table-line: #273143;
+    --button-bg: #263144;
+    --button-text: #e6edf8;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f5f9;
+    --panel: #ffffff;
+    --line: #dce2eb;
+    --text: #202938;
+    --muted: #667085;
+    --red: #dc2626;
+    --input-bg: #ffffff;
+    --input-line: #cbd5e1;
+    --table-line: #e5e9f0;
+    --button-bg: #e8edf5;
+    --button-text: #344054;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px 'Segoe UI', Arial, sans-serif;
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+h1 {
+    font-size: 23px;
+    margin: 0 0 5px;
+}
+
+.muted {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+button, input, select {
+    font: inherit;
+}
+
+button {
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 15px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.refresh {
+    background: var(--red);
+    color: white;
+}
+
+.secondary {
+    background: var(--button-bg);
+    color: var(--button-text);
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.stat {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 15px;
+}
+
+.stat-label {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.stat-value {
+    font-size: 23px;
+    font-weight: 700;
+    margin-top: 7px;
+}
+
+.panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 17px;
+}
+
+.toolbar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+    flex-wrap: wrap;
+}
+
+input, select {
+    background: var(--input-bg);
+    border: 1px solid var(--input-line);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 10px 12px;
+    outline: none;
+}
+
+input {
+    flex: 1;
+    min-width: 200px;
+}
+
+select {
+    min-width: 150px;
+}
+
+input:focus, select:focus {
+    border-color: var(--red);
+}
+
+.table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+th, td {
+    text-align: left;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--table-line);
+    white-space: nowrap;
+}
+
+th {
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.pill {
+    display: inline-block;
+    border-radius: 20px;
+    padding: 5px 9px;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.pending {
+    background: #3b321d;
+    color: #facc15;
+}
+
+.success {
+    background: #183329;
+    color: #9fe0b0;
+}
+
+.failed {
+    background: #3a2027;
+    color: #ff9da5;
+}
+
+.empty {
+    text-align: center;
+    padding: 45px 10px;
+    color: var(--muted);
+}
+
+.footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+@media(max-width:700px) {
+    body { padding: 14px; }
+    header { align-items: flex-start; flex-direction: column; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div>
+        <h1>Booking History</h1>
+        <div class="muted">All SABBOLE Tatkal booking attempts</div>
+    </div>
+    <button class="refresh" id="refreshBtn">↻ Refresh</button>
+</header>
+
+<div class="stats">
+    <div class="stat">
+        <div class="stat-label">Total Bookings</div>
+        <div class="stat-value" id="totalCount">0</div>
+    </div>
+    <div class="stat">
+        <div class="stat-label">Pending</div>
+        <div class="stat-value" id="pendingCount">0</div>
+    </div>
+    <div class="stat">
+        <div class="stat-label">Successful</div>
+        <div class="stat-value" id="successCount">0</div>
+    </div>
+    <div class="stat">
+        <div class="stat-label">Failed</div>
+        <div class="stat-value" id="failedCount">0</div>
+    </div>
+</div>
+
+<section class="panel">
+
+    <div class="toolbar">
+        <input
+            id="searchInput"
+            type="search"
+            placeholder="Search IRCTC ID, station, PNR..."
+        >
+
+        <select id="statusFilter">
+            <option value="ALL">All Status</option>
+            <option value="PENDING">Pending</option>
+            <option value="SUCCESS">Success</option>
+            <option value="FAILED">Failed</option>
+        </select>
+    </div>
+
+    <div class="table-wrap" id="tableWrap">
+        <div class="empty">Loading booking history...</div>
+    </div>
+
+    <div class="footer">
+        <span id="resultCount">0 records</span>
+        <span id="lastUpdated"></span>
+    </div>
+
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let allRecords = [];
+
+function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[c]);
+}
+
+function formatDate(value) {
+    if (!value) return '—';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return esc(value);
+    }
+
+    return date.toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+    });
+}
+
+function statusBadge(status) {
+    const value = String(status || 'PENDING').toUpperCase();
+
+    const className = {
+        PENDING: 'pending',
+        SUCCESS: 'success',
+        FAILED: 'failed'
+    }[value] || 'pending';
+
+    return `<span class="pill ${className}">${esc(value)}</span>`;
+}
+
+function updateStats(records) {
+    $('totalCount').textContent = records.length;
+
+    $('pendingCount').textContent =
+        records.filter(x => x.status === 'PENDING').length;
+
+    $('successCount').textContent =
+        records.filter(x => x.status === 'SUCCESS').length;
+
+    $('failedCount').textContent =
+        records.filter(x => x.status === 'FAILED').length;
+}
+function getClassCode(value) {
+    const text = String(value || '').trim().toUpperCase();
+
+    // Example: Second Sitting (2S), Sleeper (SL)
+    const match = text.match(/\(([A-Z0-9]+)\)/);
+    if (match) return match[1];
+
+    if (text.includes('SLEEPER')) return 'SL';
+
+    return text || '-';
+}
+
+function getQuotaCode(value) {
+    const text = String(value || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ');
+
+    const codes = {
+        'GENERAL': 'GN',
+        'TATKAL': 'TQ',
+        'PREMIUM TATKAL': 'PT'
+    };
+
+    return codes[text] || text || '-';
+}
+
+function render() {
+    const search = $('searchInput').value.trim().toLowerCase();
+    const filter = $('statusFilter').value;
+
+    const records = allRecords.filter(item => {
+        const matchesStatus =
+            filter === 'ALL' || item.status === filter;
+
+        const searchable = [
+            item.trainNumber,
+            item.irctcUserId,
+            item.fromStation,
+            item.toStation,
+            item.pnr,
+            item.travelClass,
+            getClassCode(item.travelClass),
+            item.quota,
+            getQuotaCode(item.quota),
+            item.pairNumber
+        ].join(' ').toLowerCase();
+
+        return matchesStatus && searchable.includes(search);
+    });
+
+    $('resultCount').textContent =
+        `${records.length} record${records.length === 1 ? '' : 's'}`;
+
+    if (!records.length) {
+        $('tableWrap').innerHTML =
+            '<div class="empty">No booking history found.</div>';
+        return;
+    }
+
+    $('tableWrap').innerHTML = `
+        <table>
+            <thead>
+                <tr>
+                    <th>Pair No.</th>
+                    <th>User ID</th>
+                    <th>Journey Date</th>
+                    <th>From - To</th>
+                    <th>Train No.</th>
+                    <th>Class / Quota</th>
+                    <th>Fare</th>
+                    <th>Booking Date & Time</th>
+                    <th>PNR</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${records.map(item => `
+                    <tr>
+                        <td>${esc(item.pairNumber || '-')}</td>
+                        <td>${esc(item.irctcUserId || '-')}</td>
+                        <td>${esc(item.journeyDate?.split("-").reverse().join("/") || '-')}</td>
+                        <td>${esc(item.fromStation || '-')} - ${esc(item.toStation || '-')}</td>
+                        <td>${esc(item.trainNumber || '-')}</td>
+                        <td>${esc(getClassCode(item.travelClass))} / ${esc(getQuotaCode(item.quota))}</td>
+                        <td>${esc(item.fare || '-')}</td>
+                        <td>${formatDate(item.bookingDate)}</td>
+                        <td>${esc(item.pnr || '-')}</td>
+                        <td>${statusBadge(item.status)}</td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+async function loadHistory() {
+    $('refreshBtn').disabled = true;
+    $('refreshBtn').textContent = 'Loading...';
+
+    try {
+        const records = await window.sabbole.getBookingHistory();
+
+        allRecords = Array.isArray(records) ? records : [];
+
+        updateStats(allRecords);
+        render();
+
+        $('lastUpdated').textContent =
+            'Updated: ' + new Date().toLocaleTimeString('en-IN');
+
+    } catch (error) {
+        console.error('[SABBOLE HISTORY]', error);
+
+        $('tableWrap').innerHTML =
+            '<div class="empty">Could not load booking history.</div>';
+
+    } finally {
+        $('refreshBtn').disabled = false;
+        $('refreshBtn').textContent = '↻ Refresh';
+    }
+}
+
+$('refreshBtn').addEventListener('click', loadHistory);
+$('searchInput').addEventListener('input', render);
+$('statusFilter').addEventListener('change', render);
+
+// Theme
+async function applyHistoryTheme() {
+    try {
+        const settings = await window.sabboleTheme.get();
+
+        document.documentElement.setAttribute(
+            'data-theme',
+            settings.theme || 'dark'
+        );
+    } catch (error) {
+        console.error('Theme load error:', error);
+    }
+}
+
+window.sabboleTheme.onChanged(theme => {
+    document.documentElement.setAttribute(
+        'data-theme',
+        theme || 'dark'
+    );
+});
+
+applyHistoryTheme();
+loadHistory();
+</script>
+
+</body>
+</html>

@@ -1,4 +1,4 @@
-﻿const { ipcRenderer } = require('electron');
+const { ipcRenderer } = require('electron');
 console.log('[SABBOLE TEST] IRCTC Preload Loaded');
 function isTrustedEvent(event) {
   return event.isTrusted === true;
@@ -1273,45 +1273,11 @@ async function selectPreferredPaymentGateway() {
             );
         }
         
-        // Primary Paytm à¤¹à¥‹à¤¨à¥‡ à¤ªà¤° à¤µà¤¿à¤¶à¥‡à¤· fallback à¤•à¥à¤°à¤®
-        const paytmCodes = [
-            'PAYTMQR',
-            'PAYTMVPAQR'
-        ];
-
-        const isPaytmPrimary = paytmCodes.includes(primaryCode);
-
-        if (isPaytmPrimary) {
-            const paytmFallbackCodes = [
-                'PAYTMQR',
-                'PAYTMVPAQR',
-                // PhonePe
-                'PHONEPEQR',
-                // PayU
-                'PAYUQR'
-            ];
-
-            for (const code of paytmFallbackCodes) {
-                if (await tryCode(code)) {
-                    console.log(
-                        '[SABBOLE PAYMENT] Gateway selected:',
-                        code
-                    );
-                    return true;
-                }
-            }
-
-        } else {
-            // Non-Paytm Primary: à¤ªà¤¹à¤²à¥‡ Primary Payment à¤†à¤œà¤®à¤¾à¤à¤
-            if (await tryCode(primaryCode)) {
-                console.log(
-                    '[SABBOLE PAYMENT] Primary gateway selected.'
-                );
-                return true;
-            }
+        if (await tryCode(primaryCode)) {
+            console.log('[SABBOLE PAYMENT] Primary gateway selected:', primaryCode);
+            return true;
         }
 
-        // à¤¸à¤­à¥€ à¤®à¤¾à¤®à¤²à¥‹à¤‚ à¤®à¥‡à¤‚ à¤†à¤–à¤¿à¤°à¥€ à¤µà¤¿à¤•à¤²à¥à¤ª Saved Backup Payment
         if (backupCode && await tryCode(backupCode)) {
             console.log('[SABBOLE PAYMENT] Backup gateway selected:', backupCode);
             return true;
