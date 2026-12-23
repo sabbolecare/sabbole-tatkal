@@ -226,7 +226,7 @@ th {
         <h1>Booking History</h1>
         <div class="muted">All SABBOLE Tatkal booking attempts</div>
     </div>
-    <button class="refresh" id="refreshBtn">↻ Refresh</button>
+    <button class="refresh" id="refreshBtn">&#8635; Refresh</button>
 </header>
 
 <div class="stats">
@@ -460,7 +460,7 @@ async function loadHistory() {
     } finally {
         $('refreshBtn').disabled = false;
         historyLoading = false;
-        $('refreshBtn').textContent = '↻ Refresh';
+        $('refreshBtn').textContent = '\u21bb Refresh';
     }
 }
 

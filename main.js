@@ -1677,7 +1677,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         const chromeTravelClass = String(chromeTicket.travelClass || '').trim().toUpperCase();
         const chromeClassCode = (chromeTravelClass.match(/\(([^)]+)\)/)?.[1] || chromeTravelClass).trim().toUpperCase();
         const chromeAcClasses = ['CC', 'VC', '3E', '3A', '2A', 'EC', 'EV', '1A', 'EA'];
-        let chromeTargetHour = 8;
+        let chromeTargetHour = 0;
         if (chromeQuota === 'TATKAL' || chromeQuota === 'PREMIUM TATKAL') chromeTargetHour = chromeAcClasses.includes(chromeClassCode) ? 10 : 11;
         const chromeBookingTime = new Date();
         chromeBookingTime.setHours(chromeTargetHour, 0, 0, 0);
@@ -2221,6 +2221,9 @@ function updateBookingHistory(pairWindowId, status, pnr = '') {
     if (status === 'SUCCESS') {
         record.pnr = String(pnr);
         record.bookingDate = new Date().toISOString();
+        record.paymentState = 'PAID';
+        record.qrActive = false;
+        record.paymentUpdatedAt = new Date().toISOString();
     }
 
     record.updatedAt = new Date().toISOString();

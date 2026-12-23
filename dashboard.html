@@ -368,6 +368,13 @@ async function updateDashboardLicense() {
     try {
         const license = await window.sabboleAuth.getDashboardLicense();
 
+        // Login abhi complete nahi hua: retry ko chalu rakho.
+        if (license.reason === 'WAITING_FOR_LOGIN') {
+            statusElement.textContent = 'WAITING FOR LOGIN';
+            statusElement.style.color = '#888888';
+            return false;
+        }
+
         // Login ke baad valid IPC response mil gaya
         if (!license.ok) {
             const messages = {
