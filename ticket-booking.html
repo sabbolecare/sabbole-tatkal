@@ -185,6 +185,9 @@ select {
     font-size:11px;
     font-weight:600;
 }
+select, select option {
+    font-family: "Segoe UI", "Nirmala UI", Arial, sans-serif;
+}
 select:focus {
     border-color:#1764e8;
 }
@@ -307,7 +310,6 @@ select:focus {
             <strong id="quotaInfo">-</strong>
             <strong id="seatStatus">-</strong>
             <strong id="totalFare">FARE: -</strong>
-            <strong id="premiumFareLimitInfo" style="display:none"></strong>
         </div>
     </div>
 </div>
@@ -581,13 +583,6 @@ document.getElementById("quotaSelect").addEventListener("change", async () => {
             return;
         }
         currentSelectedQuota = selectedQuota;
-        const fareLimitInfo = document.getElementById('premiumFareLimitInfo');
-        const fareLimit = currentTicket?.premiumTatkalMaxFare ?? '';
-        if (fareLimitInfo) {
-            const showFareLimit = selectedQuota.trim().toUpperCase() === 'PREMIUM TATKAL' && String(fareLimit).trim() !== '';
-            fareLimitInfo.textContent = showFareLimit ? 'Fare Limit: ' + fareLimit : '';
-            fareLimitInfo.style.display = showFareLimit ? 'inline' : 'none';
-        }
         const quotaCodes = { "GENERAL": "GN", "TATKAL": "TQ", "PREMIUM TATKAL": "PT", "LOWER BERTH/SR.CITIZEN": "SR" };
         document.getElementById("quotaInfo").textContent = quotaCodes[selectedQuota] || selectedQuota || "-";
         setStatus("Pair quota updated successfully.");
@@ -651,17 +646,10 @@ async function loadProfiles() {
 function fillTicket(ticket) {
 
     currentTicket = ticket;
-
-    const fareLimitInfo = document.getElementById('premiumFareLimitInfo');
-    const fareLimit = String(ticket?.premiumTatkalMaxFare ?? '').trim();
-    if (fareLimitInfo) {
-        if (String(ticket?.quota || '').trim().toUpperCase() === 'PREMIUM TATKAL' && fareLimit !== '') {
-            fareLimitInfo.textContent = 'Fare Limit: ' + fareLimit;
-            fareLimitInfo.style.display = 'inline';
-        } else {
-            fareLimitInfo.textContent = '';
-            fareLimitInfo.style.display = 'none';
-        }
+    const premiumQuotaOption = Array.from(document.getElementById("quotaSelect").options).find(option => option.value === "PREMIUM TATKAL");
+    if (premiumQuotaOption) {
+        const fareLimit = String(ticket?.premiumTatkalMaxFare ?? "").trim();
+        premiumQuotaOption.textContent = fareLimit ? "PT - " + fareLimit : "PT";
     }
 
     const from = ticket.fromStationCode || ticket.fromStation || '-';

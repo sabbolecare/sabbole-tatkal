@@ -42,7 +42,8 @@ body {
     box-sizing:border-box;
     overflow:hidden;
 }
-.pair {position:relative;
+.pair {
+    position:relative;
     width:100%;
     margin:auto;
     border:1px solid var(--line);
@@ -59,12 +60,11 @@ body {
     background:#14243c;
     border-bottom:1px solid var(--line);
     min-height:34px;
-
     /* Window Drag Enable */
     -webkit-app-region: drag;
 }
 
-/* Buttons पर Drag Disable */
+/* Buttons à¤ªà¤° Drag Disable */
 .top button {
     -webkit-app-region: no-drag;
 }
@@ -246,7 +246,7 @@ select:focus {
             </button>
 
             <button type="button" class="close-btn" id="closeBtn">
-                ×
+                X
             </button>
 
         </div>
@@ -305,7 +305,9 @@ select:focus {
         
         <div class="fare-row">
             <strong id="quotaInfo">-</strong>
+            <strong id="seatStatus">-</strong>
             <strong id="totalFare">FARE: -</strong>
+            <strong id="premiumFareLimitInfo" style="display:none"></strong>
         </div>
     </div>
 </div>
@@ -338,7 +340,7 @@ select:focus {
             cursor:pointer;
             z-index:2;
         "
-    >×</button>
+    >X</button>
 
     <img
         id="sabbolePaymentQrImage"
@@ -356,6 +358,7 @@ select:focus {
     >
 </div>
 
+<div id="premiumFareLimitPopup" style="display:none;position:absolute;inset:63px 0 0 0;z-index:1000001;background:rgba(0, 0, 0, 0.25);align-items:end;justify-content:center;border-radius:9px;"><div style="width:100%;padding:20px;background:#171e2b;border:1px solid #f59e0b;border-radius:10px;color:#fff;text-align:center;box-shadow:0 10px 35px rgba(0,0,0,.5);"><p style="margin:8px 0;">Current Fare: <strong id="premiumCurrentFare">-</strong></p><p style="margin:8px 0 10px;">Fare Limit: <strong id="premiumSetFare">-</strong></p><button id="premiumFareContinue" type="button" style="width:100%;padding:11px;border:0;border-radius:6px;background:#16a34a;color:white;font-weight:bold;font-size:15px;cursor:pointer;">Continue</button></div></div>
 <script>
 const $ = id => document.getElementById(id);
 
@@ -370,7 +373,7 @@ function updatePairClock() {
     const now = new Date();
     $('pairClock').textContent =
         now.toLocaleTimeString('en-US', {
-            hour: '2-digit',
+            hour: 'numeric',
             minute: '2-digit',
             second: '2-digit',
             hour12: true
@@ -403,19 +406,70 @@ function setStatus(message, error = false) {
 
 function setPairStatus(message) {
     $('pairStatus').textContent = message;
-    $('pairStatus').style.color = '#dcecff';
-    $('pairStatus').style.background = '#18385d';
+
+    const yellow = /PAYMENT PROCESSING|QR CODE SCAN & PAY/i.test(message);
+    const purple = /PAYMENT VERIFYING/i.test(message);
+    const failed = /PAYMENT FAILED|NO SEAT AVAILABLE/i.test(message);
+
+    $('pairStatus').style.color =
+        yellow ? '#5c4500' :
+        purple ? '#e4c9ff' :
+        failed ? '#ff9da5' :
+        '#dcecff';
+
+    $('pairStatus').style.background =
+        yellow ? '#fff0a6' :
+        purple ? '#493064' :
+        failed ? '#4a1d27' :
+        '#18385d';
 }
 // ===============================
 // LIVE IRCTC STATUS FROM MAIN
 // ===============================
-
 window.sabbole.onIrctcStatus(message => {
 
-    // Booking successful होने के बाद पुराना status ignore करें
+    // Booking successful à¤¹à¥‹à¤¨à¥‡ à¤•à¥‡ à¤¬à¤¾à¤¦ à¤ªà¥à¤°à¤¾à¤¨à¤¾ status ignore à¤•à¤°à¥‡à¤‚
     if (bookingResultReceived) return;
 
     setPairStatus(message);
+
+    if (
+        message === 'CHROME: PUPPETEER CONNECTED' &&
+        activeBookingType === 'chrome'
+    ) {
+        $('chromeBtn').textContent = 'CANCEL';
+        $('chromeBtn').disabled = false;
+    }
+});
+// ===============================
+// LIVE SEAT STATUS & FARE FROM IRCTC
+// ===============================
+
+window.sabbole.onLiveBookingData(data => {
+
+    if (!data || bookingResultReceived) {
+        return;
+    }
+
+    // Review Page ki Seat Availability
+    if (
+        data.source === 'review' &&
+        typeof data.seatStatus === 'string' &&
+        data.seatStatus.trim()
+    ) {
+        $('seatStatus').textContent = data.seatStatus.trim();
+    }
+
+    // Review Page ya Payment Page ka Fare
+    if (
+        typeof data.totalFare === 'string' &&
+        data.totalFare.trim()
+    ) {
+        $('totalFare').textContent =
+            'FARE: ' + data.totalFare.trim();
+    }
+
+    console.log('[SABBOLE LIVE DATA] Updated:', data);
 });
 // ===============================
 // IRCTC BOOKING RESULT - PNR & FARE
@@ -437,17 +491,13 @@ window.sabbole.onBookingResult(data => {
         clearInterval(pairClockInterval);
         pairClockInterval = null;
     }
-    // PNR और Success Message
-    setStatus(
-        'Booked By SABBOLE | PNR: ' + data.pnr
-    );
+    // PNR à¤”à¤° Success Message
+    setStatus('BOOKED BY SABBOLE | PNR: ' + data.pnr);
+    $('pairStatus').style.color = '#b8ffc5';
+    $('pairStatus').style.background = '#14532d';
 
     // Total Fare
-    $('totalFare').textContent =
-        'FARE: ' + (data.totalAmount || '-');
-
-    setStatus('BOOKED SUCCESSFULLY | PNR: ' + data.pnr);
-
+    $('totalFare').textContent = 'FARE: ' + (data.totalAmount || '-');
     console.log(
         '[SABBOLE BOOKING] PNR and Fare received:',
         data
@@ -467,10 +517,10 @@ window.sabbole.onNoSeatAvailable(data => {
         return;
     }
 
-    // पुराने IRCTC Status को रोकें
+    // à¤ªà¥à¤°à¤¾à¤¨à¥‡ IRCTC Status à¤•à¥‹ à¤°à¥‹à¤•à¥‡à¤‚
     bookingResultReceived = true;
 
-    // Pair Status में संदेश दिखाएँ
+    // Pair Status à¤®à¥‡à¤‚ à¤¸à¤‚à¤¦à¥‡à¤¶ à¤¦à¤¿à¤–à¤¾à¤à¤
     $('totalFare').textContent = 'FARE: -';
 
     setStatus('No seat available!', true);
@@ -531,6 +581,13 @@ document.getElementById("quotaSelect").addEventListener("change", async () => {
             return;
         }
         currentSelectedQuota = selectedQuota;
+        const fareLimitInfo = document.getElementById('premiumFareLimitInfo');
+        const fareLimit = currentTicket?.premiumTatkalMaxFare ?? '';
+        if (fareLimitInfo) {
+            const showFareLimit = selectedQuota.trim().toUpperCase() === 'PREMIUM TATKAL' && String(fareLimit).trim() !== '';
+            fareLimitInfo.textContent = showFareLimit ? 'Fare Limit: ' + fareLimit : '';
+            fareLimitInfo.style.display = showFareLimit ? 'inline' : 'none';
+        }
         const quotaCodes = { "GENERAL": "GN", "TATKAL": "TQ", "PREMIUM TATKAL": "PT", "LOWER BERTH/SR.CITIZEN": "SR" };
         document.getElementById("quotaInfo").textContent = quotaCodes[selectedQuota] || selectedQuota || "-";
         setStatus("Pair quota updated successfully.");
@@ -565,6 +622,18 @@ async function loadProfiles() {
         proxySelect.appendChild(option);
     });
 
+    const paymentMethodLabels = {
+        PAYTMVPAQR: 'PayTM VPA QR Code',
+        PAYTMQR: 'PayTM QR Code',
+        PHONEPEQR: 'PhonePe QR Code',
+        PAYUQR: 'PayU QR Code',
+        IRCQR: 'IRCTC QR Code',
+        IRCWA: 'IRCTC e-Wallet',
+        IRCTC_DC: 'IPAY DC',
+        HDFCDB: 'HDFC Bank Debit Card',
+        AMZPAYWAL: 'Amazon Pay Wallet',
+        AMZPAYBAL: 'Amazon Pay Balance'
+    };
     const payments = await window.sabbolePayments.list();
     const paymentSelect = $('paymentProfileId');
 
@@ -574,8 +643,7 @@ async function loadProfiles() {
         const option = document.createElement('option');
         option.value = p.id;
         option.dataset.method = p.method || '';
-        option.textContent =
-            [p.method, p.provider].filter(Boolean).join(' - ') || 'Payment';
+        option.textContent = [paymentMethodLabels[p.method] || p.method, p.provider].filter(Boolean).join(' - ') || 'Payment';
         paymentSelect.appendChild(option);
     });
 }
@@ -583,6 +651,18 @@ async function loadProfiles() {
 function fillTicket(ticket) {
 
     currentTicket = ticket;
+
+    const fareLimitInfo = document.getElementById('premiumFareLimitInfo');
+    const fareLimit = String(ticket?.premiumTatkalMaxFare ?? '').trim();
+    if (fareLimitInfo) {
+        if (String(ticket?.quota || '').trim().toUpperCase() === 'PREMIUM TATKAL' && fareLimit !== '') {
+            fareLimitInfo.textContent = 'Fare Limit: ' + fareLimit;
+            fareLimitInfo.style.display = 'inline';
+        } else {
+            fareLimitInfo.textContent = '';
+            fareLimitInfo.style.display = 'none';
+        }
+    }
 
     const from = ticket.fromStationCode || ticket.fromStation || '-';
     const to = ticket.toStationCode || ticket.toStation || '-';
@@ -656,14 +736,14 @@ async function loadTicket(data) {
 
         currentTicketId = ticketId;
         bookingResultReceived = false;
-        // पुराने Booking Result को Reset करें
+        // à¤ªà¥à¤°à¤¾à¤¨à¥‡ Booking Result à¤•à¥‹ Reset à¤•à¤°à¥‡à¤‚
         $('totalFare').textContent = 'FARE: -';
         setPairStatus('READY - STANDBY');
         currentPairNumber = data?.pairNumber || 1;
 
         $('pairBtn').textContent = 'PAIR ' + currentPairNumber;
 
-        const ticket = await window.sabboleTickets.get(ticketId);
+        const ticket = await window.sabboleTickets.getForBooking(ticketId);
 
         if (!ticket) {
             throw new Error('Ticket not found.');
@@ -671,7 +751,7 @@ async function loadTicket(data) {
 
         await loadProfiles();
 
-        // Main process द्वारा निर्धारित IRCTC ID
+        // Main process à¤¦à¥à¤µà¤¾à¤°à¤¾ à¤¨à¤¿à¤°à¥à¤§à¤¾à¤°à¤¿à¤¤ IRCTC ID
         currentSelectedIrctcId = data?.selectedIrctcId || '';
         $('irctcProfileId').value = currentSelectedIrctcId;
 
@@ -685,18 +765,68 @@ async function loadTicket(data) {
     }
 }
 
+let activeBookingType = null;
+
+function setBookingControlsDisabled(disabled) {
+    $('quotaSelect').disabled = disabled;
+    $('irctcProfileId').disabled = disabled;
+    $('proxyProfileId').disabled = disabled;
+    $('paymentProfileId').disabled = disabled;
+}
+
+function resetBookingUI() {
+    activeBookingType = null;
+
+    const chromeBtn = $('chromeBtn');
+    const softwareBtn = $('softwareBtn');
+
+    chromeBtn.disabled = false;
+    softwareBtn.disabled = false;
+
+    chromeBtn.textContent = 'CHROME';
+    softwareBtn.textContent = 'SABBOLE';
+
+    setBookingControlsDisabled(false);
+}
+
 async function openBooking(button, bookingType) {
     const chromeBtn = $('chromeBtn');
     const softwareBtn = $('softwareBtn');
+
+    // Same active button means CANCEL
+    if (activeBookingType === bookingType) {
+        try {
+            button.disabled = true;
+            button.textContent = 'CANCELLING...';
+
+            await window.sabbole.cancelBooking();
+
+            setStatus('Cancelling booking browser...');
+        } catch (error) {
+            button.disabled = false;
+            button.textContent = 'CANCEL';
+            setStatus(error.message || 'Unable to cancel booking.', true);
+        }
+
+        return;
+    }
+
+    // Another browser is already active
+    if (activeBookingType !== null) return;
 
     try {
         if (!currentTicket || !currentTicketId) {
             throw new Error('Ticket not loaded.');
         }
 
+        activeBookingType = bookingType;
+
+        setBookingControlsDisabled(true);
+
         chromeBtn.disabled = true;
         softwareBtn.disabled = true;
 
+        button.disabled = true;
         button.textContent = 'WAIT...';
 
         setPairStatus('PREPARING BOOKING');
@@ -704,6 +834,7 @@ async function openBooking(button, bookingType) {
         const proxyId = $('proxyProfileId').value;
         const irctcId = $('irctcProfileId').value;
         const paymentId = $('paymentProfileId').value;
+
         if (bookingType === 'software') {
             await window.sabbole.openIrctcBooking(
                 currentTicketId,
@@ -712,7 +843,7 @@ async function openBooking(button, bookingType) {
                 paymentId
             );
 
-            setStatus('Software Booking window opened.');
+            setStatus('SABBOLE Booking window opened.');
 
         } else if (bookingType === 'chrome') {
             if (typeof window.sabbole.openChromeBooking !== 'function') {
@@ -726,30 +857,31 @@ async function openBooking(button, bookingType) {
                 paymentId
             );
 
-            setStatus('Chrome Booking opened.');
+            // Chrome live status is handled by onIrctcStatus.
         }
 
-        setPairStatus('IRCTC BROWSER OPENING...');
+        button.textContent = 'CANCEL';
+        button.disabled = false;
+
+        if (bookingType !== 'chrome') {
+            setPairStatus('IRCTC BROWSER OPENING...');
+        }
 
     } catch (error) {
-        chromeBtn.disabled = false;
-        softwareBtn.disabled = false;
+        resetBookingUI();
 
         setPairStatus('READY - STANDBY');
         setStatus(error.message || 'Unable to open booking.', true);
-
-    } finally {
-        chromeBtn.textContent = 'CHROME';
-        softwareBtn.textContent = 'SABBOLE';
     }
 }
+
 window.sabbole.onBookingWindowClosed(() => {
-    $('chromeBtn').disabled = false;
-    $('softwareBtn').disabled = false;
+    resetBookingUI();
 
     setPairStatus('READY - STANDBY');
     setStatus('Booking Browser closed.');
 });
+
 $('chromeBtn').addEventListener('click', () => {
     openBooking($('chromeBtn'), 'chrome');
 });
@@ -771,7 +903,7 @@ $('pairBtn').addEventListener('click', async () => {
 
         await window.sabbole.openTicketBooking(currentTicketId);
 
-        setStatus('Next Pair Open.');
+        // setStatus('Next Pair Open.');
 
     } catch (error) {
         setStatus(error.message || 'Unable to open Pair Window.', true);
@@ -804,7 +936,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const qrImage = document.getElementById('sabbolePaymentQrImage');
     const closeButton = document.getElementById('sabboleClosePaymentQr');
 
-    // Main process से QR Code receive करना
+    // Main process à¤¸à¥‡ QR Code receive à¤•à¤°à¤¨à¤¾
     if (window.sabbole?.onPaymentQrCode) {
 
         window.sabbole.onPaymentQrCode((data) => {
@@ -817,7 +949,7 @@ document.addEventListener('DOMContentLoaded', () => {
             console.log('[SABBOLE QR] Payment QR received:', data.ticketId);
         });
     }
-    // Gateway से QR हटने पर Pair Window में भी QR हटाएँ
+    // Gateway à¤¸à¥‡ QR à¤¹à¤Ÿà¤¨à¥‡ à¤ªà¤° Pair Window à¤®à¥‡à¤‚ à¤­à¥€ QR à¤¹à¤Ÿà¤¾à¤à¤
     if (window.sabbole?.onPaymentQrCodeHidden) {
 
         window.sabbole.onPaymentQrCodeHidden((data) => {
@@ -833,7 +965,26 @@ document.addEventListener('DOMContentLoaded', () => {
             );
         });
     }
-    // QR popup बंद करना
+    // QR popup à¤¬à¤‚à¤¦ à¤•à¤°à¤¨à¤¾
+    const farePopup = document.getElementById('premiumFareLimitPopup');
+    const fareContinue = document.getElementById('premiumFareContinue');
+    if (window.sabbole?.onPremiumFareLimit) {
+        window.sabbole.onPremiumFareLimit(data => {
+            if (!data || !farePopup) return;
+            document.getElementById('premiumCurrentFare').textContent = data.currentFare;
+            document.getElementById('premiumSetFare').textContent = data.setFare;
+            farePopup.style.display = 'flex';
+            fareContinue.disabled = false;
+            fareContinue.textContent = 'Continue';
+        });
+    }
+    fareContinue.addEventListener('click', async () => {
+        fareContinue.disabled = true;
+        fareContinue.textContent = 'Please Wait...';
+        try { await window.sabbole.continuePremiumFareLimit(); farePopup.style.display = 'none'; }
+        catch (error) { console.error('[SABBOLE] Premium fare continue failed:', error); fareContinue.disabled = false; fareContinue.textContent = 'Continue'; }
+    });
+
     closeButton.addEventListener('click', () => {
         qrBox.style.display = 'none';
         qrImage.src = '';
@@ -844,3 +995,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
 </body>
 </html>
+
+
