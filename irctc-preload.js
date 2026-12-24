@@ -1,4 +1,4 @@
-const { ipcRenderer } = require('electron');
+﻿const { ipcRenderer } = require('electron');
 console.log('[SABBOLE TEST] IRCTC Preload Loaded');
 function isTrustedEvent(event) {
   return event.isTrusted === true;
@@ -3665,6 +3665,10 @@ async function fillJourneyStations(form) {
             'JOURNEY DETAILS SUBMITTING...'
         );
         await simulateClick(searchButton);
+        ipcRenderer.send(
+            'sabbole:irctc:status',
+            'WAITING FOR TRAIN LIST PAGE...'
+        );
 
         console.log('[SABBOLE JOURNEY] Search Trains button clicked.');
 

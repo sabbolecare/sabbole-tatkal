@@ -560,228 +560,695 @@ async function startChromePassengerSubmitObserver(page, bookingData, sendStatus)
         });
         page.__sabboleChromeStatusExposed = true;
     }
+
     await page.evaluate(racAllowed => {
         if (window.__sabboleChromePassengerObserver) return;
-        let busy = false, stopped = false, popupHandled = false, retryRunning = false;
-        let observer = null, routeWatcher = null;
-        const isPassengerPage = () => location.pathname === '/nget/booking/psgninput';
-        const isReviewPage = () => location.pathname === '/nget/booking/reviewBooking';
-        const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-        const randomDelay = (min, max) => delay(Math.floor(Math.random() * (max - min + 1)) + min);
+
+        let busy = false;
+        let stopped = false;
+        let popupHandled = false;
+        let observer = null;
+        let routeWatcher = null;
+        let monitorTimer = null;
+
+        const isPassengerPage = () =>
+            location.pathname === '/nget/booking/psgninput';
+
+        const isReviewPage = () =>
+            location.pathname === '/nget/booking/reviewBooking';
+
+        const delay = ms =>
+            new Promise(resolve => setTimeout(resolve, ms));
+
+        const randomDelay = (min, max) =>
+            delay(Math.floor(Math.random() * (max - min + 1)) + min);
+
         const stopObserver = () => {
             if (stopped) return;
+
             stopped = true;
+
             observer?.disconnect();
+
             if (routeWatcher) clearInterval(routeWatcher);
+            if (monitorTimer) clearInterval(monitorTimer);
+
             routeWatcher = null;
+            monitorTimer = null;
+
             window.__sabboleChromePassengerObserver = null;
+
+            console.log('[SABBOLE CHROME] Passenger observer stopped.');
         };
+
         const findText = (tag, searchText) => {
             const target = String(searchText || '').trim().toLowerCase();
+
             if (!target) return null;
+
             return [...document.querySelectorAll(tag)].find(el =>
                 (el.innerText || '').trim().toLowerCase().includes(target)
             ) || null;
         };
-        const getContinueButton = () => [...document.querySelectorAll(
-            'button.train_Search.btnDefault, button.mob-bot-btn.search_btn'
-        )].find(el =>
-            (el.innerText || '').trim().toLowerCase() === 'continue' &&
-            !el.disabled && getComputedStyle(el).display !== 'none' &&
-            getComputedStyle(el).visibility !== 'hidden' &&
-            el.getBoundingClientRect().width > 0
-        ) || null;
-        const startObserving = () => {
-            if (!stopped && observer && document.body) observer.observe(document.body, {
-                childList: true, subtree: true, attributes: true
-            });
+
+        const isVisible = el => {
+            if (!el || !el.isConnected) return false;
+
+            const style = getComputedStyle(el);
+            const rect = el.getBoundingClientRect();
+
+            return style.display !== 'none' &&
+                style.visibility !== 'hidden' &&
+                rect.width > 0 &&
+                rect.height > 0;
         };
+
+        const getToast = () =>
+            [...document.querySelectorAll('div.ui-toast-detail')]
+                .find(isVisible) || null;
+
+        const getContinueButton = () =>
+            [...document.querySelectorAll(
+                'button.train_Search.btnDefault, button.mob-bot-btn.search_btn'
+            )].find(el =>
+                (el.innerText || '').trim().toLowerCase() === 'continue' &&
+                !el.disabled &&
+                isVisible(el)
+            ) || null;
+
+        const startObserving = () => {
+            if (!stopped && observer && document.body) {
+                observer.observe(document.body, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true
+                });
+            }
+        };
+
         async function handleChanges() {
             if (busy || stopped || !isPassengerPage()) return;
+
             busy = true;
+
             try {
                 if (findText('span', 'Confirmation') && !popupHandled) {
                     popupHandled = true;
+
                     const racPresent = !!findText('span', 'RAC');
                     const splitCoaches = !!findText('span', 'different/split Coaches');
-                    const unavailable = !!findText('span', 'NOT AVAILABLE') ||
-                        !!findText('span', 'TQWL') || !!findText('span', 'GNWL') ||
+
+                    const unavailable =
+                        !!findText('span', 'NOT AVAILABLE') ||
+                        !!findText('span', 'TQWL') ||
+                        !!findText('span', 'GNWL') ||
                         !!findText('span', 'WL');
+
                     if (unavailable && !(racAllowed && racPresent) && !splitCoaches) {
-                        document.querySelector('button[type="button"][icon="fa fa-close"]')?.click();
-                        await window.__sabboleChromePassengerStatus('NO SEAT AVAILABLE');
+                        document.querySelector(
+                            'button[type="button"][icon="fa fa-close"]'
+                        )?.click();
+
+                        await window.__sabboleChromePassengerStatus(
+                            'NO SEAT AVAILABLE'
+                        );
+
                         stopObserver();
-                        console.log('[SABBOLE CHROME] Booking stopped: availability unavailable.');
+
+                        console.log(
+                            '[SABBOLE CHROME] Booking stopped: availability unavailable.'
+                        );
+
                         return;
                     }
+
                     if (racAllowed && racPresent) {
-                        document.querySelector('button[type="button"][icon="fa fa-check"]')?.click();
+                        document.querySelector(
+                            'button[type="button"][icon="fa fa-check"]'
+                        )?.click();
                     } else if (splitCoaches) {
-                        document.querySelector('button[type="button"][icon="fa fa-close"]')?.click();
+                        document.querySelector(
+                            'button[type="button"][icon="fa fa-close"]'
+                        )?.click();
                     }
+
                     await delay(300);
                     popupHandled = false;
+
                     return;
                 }
-                const toast = document.querySelector('div.ui-toast-detail') || findText('div', 'Error!');
-                if (!toast || retryRunning) return;
-                retryRunning = true;
-                console.log('[SABBOLE CHROME PASSENGER] Error detected. Preparing retry.');
-                const closeToast = document.querySelector('a.ui-toast-close-icon');
-                if (!closeToast) {
-                    console.log('[SABBOLE CHROME PASSENGER] Toast close button not found yet.');
-                    retryRunning = false;
-                    return;
+
+                const toast = getToast();
+
+                if (!toast) return;
+
+                console.log(
+                    '[SABBOLE CHROME PASSENGER] Error Toast detected.'
+                );
+
+                let closeToast = null;
+
+                while (
+                    !closeToast &&
+                    getToast() &&
+                    !stopped &&
+                    isPassengerPage()
+                ) {
+                    closeToast = document.querySelector(
+                        'a.ui-toast-close-icon'
+                    );
+
+                    if (!closeToast) await delay(100);
                 }
-                observer.disconnect();
-                closeToast.click();
-                await randomDelay(250, 500);
-                if (isReviewPage()) {
-                    console.log('[SABBOLE CHROME PASSENGER] Review page reached. Retry cancelled.');
-                    retryRunning = false;
+
+                if (stopped || !isPassengerPage()) return;
+
+                if (getToast() && !closeToast) {
+                    console.error(
+                        '[SABBOLE CHROME PASSENGER] Toast close button not found. Retry cancelled.'
+                    );
+
                     stopObserver();
                     return;
                 }
-                if (!isPassengerPage() || stopped) {
-                    console.log('[SABBOLE CHROME PASSENGER] Passenger page not active. Retry cancelled.');
-                    retryRunning = false;
+
+                if (closeToast && getToast()) {
+                    closeToast.click();
+
+                    console.log(
+                        '[SABBOLE CHROME PASSENGER] Toast close clicked.'
+                    );
+                }
+
+
+                while (
+                    getToast() &&
+                    !stopped &&
+                    isPassengerPage()
+                ) {
+                    await delay(100);
+                }
+
+                if (stopped || !isPassengerPage()) return;
+
+                if (getToast()) {
+                    console.error(
+                        '[SABBOLE CHROME PASSENGER] Toast did not close. Retry cancelled safely.'
+                    );
+
+                    stopObserver();
                     return;
                 }
-                console.log('[SABBOLE CHROME PASSENGER] Retrying Passenger Continue.');
+
+                if (isReviewPage()) {
+                    stopObserver();
+                    return;
+                }
+
+                console.log(
+                    '[SABBOLE CHROME PASSENGER] Waiting for Continue button.'
+                );
+
                 let retryClicked = false;
-                while (!retryClicked && !stopped && isPassengerPage()) {
+
+                while (
+                    !retryClicked &&
+                    !stopped &&
+                    isPassengerPage()
+                ) {
+                    if (getToast()) {
+                        console.log(
+                            '[SABBOLE CHROME PASSENGER] Another Toast appeared before retry. Click postponed.'
+                        );
+
+                        return;
+                    }
+
                     const button = getContinueButton();
+
                     if (button) {
-                        await window.__sabboleChromePassengerStatus('HIGH LOAD...');
+                        await window.__sabboleChromePassengerStatus(
+                            'HIGH LOAD...'
+                        );
+
+                        if (
+                            stopped ||
+                            !isPassengerPage() ||
+                            getToast()
+                        ) {
+                            return;
+                        }
+
                         button.click();
                         retryClicked = true;
-                        console.log('[SABBOLE CHROME PASSENGER] Retry Continue clicked successfully.');
-                    } else await randomDelay(100, 300);
+
+                        console.log(
+                            '[SABBOLE CHROME PASSENGER] Retry Continue clicked once.'
+                        );
+                    } else {
+                        await randomDelay(100, 250);
+                    }
                 }
-                if (retryClicked && !stopped && isPassengerPage()) {
-                    retryRunning = false;
-                    busy = false;
-                    startObserving();
-                    return;
-                }
-                console.log('[SABBOLE CHROME PASSENGER] Retry stopped.');
-                retryRunning = false;
-                if (isReviewPage()) stopObserver();
+
+            } catch (error) {
+                console.error(
+                    '[SABBOLE CHROME PASSENGER OBSERVER]',
+                    error
+                );
             } finally {
                 busy = false;
             }
         }
+
         observer = new MutationObserver(() => {
-            handleChanges().catch(error => console.error('[SABBOLE CHROME PASSENGER OBSERVER]', error));
+            handleChanges();
         });
+
         routeWatcher = setInterval(() => {
             if (isReviewPage()) {
+                console.log(
+                    '[SABBOLE CHROME] Review Booking reached. Stopping Passenger monitoring.'
+                );
+
                 stopObserver();
-                console.log('[SABBOLE CHROME] Passenger observer stopped on Review Booking.');
             } else if (!isPassengerPage()) {
                 stopObserver();
-                console.log('[SABBOLE CHROME] Passenger observer stopped after leaving Passenger page.');
             }
-        }, 300);
+        }, 200);
+
+        monitorTimer = setInterval(() => {
+            handleChanges();
+        }, 150);
+
         startObserving();
+
         window.__sabboleChromePassengerObserver = observer;
-        console.log('[SABBOLE CHROME] Passenger submit observer started.');
+
+        console.log(
+            '[SABBOLE CHROME] Continuous Toast monitoring active.'
+        );
+
     }, !!bookingData?.ticket?.racallowed);
+}
+
+// Shared Chrome-only real mouse click helper
+function createChromeMouseClick(page) {
+    return async function chromeMouseClick(selector, text, matchMode = 'exact') {
+        const bounds = await page.evaluate(async ({ selector, text, matchMode }) => {
+            const elements = Array.from(document.querySelectorAll(selector));
+
+            const element = elements.find(el => {
+                const content = (el.innerText || el.textContent || '')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+
+                const style = getComputedStyle(el);
+                const rect = el.getBoundingClientRect();
+
+                const visible =
+                    style.display !== 'none' &&
+                    style.visibility !== 'hidden' &&
+                    Number(style.opacity) > 0 &&
+                    rect.width > 0 &&
+                    rect.height > 0;
+
+                const textMatches = !text ||
+                    (matchMode === 'includes'
+                        ? content.toUpperCase().includes(String(text).toUpperCase())
+                        : content.toUpperCase() === String(text).toUpperCase());
+
+                return visible && textMatches && !el.disabled;
+            });
+
+            if (!element) return null;
+
+            element.scrollIntoView({
+                behavior: 'instant',
+                block: 'center',
+                inline: 'center'
+            });
+
+            await new Promise(resolve =>
+                requestAnimationFrame(() =>
+                    requestAnimationFrame(resolve)
+                )
+            );
+
+            const rect = element.getBoundingClientRect();
+
+            return {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2
+            };
+        }, { selector, text, matchMode });
+
+        if (!bounds) return false;
+
+        await page.mouse.move(bounds.x, bounds.y);
+        await page.mouse.click(bounds.x, bounds.y);
+
+        return true;
+    };
+}
+// Chrome-only real keyboard typing helper
+async function chromeTypeInto(page, selector, value, index = 0) {
+    const bounds = await page.evaluate(async ({ selector, index }) => {
+        const elements = Array.from(document.querySelectorAll(selector));
+        const element = elements[index];
+
+        if (!element || element.disabled || element.readOnly) {
+            return null;
+        }
+
+        element.scrollIntoView({
+            behavior: 'instant',
+            block: 'center',
+            inline: 'center'
+        });
+
+        await new Promise(resolve =>
+            requestAnimationFrame(() =>
+                requestAnimationFrame(resolve)
+            )
+        );
+
+        const rect = element.getBoundingClientRect();
+
+        if (!rect.width || !rect.height) return null;
+
+        return {
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2
+        };
+    }, { selector, index });
+
+    if (!bounds) return false;
+    await page.mouse.move(bounds.x, bounds.y);
+    await page.mouse.click(bounds.x, bounds.y);
+
+    const focused = await page.evaluate(
+        ({ selector, index }) => {
+            const elements = Array.from(
+                document.querySelectorAll(selector)
+            );
+            return document.activeElement === elements[index];
+        },
+        { selector, index }
+    );
+
+    console.log('[SABBOLE CHROME] Input focus check:', {
+        selector,
+        index,
+        focused
+    });
+
+    if (!focused) {
+        console.error('[SABBOLE CHROME] Input not focused. Typing stopped.');
+        return false;
+    }
+
+    const currentInputValue = await page.evaluate(({ selector, index }) => Array.from(document.querySelectorAll(selector))[index]?.value ?? '', { selector, index });
+    if (String(currentInputValue).length > 0) {
+        await page.keyboard.down('Control');
+    await page.keyboard.press('A');
+    await page.keyboard.up('Control');
+    await page.keyboard.press('Backspace');
+    console.log('[SABBOLE CHROME] After Ctrl+A/Backspace:', await page.evaluate(({ selector, index }) => { const elements = Array.from(document.querySelectorAll(selector)); const target = elements[index]; const active = document.activeElement; return { value: target?.value ?? '', targetExists: !!target, targetConnected: !!target?.isConnected, activeIsTarget: active === target, activeTag: active?.tagName, activeType: active?.getAttribute('type'), activeId: active?.id, activeName: active?.getAttribute('name'), activeOuterHTML: active?.outerHTML?.slice(0, 500) }; }, { selector, index }));
+    }
+    const expectedValue = String(value ?? '').trim();
+
+    console.log('[SABBOLE CHROME] Before keyboard.type:', await page.evaluate(({ selector, index }) => { const elements = Array.from(document.querySelectorAll(selector)); const target = elements[index]; return { targetExists: !!target, targetConnected: !!target?.isConnected, activeIsTarget: document.activeElement === target, activeTag: document.activeElement?.tagName, activeType: document.activeElement?.getAttribute('type'), valueBefore: target?.value ?? '' }; }, { selector, index }));
+    await page.keyboard.type(expectedValue, { delay: 80 });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    console.log('[SABBOLE CHROME] After keyboard.type:', await page.evaluate(({ selector, index }) => { const elements = Array.from(document.querySelectorAll(selector)); const target = elements[index]; return { targetExists: !!target, targetConnected: !!target?.isConnected, activeIsTarget: document.activeElement === target, activeTag: document.activeElement?.tagName, activeType: document.activeElement?.getAttribute('type'), valueAfter: target?.value ?? '' }; }, { selector, index }));
+
+    const actualValue = await page.$$eval(
+        selector,
+        (elements, index) => elements[index]?.value ?? '',
+        index
+    );
+
+    const verified = actualValue.trim() === expectedValue;
+
+    console.log('[SABBOLE CHROME] Typing verification:', {
+        selector,
+        index,
+        expectedValue,
+        actualValue,
+        verified
+    });
+
+    return verified;
+}
+// Chrome-only locator-style helper using Puppeteer's real input APIs.
+function createChromeLocator(page, selector, index = 0) {
+    async function boundsFor(targetSelector = selector, targetIndex = index) {
+        return page.evaluate(async ({ selector, index }) => {
+            const el = Array.from(document.querySelectorAll(selector))[index];
+            if (!el || el.disabled) return null;
+            el.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const style = getComputedStyle(el);
+            const rect = el.getBoundingClientRect();
+            if (style.display === 'none' || style.visibility === 'hidden' ||
+                Number(style.opacity) <= 0 || rect.width <= 0 || rect.height <= 0) return null;
+            return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        }, { selector: targetSelector, index: targetIndex });
+    }
+
+    async function clickTarget(targetSelector = selector, targetIndex = index) {
+        const point = await boundsFor(targetSelector, targetIndex);
+        if (!point) return false;
+        await page.mouse.move(point.x, point.y);
+        await page.mouse.click(point.x, point.y);
+        return true;
+    }
+
+    return {
+        click: () => clickTarget(),
+
+        fill: value => chromeTypeInto(page, selector, value, index),
+
+        select: async value => {
+            const elements = await page.$$(selector);
+            const el = elements[index];
+            if (!el) return false;
+            const native = await el.evaluate(node =>
+                node instanceof HTMLSelectElement && !node.disabled
+            );
+            if (!native) {
+                throw new Error(`select() requires a native <select>: ${selector}`);
+            }
+            const selected = await el.select(String(value));
+            return selected.length > 0 &&
+                await el.evaluate(node => node.value) === String(value);
+        },
+
+        setChecked: async desired => {
+            if (typeof desired !== 'boolean') {
+                throw new TypeError('setChecked() expects true or false.');
+            }
+            const info = await page.evaluate(({ selector, index }) => {
+                const el = Array.from(document.querySelectorAll(selector))[index];
+                if (!el || !(el instanceof HTMLInputElement) ||
+                    !['checkbox', 'radio'].includes(el.type) || el.disabled) return null;
+                if (el.checked === desired) return { already: true, checked: el.checked };
+                const label = el.id
+                    ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+                    : el.closest('label');
+                const target = label || el;
+                target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+                const rect = target.getBoundingClientRect();
+                const style = getComputedStyle(target);
+                if (style.display === 'none' || style.visibility === 'hidden' ||
+                    Number(style.opacity) <= 0 || rect.width <= 0 || rect.height <= 0) return null;
+                return { already: false, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            }, { selector, index, desired });
+            if (!info) return false;
+            if (info.already) return info.checked === desired;
+            await page.mouse.move(info.x, info.y);
+            await page.mouse.click(info.x, info.y);
+            return page.evaluate(({ selector, index, desired }) => {
+                const el = Array.from(document.querySelectorAll(selector))[index];
+                return !!el && el.checked === desired;
+            }, { selector, index, desired });
+        }
+    };
+}
+async function setChromeRadio(page, inputSelector, desiredValue) {
+    const info = await page.evaluate(({ inputSelector, desiredValue }) => {
+        const input = Array.from(document.querySelectorAll(inputSelector))
+            .find(el => el.value === desiredValue);
+        const radio = input?.closest('p-radiobutton')?.querySelector('div[role="radio"]');
+        if (!input || !radio || input.disabled) return null;
+        const selected = input.checked || radio.classList.contains('ui-state-active');
+        if (selected) return { already: true, selected: true };
+        radio.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+        const rect = radio.getBoundingClientRect();
+        const style = getComputedStyle(radio);
+        if (style.display === 'none' || style.visibility === 'hidden' ||
+            Number(style.opacity) <= 0 || rect.width <= 0 || rect.height <= 0) return null;
+        return { already: false, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }, { inputSelector, desiredValue });
+    if (!info) return false;
+    if (info.already) return true;
+    await page.mouse.move(info.x, info.y);
+    await page.mouse.click(info.x, info.y);
+    return page.evaluate(({ inputSelector, desiredValue }) => {
+        const input = Array.from(document.querySelectorAll(inputSelector))
+            .find(el => el.value === desiredValue);
+        const radio = input?.closest('p-radiobutton')?.querySelector('div[role="radio"]');
+        return !!input && !!radio &&
+            (input.checked || radio.classList.contains('ui-state-active'));
+    }, { inputSelector, desiredValue });
 }
 
 async function fillChromePassengerDetails(page, bookingData, sendStatus) {
     const ticket=bookingData?.ticket||{};
+    const chromeMouseClick = createChromeMouseClick(page);
     const passengers=ticket.passengers||[];
     const mobileNumber=ticket.mobileNumber||'';
     await startChromePassengerSubmitObserver(page, bookingData, sendStatus);
     if(!passengers.length&&!mobileNumber)return;
     sendStatus?.('CHROME: FILLING PASSENGER DETAILS');
     await page.waitForSelector('p-autocomplete[formcontrolname="passengerName"] input',{visible:true,timeout:30000});
-    const result=await page.evaluate(async ({passengers,mobileNumber,ticket})=>{
+    // Fill and verify each passenger before adding the next row
+    const passengerTypingResults = [];
+
+    for (let i = 0; i < passengers.length; i++) {
+
+        // Add the next passenger only after the previous one was verified
+        if (i > 0) {
+            const addClicked = await chromeMouseClick(
+                'a',
+                '+ Add Passenger',
+                'includes'
+            );
+
+            if (!addClicked) {
+                throw new Error(
+                    `Add Passenger click failed before passenger ${i + 1}.`
+                );
+            }
+
+            await page.waitForFunction(index => {
+                return document.querySelectorAll(
+                    'p-autocomplete[formcontrolname="passengerName"] input'
+                ).length > index;
+            }, { timeout: 10000 }, i);
+        }
+
+        const passenger = passengers[i];
+
+        const nameOK = await chromeTypeInto(
+            page,
+            'p-autocomplete[formcontrolname="passengerName"] input',
+            passenger.name,
+            i
+        );
+
+        const ageOK = await chromeTypeInto(
+            page,
+            'input[formcontrolname="passengerAge"]',
+            passenger.age,
+            i
+        );
+
+        const genderValues = {
+            Male: 'M',
+            Female: 'F',
+            Transgender: 'T'
+        };
+
+        const berthValues = {
+            'No Preference': '',
+            'Window Side': 'WS'
+        };
+
+        const genderValue =
+            genderValues[passenger.gender] ?? passenger.gender;
+
+        const berthValue =
+            berthValues[passenger.berthPreference] ??
+            passenger.berthPreference ??
+            '';
+
+        const genderLocator = createChromeLocator(
+            page,
+            "select[formcontrolname='passengerGender']",
+            i
+        );
+
+        const berthLocator = createChromeLocator(
+            page,
+            "select[formcontrolname='passengerBerthChoice']",
+            i
+        );
+
+        const genderOK = await genderLocator.select(String(genderValue));
+        const berthOK = await berthLocator.select(String(berthValue));
+        const passengerResult = {
+            passenger: i + 1,
+            nameOK,
+            ageOK,
+            genderOK,
+            berthOK
+        };
+
+        passengerTypingResults.push(passengerResult);
+
+        console.log(
+            '[SABBOLE CHROME] Passenger verified:',
+            passengerResult
+        );
+
+        if (!nameOK || !ageOK || !genderOK || !berthOK) {
+            throw new Error(
+                `Passenger ${i + 1} details incomplete. Next passenger was not added.`
+            );
+        }
+    }
+
+    const mobileFilled = mobileNumber
+        ? await chromeTypeInto(
+            page,
+            'input[formcontrolname="mobileNumber"], input#mobileNumber',
+            mobileNumber
+        )
+        : true;
+        const setChromeChecked = async (selector, value) => {
+        if (typeof value !== 'boolean') return null;
+        const element = await page.$(selector);
+        if (!element) return null;
+        return createChromeLocator(page, selector).setChecked(value);
+    };
+
+    const noFood = await setChromeChecked(
+        'input#noFood,input[formcontrolname="noFood"][type="checkbox"]',
+        ticket.noFood
+    );
+    const autoUpgradation = await setChromeChecked(
+        'input#autoUpgradation,input[formcontrolname="autoUpgradationSelected"]',
+        ticket.autoUpgradation
+    );
+    const confirmBerth = await setChromeChecked(
+        'input#confirmberths,input[formcontrolname="bookOnlyIfCnf"]',
+        ticket.confirmberths ?? ticket.racallowed
+    );
+        const insuranceValue = String(ticket.travelInsurance || '').toLowerCase() === 'yes' ? 'true' : 'false';
+        const insurance = await setChromeRadio(page, 'p-radiobutton[formcontrolname="travelInsuranceOpted"] input', insuranceValue);
+        const pv = String(ticket.paymentPreference || '').toUpperCase().includes('QR') ? '2' : '3';
+        const paymentCategory = await setChromeRadio(page, 'p-radiobutton[formcontrolname="paymentType"] input[name="paymentType"]', pv);
+        const result=await page.evaluate(async ({passengers,ticket,passengerTypingResults,mobileFilled,noFood,autoUpgradation,confirmBerth,insurance,paymentCategory,pv})=>{
         const delay=ms=>new Promise(r=>setTimeout(r,ms));
         const ensureVisible = async (el) => {
             if (!el) return false;
             return await window.__sabboleEnsureVisible(el);
         };
-        const setInput=async (el,v)=>{
-            if(!el)return false;
-            const ready = await ensureVisible(el);
-            if(!ready)return false;
-            const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;
-            if(!s)return false; s.call(el,String(v??''));
-            el.dispatchEvent(new Event('input',{bubbles:true}));
-            el.dispatchEvent(new Event('change',{bubbles:true}));
-            return true;
-        };
-        const setSelect=async (el,v)=>{
-            if(!el||el.disabled)return false;
-            const ready = await ensureVisible(el);
-            if(!ready)return false;
-            const s=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value')?.set;
-            if(!s)return false; s.call(el,String(v??''));
-            el.dispatchEvent(new Event('change',{bubbles:true}));
-            el.dispatchEvent(new Event('input',{bubbles:true}));
-            return el.value===String(v??'');
-        };
-        const setCheck=async (el,v)=>{
-            if(!el||typeof v!=='boolean')return null;
-            if(el.checked!==v){
-                const l=el.id?document.querySelector('label[for="'+el.id+'"]'):null;
-                const target=l||el;
-                const ready=await ensureVisible(target);
-                if(!ready)return false;
-                target.click();
-            }
-            return el.checked===v;
-        };
-        for(let i=0;i<passengers.length;i++){
-            let ns=document.querySelectorAll('p-autocomplete[formcontrolname="passengerName"] input');
-            while(ns.length<=i){
-                const add=[...document.querySelectorAll('a')].find(x=>x.innerText?.includes('+ Add Passenger'));
-                if(!add)break;
-                const ready = await ensureVisible(add);
-                if(!ready)break;
-                add.click();
-                await delay(500);
-                ns=document.querySelectorAll('p-autocomplete[formcontrolname="passengerName"] input');
-            }
-        }
-        const names=document.querySelectorAll('p-autocomplete[formcontrolname="passengerName"] input'), ages=document.querySelectorAll('input[formcontrolname="passengerAge"]'), genders=document.querySelectorAll('select[formcontrolname="passengerGender"]'), berths=document.querySelectorAll('select[formcontrolname="passengerBerthChoice"]');
-        const gm={Male:'M',Female:'F',Transgender:'T'}, bm={'No Preference':'',Lower:'LB',Middle:'MB',Upper:'UB','Side Lower':'SL','Side Upper':'SU'};
-        let filled=0;
-        const passengerResults=[];
-        for(let i=0;i<passengers.length;i++){
-            const p=passengers[i];
-            const r={
-                passenger:i+1,
-                nameOK:await setInput(names[i],p.name),
-                ageOK:await setInput(ages[i],p.age),
-                genderOK:await setSelect(genders[i],gm[p.gender]??p.gender),
-                berthOK:await setSelect(berths[i],bm[p.berthPreference]??'')
-            };
-            if(r.nameOK&&r.ageOK&&r.genderOK&&r.berthOK)filled++;
-            passengerResults.push(r);
-        }
-        const mob=document.querySelector('input[formcontrolname="mobileNumber"],input#mobileNumber');
-        const mobileFilled=mobileNumber?await setInput(mob,mobileNumber):true;
-        const noFood=await setCheck(document.querySelector('input#noFood,input[formcontrolname="noFood"][type="checkbox"]'),ticket.noFood);
-        const autoUpgradation=await setCheck(document.querySelector('input#autoUpgradation,input[formcontrolname="autoUpgradationSelected"]'),ticket.autoUpgradation);
-        const confirmBerth=await setCheck(document.querySelector('input#confirmberths,input[formcontrolname="bookOnlyIfCnf"]'),ticket.confirmberths??ticket.racallowed);        const iv=String(ticket.travelInsurance||'').toLowerCase()==='yes'?'true':'false';
-        const ii=[...document.querySelectorAll('p-radiobutton[formcontrolname="travelInsuranceOpted"] input')].find(x=>x.value===iv);
-        const ir=ii?.closest('p-radiobutton')?.querySelector('div[role="radio"]');
-        if(ir&&!(ii.checked||ir.classList.contains('ui-state-active'))){
-            const ready=await ensureVisible(ir);
-            if(ready)ir.click();
-        }
-        const insurance=!!ir&&(ii.checked||ir.classList.contains('ui-state-active'));
-        const pv=String(ticket.paymentPreference||'').toUpperCase().includes('QR')?'2':'3';
-        const pi=[...document.querySelectorAll('p-radiobutton[formcontrolname="paymentType"] input[name="paymentType"]')].find(x=>x.value===pv);
-        const pr=pi?.closest('p-radiobutton')?.querySelector('div[role="radio"]');
-        if(pr&&!(pi.checked||pr.classList.contains('ui-state-active'))){
-            const ready=await ensureVisible(pr);
-            if(ready)pr.click();
-        }
-       const paymentCategory=!!pr&&(pi.checked||pr.classList.contains('ui-state-active'));
+        
+        const passengerResults=passengerTypingResults;
+        const filled=passengerResults.filter(r=>r.nameOK&&r.ageOK&&r.genderOK&&r.berthOK).length;
+
         await delay(300);
         const cb=[...document.querySelectorAll('button.train_Search.btnDefault,button.mob-bot-btn.search_btn')].find(x=>{
             const st=getComputedStyle(x),r=x.getBoundingClientRect(); return x.innerText.trim().toLowerCase()==='continue'&&!x.disabled&&st.display!=='none'&&st.visibility!=='hidden'&&Number(st.opacity)>0&&r.width>0&&r.height>0;});
@@ -790,25 +1257,32 @@ async function fillChromePassengerDetails(page, bookingData, sendStatus) {
             };
         },
         {
-            passengers,mobileNumber,ticket
+            passengers,
+            ticket,
+            passengerTypingResults,
+            mobileFilled,
+            noFood,
+            autoUpgradation,
+            confirmBerth,
+            insurance,
+            paymentCategory,
+            pv
         });
         console.log('[SABBOLE CHROME] Passenger and settings result:',result);
-        const continueClicked = result.continueReady ? await page.evaluate(async () => {
-            const button = [...document.querySelectorAll('button.train_Search.btnDefault,button.mob-bot-btn.search_btn')].find(x => x.innerText.trim().toLowerCase() === 'continue' && !x.disabled && getComputedStyle(x).display !== 'none' && getComputedStyle(x).visibility !== 'hidden' && x.getBoundingClientRect().width > 0);
-            if (!button) return false;
-
-            const ready = await window.__sabboleEnsureVisible(button);
-            if (!ready) return false;
-
-            await new Promise(resolve => setTimeout(resolve, 500));
-            button.click();
-            return true;
-        }) : false;
+        const continueClicked = result.continueReady
+            ? await chromeMouseClick(
+                'button.train_Search.btnDefault, button.mob-bot-btn.search_btn',
+                'Continue',
+                'exact'
+            )
+            : false;
     sendStatus?.(continueClicked ? 'CHROME: PASSENGER CONTINUE CLICKED' : 'CHROME: PASSENGER CONTINUE NOT READY');
     return result;
 }
 async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourneyReady) {
+    const chromeMouseClick = createChromeMouseClick(page);
     console.log('[SABBOLE CHROME] Login flow started.');
+    
     // HEADLESS CHROME PAGE DIAGNOSTIC
 
     const headlessInfo = await page.evaluate(() => {
@@ -881,40 +1355,14 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             console.log('[SABBOLE CHROME] English Alert detected.');
 
-            const alertResult = await page.evaluate(async () => {
+            const alertClicked = await chromeMouseClick(
+                '.ui-dialog button.btn.btn-primary',
+                'English'
+            );
 
-                const dialog = Array.from(
-                    document.querySelectorAll('.ui-dialog')
-                ).find(dialog =>
-                    dialog.getClientRects().length > 0 &&
-                    Array.from(
-                        dialog.querySelectorAll('button.btn.btn-primary')
-                    ).some(button =>
-                        (button.textContent || '').trim() === 'English'
-                    )
-                );
-
-                if (!dialog) return 'DIALOG_NOT_FOUND';
-
-                const englishButton = Array.from(
-                    dialog.querySelectorAll('button.btn.btn-primary')
-                ).find(button =>
-                    (button.textContent || '').trim() === 'English'
-                );
-
-                if (!englishButton || englishButton.disabled) {
-                    return 'ENGLISH_BUTTON_NOT_READY';
-                }
-
-                const ready = await window.__sabboleEnsureVisible(englishButton);
-                if (!ready) {
-                    return 'ENGLISH_BUTTON_NOT_VISIBLE';
-                }
-                await new Promise(resolve => setTimeout(resolve, 500));
-                englishButton.click();
-
-                return 'ENGLISH_BUTTON_CLICKED';
-            });
+            const alertResult = alertClicked
+                ? 'ENGLISH_BUTTON_CLICKED'
+                : 'ENGLISH_BUTTON_NOT_READY';
 
             console.log(
                 '[SABBOLE CHROME] English Alert Result:',
@@ -954,92 +1402,46 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
         
         // STEP 2: ????? ?????? ?? Login Button ??? ?? visible button ?? click
-        const loginClicked = await page.evaluate(async () => {
+                let loginClicked = 'NOT_FOUND';
 
-            const delay = ms =>
-                new Promise(resolve => setTimeout(resolve, ms));
+        // 1. LARGE SCREEN
+        const largeLogin = await chromeMouseClick(
+            'a.search_btn.loginText.ng-star-inserted'
+        );
 
-            // =========================================================
-            // 1. LARGE SCREEN
-            // =========================================================
-            const textLogin = Array.from(
-                document.querySelectorAll(
-                    'a.search_btn.loginText.ng-star-inserted'
-                )
-            ).find(a => a.offsetParent !== null);
+        if (largeLogin) {
+            loginClicked = 'LARGE_SCREEN';
+        } else {
 
-            if (textLogin) {
-                const ready = await window.__sabboleEnsureVisible(textLogin);
-                if (!ready) return 'LARGE_SCREEN_NOT_VISIBLE';
-
-                textLogin.click();
-                return 'LARGE_SCREEN';
-            }
-
-            // =========================================================
             // 2. SMALL SCREEN
-            // =========================================================
-            const iconLogin = Array.from(
-                document.querySelectorAll('i.fa-user')
-            )
-            .map(i => i.closest('a'))
-            .find(a => a && a.offsetParent !== null);
+            const smallLogin = await chromeMouseClick(
+                'i.fa-user'
+            );
 
-            if (iconLogin) {
-                const ready = await window.__sabboleEnsureVisible(iconLogin);
-                if (!ready) return 'SMALL_SCREEN_NOT_VISIBLE';
+            if (smallLogin) {
+                loginClicked = 'SMALL_SCREEN';
+            } else {
 
-                iconLogin.click();
-                return 'SMALL_SCREEN';
-            }
+                // 3. MIDDLE SCREEN - HAMBURGER MENU
+                const menuOpened = await chromeMouseClick(
+                    'i.fa-align-justify'
+                );
 
-            // =========================================================
-            // 3. MIDDLE SCREEN - HAMBURGER MENU
-            // =========================================================
-            const menuIcon = Array.from(
-                document.querySelectorAll('i.fa-align-justify')
-            )
-            .map(i => i.closest('a'))
-            .find(a => a && a.offsetParent !== null);
+                if (menuOpened) {
+                    await new Promise(resolve => setTimeout(resolve, 300));
 
-            if (menuIcon) {
+                    const menuLogin = await chromeMouseClick(
+                        'button.search_btn',
+                        'LOGIN / REGISTER',
+                        'includes'
+                    );
 
-
-                const ready = await window.__sabboleEnsureVisible(menuIcon);
-                if (!ready) return 'MENU_ICON_NOT_VISIBLE';
-
-                menuIcon.click();
-
-                await delay(150);
-
-                const menuLogin = Array.from(
-                    document.querySelectorAll('button.search_btn')
-                ).find(button => {
-
-                    if (button.offsetParent === null) {
-                        return false;
+                    if (menuLogin) {
+                        loginClicked = 'MIDDLE_SCREEN';
                     }
-
-                    const text = (button.textContent || '')
-                        .replace(/\s+/g, ' ')
-                        .trim()
-                        .toUpperCase();
-
-                    return text.includes('LOGIN / REGISTER');
-                });
-
-                if (menuLogin) {
-
-                    const ready = await window.__sabboleEnsureVisible(menuLogin);
-                    if (!ready) return 'MENU_LOGIN_NOT_VISIBLE';
-
-                    menuLogin.click();
-                    return 'MIDDLE_SCREEN';
                 }
             }
-
-            return 'NOT_FOUND';
-        });
+        }
 
         console.log(
             '[SABBOLE CHROME] Login Button Result:',
@@ -1068,49 +1470,53 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             throw new Error('IRCTC credentials missing.');
         }
 
-        // STEP 5: Angular Input ??? Credentials ????
-        await page.evaluate(async ({ username, password }) => {
+                // STEP 5: Fill credentials using real keyboard input
 
-            function setInputValue(input, value) {
-                const setter = Object.getOwnPropertyDescriptor(
-                    HTMLInputElement.prototype,
-                    'value'
-                ).set;
+        const userSelector =
+            "#divMain > app-login input[type='text'][formcontrolname='userid']";
 
-                setter.call(input, value);
+        const passSelector =
+            "#divMain > app-login input[type='password'][formcontrolname='password']";
 
-                input.dispatchEvent(new Event('input', {
-                    bubbles: true
-                }));
+        // Username
+        await page.waitForSelector(userSelector, {
+            visible: true,
+            timeout: 15000
+        });
 
-                input.dispatchEvent(new Event('change', {
-                    bubbles: true
-                }));
-            }
+        const userClicked = await chromeMouseClick(userSelector);
 
-            const userInput = document.querySelector(
-                "#divMain > app-login input[type='text'][formcontrolname='userid']"
-            );
+        if (!userClicked) {
+            throw new Error('Login ID input is not ready.');
+        }
 
-            const passInput = document.querySelector(
-                "#divMain > app-login input[type='password'][formcontrolname='password']"
-            );
-            if (!userInput || !passInput) {
-                throw new Error('Login fields not found.');
-            }
+        await page.keyboard.down('Control');
+        await page.keyboard.press('A');
+        await page.keyboard.up('Control');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type(String(username), {
+            delay: 80
+        });
 
-            const userReady = await window.__sabboleEnsureVisible(userInput);
-            if (!userReady) {
-                throw new Error('Login ID input is not visible.');
-            }
-            setInputValue(userInput, username);
+        // Password
+        await page.waitForSelector(passSelector, {
+            visible: true,
+            timeout: 15000
+        });
 
-            const passReady = await window.__sabboleEnsureVisible(passInput);
-            if (!passReady) {
-                throw new Error('Password input is not visible.');
-            }
-            setInputValue(passInput, password);
-        }, { username, password });
+        const passClicked = await chromeMouseClick(passSelector);
+
+        if (!passClicked) {
+            throw new Error('Password input is not ready.');
+        }
+
+        await page.keyboard.down('Control');
+        await page.keyboard.press('A');
+        await page.keyboard.up('Control');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type(String(password), {
+            delay: 80
+        });
 
         // STEP 6: SIGN IN Button ?? ????????
         await page.waitForSelector(
@@ -1128,34 +1534,14 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         }
         console.log('[SABBOLE CHROME] Credentials filled.');
 
-        await page.evaluate(async () => {
-            const button = document.querySelector("button[type='submit'][class='search_btn train_Search train_Search_custom_hover']");
-            if (!button) {
-                throw new Error('Login button not found.');
-            }
+                // STEP 6: SIGN IN using Puppeteer mouse
+        const signInClicked = await chromeMouseClick(
+            '#divMain app-login button[type="submit"]'
+        );
 
-            const ready = await window.__sabboleEnsureVisible(button);
-            if (!ready) {
-                throw new Error('SIGN IN button is not visible.');
-            }
-
-            await new Promise(resolve => setTimeout(resolve, 500));
-
-            const freshButton = document.querySelector("button[type='submit'][class='search_btn train_Search train_Search_custom_hover']");
-
-            if (!freshButton) {
-                throw new Error('SIGN IN button disappeared.');
-            }
-
-            const freshReady = await window.__sabboleEnsureVisible(freshButton);
-
-            if (!freshReady) {
-                throw new Error('SIGN IN button is not visible before click.');
-            }
-
-            freshButton.focus();
-            freshButton.click();
-        });
+        if (!signInClicked) {
+            throw new Error('SIGN IN button could not be clicked.');
+        }
         sendStatus('CHROME: LOGIN DETAILS FILLED - CLICKED SIGN IN');
 
         // STEP 7: Login Popup ??? ???? ?? Journey Form ready ???? ?? ??????
@@ -1239,24 +1625,16 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 timeout: 15000
             });
 
-            // Input ?? ???? Focus ????
-            await page.evaluate(async (selector) => {
-                const input = document.querySelector(selector);
+            // Real mouse click and keyboard input
+            const inputClicked = await chromeMouseClick(selector);
 
-                if (!input) {
-                    throw new Error(`Station input not found: ${selector}`);
-                }
+            if (!inputClicked) {
+                throw new Error(`Station input not ready: ${selector}`);
+            }
 
-                const ready = await window.__sabboleEnsureVisible(input);
-
-                if (!ready) {
-                    throw new Error(`Station input is not visible: ${selector}`);
-                }
-
-                input.focus();
-                input.select();
-            }, selector);
-            // ?????? text ??? ????
+            await page.keyboard.down('Control');
+            await page.keyboard.press('A');
+            await page.keyboard.up('Control');
             await page.keyboard.press('Backspace');
 
             // Station Code ??-?? ???? ???? ????
@@ -1287,37 +1665,18 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 timeout: 15000
             }, stationCode);
 
-            // ??? ?? Station Code ?? exact suggestion select ????
-            const selected = await page.evaluate(async (code) => {
+                        // Select station suggestion using real mouse
+            const selected = await chromeMouseClick(
+                'li[role="option"]',
+                stationCode,
+                'includes'
+            );
 
-                const pattern = new RegExp(
-                    '-\\s*' + code + '(?:\\s|\\(|$)',
-                    'i'
+            if (!selected) {
+                throw new Error(
+                    `Station suggestion not selected: ${stationCode}`
                 );
-
-                const option = Array.from(
-                    document.querySelectorAll('li[role="option"]')
-                ).find(item =>
-                    item.offsetParent !== null &&
-                    pattern.test(item.innerText.trim())
-                );
-
-                if (!option) {
-                    return null;
-                }
-
-                const ready = await window.__sabboleEnsureVisible(option);
-
-                if (!ready) {
-                    throw new Error(`Station suggestion is not visible: ${code}`);
-                }
-
-                const text = option.innerText.trim();
-                option.click();
-
-                return text;
-
-            }, stationCode);
+            }
 
             if (!selected) {
                 throw new Error(
@@ -1392,22 +1751,16 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
         await page.waitForSelector('#jDate', { visible: true, timeout: 15000 });
 
-        await page.evaluate(async () => {
-            const input = document.querySelector('#jDate');
+                // Journey date: real mouse and keyboard
+        const dateInputClicked = await chromeMouseClick('#jDate');
 
-            if (!input) {
-                throw new Error('Journey date input not found.');
-            }
+        if (!dateInputClicked) {
+            throw new Error('Journey date input is not ready.');
+        }
 
-            const ready = await window.__sabboleEnsureVisible(input);
-
-            if (!ready) {
-                throw new Error('Journey date input is not visible.');
-            }
-
-            input.focus();
-            input.select();
-        });
+        await page.keyboard.down('Control');
+        await page.keyboard.press('A');
+        await page.keyboard.up('Control');
         await page.keyboard.press('Backspace');
         await page.type('#jDate', formattedDate, { delay: 80 });
 
@@ -1421,7 +1774,45 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         if (dateResult !== formattedDate) {
             throw new Error('Journey date could not be filled.');
         }
+        // Move focus away from date input to close the calendar
+        await page.keyboard.press('Tab');
+        await new Promise(resolve => setTimeout(resolve, 500));
 
+        console.log('[SABBOLE CHROME] Date input blurred.');
+
+        await page.keyboard.press('Escape');
+        await new Promise(resolve => setTimeout(resolve, 500));
+
+        const datePickerDebug = await page.evaluate(() => {
+            return {
+                activeElement: {
+                    tag: document.activeElement?.tagName,
+                    id: document.activeElement?.id
+                },
+
+                visibleDatePickers: Array.from(
+                    document.querySelectorAll(
+                        '.ui-datepicker, .p-datepicker, .ui-calendar'
+                    )
+                )
+                .filter(el => el.getClientRects().length > 0)
+                .map(el => ({
+                    className: String(el.className),
+                    text: (el.innerText || '').slice(0, 500),
+                    rect: (() => {
+                        const r = el.getBoundingClientRect();
+                        return {
+                            x: r.x,
+                            y: r.y,
+                            width: r.width,
+                            height: r.height
+                        };
+                    })()
+                }))
+            };
+        });
+
+        console.log('[SABBOLE CHROME] Date Picker State:', datePickerDebug);
         sendStatus('CHROME: SELECTING TRAVEL CLASS AND QUOTA');
 
         // STEP 8.1: Travel Class ?? Quota Select ????
@@ -1438,119 +1829,114 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             throw new Error('Travel Class or Quota missing in ticket data.');
         }
 
-        const classQuotaResult = await page.evaluate(async ({
-            travelClass,
-            quota
-        }) => {
+                // STEP 8.1: Select Class and Quota using real mouse
 
-            const delay = ms =>
-                new Promise(resolve => setTimeout(resolve, ms));
+        async function selectChromeDropdown(dropdownId, selectedValue) {
 
-            const normalize = value =>
-                String(value || '')
-                    .trim()
-                    .toUpperCase()
-                    .replace(/\s+/g, ' ');
-
-            async function selectDropdown(dropdownId, selectedValue) {
-
-                const dropdown = document.getElementById(dropdownId);
-
-                if (!dropdown || !selectedValue) {
-                    return false;
-                }
-
-                const trigger = dropdown.querySelector(
-                    '.ui-dropdown-trigger, .p-dropdown-trigger'
-                ) || dropdown;
-
-                const triggerReady = await window.__sabboleEnsureVisible(trigger);
-
-                if (!triggerReady) {
-                    throw new Error(`${dropdownId} dropdown trigger is not visible.`);
-                }
-
-                trigger.click();
-
-                const target = normalize(selectedValue);
-                const startTime = Date.now();
-
-                while (Date.now() - startTime < 10000) {
-
-                    const options = Array.from(
-                        document.querySelectorAll('li[role="option"]')
-                    ).filter(option =>
-                        option.getClientRects().length > 0
-                    );
-
-                    const match = options.find(option => {
-
-                        const text = normalize(option.innerText);
-
-                        return text === target ||
-                            text.includes(`(${target})`);
-                    });
-
-                    if (match) {
-
-                        const optionReady = await window.__sabboleEnsureVisible(match);
-
-                        if (!optionReady) {
-                            await delay(200);
-                            continue;
-                        }
-
-                        const selectedText = match.innerText.trim();
-
-                        match.click();
-
-                        await delay(500);
-
-                        return selectedText;
-                    }
-
-                    await delay(200);
-                }
-
-                return false;
-            }
-
-            const classSelected = await selectDropdown(
-                'journeyClass',
-                travelClass
+            const triggerClicked = await chromeMouseClick(
+                `#${dropdownId} .ui-dropdown-trigger, #${dropdownId} .p-dropdown-trigger`
             );
 
-            if (!classSelected) {
-                return {
-                    success: false,
-                    step: 'CLASS',
-                    message: 'Travel Class selection failed.'
-                };
+            if (!triggerClicked) {
+                throw new Error(`${dropdownId} trigger not ready.`);
             }
+            const dropdownDebug = await page.evaluate((dropdownId) => {
+                const dropdown = document.querySelector(`#${dropdownId}`);
+                const trigger = dropdown?.querySelector('.ui-dropdown-trigger');
+                const rect = trigger?.getBoundingClientRect();
 
-            const quotaSelected = await selectDropdown(
-                'journeyQuota',
-                quota
+                const hit = rect
+                    ? document.elementFromPoint(
+                        rect.left + rect.width / 2,
+                        rect.top + rect.height / 2
+                    )
+                    : null;
+
+                return {
+                    viewport: {
+                        width: innerWidth,
+                        height: innerHeight
+                    },
+
+                    triggerRect: rect ? {
+                        x: rect.x,
+                        y: rect.y,
+                        width: rect.width,
+                        height: rect.height
+                    } : null,
+
+                    hitElement: hit ? {
+                        tag: hit.tagName,
+                        id: hit.id,
+                        className: String(hit.className),
+                        html: hit.outerHTML.slice(0, 1500)
+                    } : null,
+
+                    dropdownHTML: dropdown?.outerHTML.slice(0, 5000) || null,
+
+                    visiblePanels: Array.from(
+                        document.querySelectorAll('[class*="dropdown-panel"]')
+                    )
+                    .filter(el => el.getClientRects().length > 0)
+                    .map(el => ({
+                        className: String(el.className),
+                        text: (el.innerText || '').trim()
+                    }))
+                };
+            }, dropdownId);
+
+            console.log('[SABBOLE CHROME] Dropdown DOM:', dropdownId, dropdownDebug);
+            const target = String(selectedValue)
+                .trim()
+                .toUpperCase()
+                .replace(/\s+/g, ' ');
+
+            await page.waitForFunction((target) => {
+                return Array.from(
+                    document.querySelectorAll('li[role="option"]')
+                ).some(option => {
+                    if (!option.getClientRects().length) return false;
+
+                    const text = (option.innerText || '')
+                        .trim()
+                        .toUpperCase()
+                        .replace(/\s+/g, ' ');
+
+                    return text === target ||
+                        text.includes(`(${target})`);
+                });
+            }, { timeout: 10000 }, target);
+
+            const optionClicked = await chromeMouseClick(
+                'li[role="option"]',
+                target,
+                'includes'
             );
 
-            if (!quotaSelected) {
-                return {
-                    success: false,
-                    step: 'QUOTA',
-                    message: 'Quota selection failed.'
-                };
+            if (!optionClicked) {
+                throw new Error(`${dropdownId} option not selected: ${target}`);
             }
 
-            return {
-                success: true,
-                travelClass: classSelected,
-                quota: quotaSelected
-            };
+            await new Promise(resolve => setTimeout(resolve, 500));
 
-        }, {
-            travelClass,
+            return selectedValue;
+        }
+
+        const classSelected = await selectChromeDropdown(
+            'journeyClass',
+            travelClass
+        );
+
+        const quotaSelected = await selectChromeDropdown(
+            'journeyQuota',
             quota
-        });
+        );
+
+        const classQuotaResult = {
+            success: true,
+            travelClass: classSelected,
+            quota: quotaSelected
+        };
 
         console.log(
             '[SABBOLE CHROME] Class and Quota Result:',
@@ -1574,25 +1960,15 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             }
         );
 
-        await page.evaluate(async () => {
+                // STEP 9: Search Trains using real Puppeteer mouse
 
-            const searchBtn = document.querySelector(
-                'button[type="submit"].search_btn.train_Search'
-            );
+        const searchClicked = await chromeMouseClick(
+            'button[type="submit"].search_btn.train_Search'
+        );
 
-            if (!searchBtn) {
-                throw new Error('Search Trains button not found.');
-            }
-            const ready = await window.__sabboleEnsureVisible(searchBtn);
-
-            if (!ready) {
-                throw new Error('Search Trains button is not visible.');
-            }
-
-            await new Promise(resolve => setTimeout(resolve, 500));
-            searchBtn.focus();
-            searchBtn.click();
-        });
+        if (!searchClicked) {
+            throw new Error('Search Trains button could not be clicked.');
+        }
 
         console.log(
             '[SABBOLE CHROME] Search Trains Button Clicked. Waiting for Train List...'
@@ -1809,7 +2185,9 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         sendStatus('CHROME: BOOKING TIME REACHED - STARTING JOURNEY');
         // STEP 12: Select Saved Train Class
 
-        const classSelected = await page.evaluate(async ({
+                // STEP 12: Select Saved Train Class using real Puppeteer mouse
+
+        const classBounds = await page.evaluate(async ({
             trainNumber,
             classCode
         }) => {
@@ -1832,7 +2210,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             });
 
             if (!selectedTrain) {
-                return 'TRAIN_NOT_FOUND';
+                return { error: 'TRAIN_NOT_FOUND' };
             }
 
             const classCell = Array.from(
@@ -1845,31 +2223,55 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             );
 
             if (!classCell) {
-                return 'CLASS_NOT_FOUND';
-            }
-            const ready = await window.__sabboleEnsureVisible(classCell);
-
-            if (!ready) {
-                return 'CLASS_NOT_VISIBLE';
+                return { error: 'CLASS_NOT_FOUND' };
             }
 
-            classCell.click();
+            classCell.scrollIntoView({
+                behavior: 'instant',
+                block: 'center',
+                inline: 'center'
+            });
 
-            return 'CLASS_CLICKED';
+            await new Promise(resolve =>
+                requestAnimationFrame(() =>
+                    requestAnimationFrame(resolve)
+                )
+            );
+
+            const rect = classCell.getBoundingClientRect();
+
+            if (!rect.width || !rect.height) {
+                return { error: 'CLASS_NOT_VISIBLE' };
+            }
+
+            return {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2
+            };
 
         }, {
             trainNumber: savedTrainNumber,
             classCode: savedClassCode
         });
 
+        let savedTrainClassSelected = 'CLASS_NOT_CLICKED';
+
+        if (classBounds.error) {
+            savedTrainClassSelected = classBounds.error;
+        } else {
+            await page.mouse.move(classBounds.x, classBounds.y);
+            await page.mouse.click(classBounds.x, classBounds.y);
+            savedTrainClassSelected = 'CLASS_CLICKED';
+        }
+
         console.log(
             '[SABBOLE CHROME] Class Selection Result:',
-            classSelected
+            savedTrainClassSelected
         );
 
-        if (classSelected !== 'CLASS_CLICKED') {
+        if (savedTrainClassSelected !== 'CLASS_CLICKED') {
             throw new Error(
-                `Saved class selection failed: ${classSelected}`
+                `Saved class selection failed: ${savedTrainClassSelected}`
             );
         }
 
@@ -1976,9 +2378,10 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 month: 'short'
             });
 
-        const availabilityDateResult = await page.evaluate(async ({
+                // STEP 14: Select Saved Journey Date using real Puppeteer mouse
+
+        const dateBounds = await page.evaluate(async ({
             trainNumber,
-            classCode,
             availabilityFormattedDate
         }) => {
 
@@ -1994,7 +2397,9 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 return match && match[0] === trainNumber;
             });
 
-            if (!selectedTrain) return 'TRAIN_NOT_FOUND';
+            if (!selectedTrain) {
+                return { error: 'TRAIN_NOT_FOUND' };
+            }
 
             const normalizeDate = value => {
                 const firstLine = String(value || '')
@@ -2026,27 +2431,52 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                     element.innerText
                 );
 
-                return actualDate === normalizeDate(availabilityFormattedDate);
+                return actualDate === normalizeDate(
+                    availabilityFormattedDate
+                );
             });
 
             if (!dateCell) {
-                return 'DATE_CELL_NOT_FOUND: ' + selectedTrain.outerHTML.slice(0, 12000);
-            }
-            const ready = await window.__sabboleEnsureVisible(dateCell);
-
-            if (!ready) {
-                return 'DATE_CELL_NOT_VISIBLE';
+                return { error: 'DATE_CELL_NOT_FOUND' };
             }
 
-            dateCell.click();
+            dateCell.scrollIntoView({
+                behavior: 'instant',
+                block: 'center',
+                inline: 'center'
+            });
 
-            return 'DATE_SELECTED';
+            await new Promise(resolve =>
+                requestAnimationFrame(() =>
+                    requestAnimationFrame(resolve)
+                )
+            );
+
+            const rect = dateCell.getBoundingClientRect();
+
+            if (!rect.width || !rect.height) {
+                return { error: 'DATE_CELL_NOT_VISIBLE' };
+            }
+
+            return {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2
+            };
 
         }, {
             trainNumber: savedTrainNumber,
-            classCode: savedClassCode,
             availabilityFormattedDate
         });
+
+        let availabilityDateResult = 'DATE_NOT_SELECTED';
+
+        if (dateBounds.error) {
+            availabilityDateResult = dateBounds.error;
+        } else {
+            await page.mouse.move(dateBounds.x, dateBounds.y);
+            await page.mouse.click(dateBounds.x, dateBounds.y);
+            availabilityDateResult = 'DATE_SELECTED';
+        }
 
         console.log(
             '[SABBOLE CHROME] Journey Date Selection:',
@@ -2102,23 +2532,65 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
         if (!bookNowResultData?.ready) throw new Error('Book Now button is not ready.');
 
-        const bookNowClicked = await page.evaluate(async (trainNumber) => {
-            const train = Array.from(document.querySelectorAll('#divMain > div > app-train-list .tbis-div app-train-avl-enq')).find(item => {
-                const match = item.querySelector('div.train-heading')?.innerText.match(/\b\d{5}\b/); return match && match[0] === trainNumber;
+                // STEP 15: Book Now using real Puppeteer mouse
+
+        const bookNowBounds = await page.evaluate((trainNumber) => {
+
+            const train = Array.from(
+                document.querySelectorAll(
+                    '#divMain > div > app-train-list .tbis-div app-train-avl-enq'
+                )
+            ).find(item => {
+                const match = item.querySelector('div.train-heading')
+                    ?.innerText.match(/\b\d{5}\b/);
+
+                return match && match[0] === trainNumber;
             });
-            const button = Array.from(train?.querySelectorAll('button') || []).find(item => item.innerText.trim().includes('Book Now'));
-            if (!button || button.disabled || button.classList.contains('disable-book')) return false;
 
-            const ready = await window.__sabboleEnsureVisible(button);
+            if (!train) return null;
 
-            if (!ready) {
-                return false;
+            const button = Array.from(
+                train.querySelectorAll('button')
+            ).find(item =>
+                item.innerText.trim().includes('Book Now')
+            );
+
+            if (
+                !button ||
+                button.disabled ||
+                button.classList.contains('disable-book')
+            ) {
+                return null;
             }
 
-            await new Promise(resolve => setTimeout(resolve, 500));
-            button.click();
-            return true;
+            button.scrollIntoView({
+                behavior: 'instant',
+                block: 'center',
+                inline: 'center'
+            });
+
+            const rect = button.getBoundingClientRect();
+
+            if (!rect.width || !rect.height) return null;
+
+            return {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2
+            };
+
         }, savedTrainNumber);
+
+        let bookNowClicked = false;
+
+        if (bookNowBounds) {
+            await page.mouse.move(bookNowBounds.x, bookNowBounds.y);
+            await page.mouse.click(bookNowBounds.x, bookNowBounds.y);
+            bookNowClicked = true;
+        }
+
+        if (!bookNowClicked) {
+            throw new Error('Book Now click failed.');
+        }
         if (!bookNowClicked) throw new Error('Book Now click failed.');
         sendStatus('CHROME: BOOK NOW CLICKED');
         sendStatus('CHROME: TRAIN LIST PAGE LOADED');
@@ -4767,41 +5239,68 @@ ipcMain.handle('sabbole:pair:set-quota-selection', async (event, quota) => {
         irctcWindow.webContents.send('sabbole:irctc:update-quota', quota);
     }
     if (chromeSession?.page && !chromeSession.page.isClosed()) {
-        try {
-            const result = await chromeSession.page.evaluate(async selectedQuota => {
-                if (window.__SABBOLE_BOOKING_DATA__?.ticket) window.__SABBOLE_BOOKING_DATA__.ticket.quota = selectedQuota;
-                if (!location.href.includes('/nget/train-search')) return 'DATA_UPDATED';
-                const dropdown = document.getElementById('journeyQuota');
-                if (!dropdown) return 'DATA_UPDATED';
-                const normalize = value => String(value || '').trim().toUpperCase().replace(/\s+/g, ' ');
-                const trigger = dropdown.querySelector('.ui-dropdown-trigger, .p-dropdown-trigger') || dropdown;
-                const triggerReady = await window.__sabboleEnsureVisible(trigger);
+                try {
+            const chromePage = chromeSession.page;
+            const chromeMouseClick = createChromeMouseClick(chromePage);
 
-                if (!triggerReady) {
-                    throw new Error('journeyQuota dropdown trigger is not visible.');
+            let result = await chromePage.evaluate(selectedQuota => {
+                if (window.__SABBOLE_BOOKING_DATA__?.ticket) {
+                    window.__SABBOLE_BOOKING_DATA__.ticket.quota = selectedQuota;
                 }
 
-                trigger.click();
-                const target = normalize(selectedQuota);
-                const startTime = Date.now();
-                while (Date.now() - startTime < 5000) {
-                    const options = Array.from(document.querySelectorAll('li[role=option]')).filter(option => option.getClientRects().length > 0);
-                    const match = options.find(option => { const value = normalize(option.innerText); return value === target || value.includes('(' + target + ')'); });
-                    if (match) {
-                        const optionReady = await window.__sabboleEnsureVisible(match);
-
-                        if (!optionReady) {
-                            await new Promise(resolve => setTimeout(resolve, 150));
-                            continue;
-                        }
-
-                        match.click();
-                        return 'DROPDOWN_UPDATED';
-                    }
-                    await new Promise(resolve => setTimeout(resolve, 150));
+                if (!location.href.includes('/nget/train-search')) {
+                    return 'DATA_UPDATED';
                 }
-                return 'DATA_UPDATED';
+
+                if (!document.getElementById('journeyQuota')) {
+                    return 'DATA_UPDATED';
+                }
+
+                return 'READY';
             }, quota);
+
+            if (result === 'READY') {
+                const triggerClicked = await chromeMouseClick(
+                    '#journeyQuota .ui-dropdown-trigger, #journeyQuota .p-dropdown-trigger'
+                );
+
+                if (!triggerClicked) {
+                    throw new Error('journeyQuota trigger mouse click failed.');
+                }
+
+                const target = String(quota)
+                    .trim()
+                    .toUpperCase()
+                    .replace(/\s+/g, ' ');
+
+                await chromePage.waitForFunction(target => {
+                    return Array.from(
+                        document.querySelectorAll('li[role="option"]')
+                    ).some(option => {
+                        if (!option.getClientRects().length) return false;
+
+                        const value = (option.innerText || '')
+                            .trim()
+                            .toUpperCase()
+                            .replace(/\s+/g, ' ');
+
+                        return value.includes(target);
+                    });
+                }, { timeout: 5000 }, target);
+
+                const optionClicked = await chromeMouseClick(
+                    'li[role="option"]',
+                    target,
+                    'includes'
+                );
+
+                if (!optionClicked) {
+                    throw new Error('journeyQuota option mouse click failed: ' + target);
+                }
+
+                result = 'DROPDOWN_UPDATED';
+            }
+
             console.log('[SABBOLE PAIR] Chrome quota update:', pairWindowId, result);
         } catch (error) {
             console.error('[SABBOLE PAIR] Chrome quota update error:', error);
@@ -5314,32 +5813,41 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             '[SABBOLE PAGE USER-AGENT]',
             await page.evaluate(() => navigator.userAgent)
         );
-        // IRCTC Network Diagnostics
-                // IRCTC Network Diagnostics
         let chromeBookingInitPaymentStarted = false;
         let chromeBookingInitPaymentResponseStatus = null;
         let chromeBookingInitPaymentResponseResolver = null;
+        let chromeBookingInitPaymentActiveRequest = null;
 
         page.on('response', response => {
-            if (response.url().includes('/eticketing/protected/mapps1/bookingInitPayment/')) {
+            if (
+                response.url().includes('/eticketing/protected/mapps1/bookingInitPayment/') &&
+                response.request() === chromeBookingInitPaymentActiveRequest
+            ) {
                 chromeBookingInitPaymentResponseStatus = response.status();
                 console.log('[SABBOLE CHROME PAYMENT] bookingInitPayment response:', response.status());
+
                 if (chromeBookingInitPaymentResponseResolver) {
                     chromeBookingInitPaymentResponseResolver(response.status());
                     chromeBookingInitPaymentResponseResolver = null;
                 }
+
+                chromeBookingInitPaymentActiveRequest = null;
             }
         });
 
         page.on('request', request => {
             if (request.url().includes('/eticketing/protected/mapps1/bookingInitPayment/')) {
                 chromeBookingInitPaymentStarted = true;
-                console.log('[SABBOLE CHROME PAYMENT] bookingInitPayment request started. Retry disabled.');
+
+                if (chromeBookingInitPaymentResponseResolver) {
+                    chromeBookingInitPaymentActiveRequest = request;
+                }
+
+                console.log('[SABBOLE CHROME PAYMENT] bookingInitPayment request started.');
             }
         });
 
         console.log('[SABBOLE NETWORK] Listeners Attached.');
-
         page.on('requestfailed', request => {
             console.log('[SABBOLE NETWORK FAILED]', {
                 url: request.url(),
@@ -6004,6 +6512,8 @@ const startChromeReviewWatcher = () => {
 
             if (!freshButtonBox) return;
 
+            await page.mouse.move(freshButtonBox.x + freshButtonBox.width / 2, freshButtonBox.y + freshButtonBox.height / 2);
+
             await page.mouse.click(
                 freshButtonBox.x + freshButtonBox.width / 2,
                 freshButtonBox.y + freshButtonBox.height / 2
@@ -6050,7 +6560,7 @@ const startChromeReviewWatcher = () => {
                 },
                 IRCWA: {
                     category: 'E-Wallet (Instant Payment)',
-                    provider: 'Note: An amount of â‚¹ 10 + Applicable GST will be deducted as IRCTC eWallet service charge.'
+                    provider: 'Note: An amount of ? 10 + Applicable GST will be deducted as IRCTC eWallet service charge.'
                 },
                 HDFCDB: {
                     category: 'Payment Gateway / Credit Card / Debit Card',
@@ -6147,6 +6657,8 @@ const startChromeReviewWatcher = () => {
             const box = await getChromePaymentTarget(type, targetText);
 
             if (!box) return false;
+
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 
             await page.mouse.click(
                 box.x + box.width / 2,
@@ -6429,7 +6941,7 @@ const startChromeReviewWatcher = () => {
                 session.premiumFareApprovalResolver = resolve;
             });
 
-            const setFareText = '₹ ' + setFare.toLocaleString('en-IN', {
+            const setFareText = '? ' + setFare.toLocaleString('en-IN', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2
             });
@@ -6659,56 +7171,138 @@ const startChromeReviewWatcher = () => {
                         return false;
                     }
 
-                    chromeBookingInitPaymentResponseStatus = null;
-                    const bookingInitPaymentResponsePromise = new Promise(resolve => {
-                        chromeBookingInitPaymentResponseResolver = resolve;
-                    });
+                                        let responseStatus = null;
+                    let attempt = 0;
+                    const maxRetries = 3;
+                    let currentButtonBox = clickButtonBox;
 
-                    await page.mouse.click(
-                        clickButtonBox.x + clickButtonBox.width / 2,
-                        clickButtonBox.y + clickButtonBox.height / 2
-                    );
+                    while (attempt <= maxRetries) {
+                        if (
+                            page.isClosed() ||
+                            !page.url().includes('/nget/payment/bkgPaymentOptions')
+                        ) {
+                            console.log('[SABBOLE CHROME BOOK & PAY] Payment page left. Stopping retries.');
+                            break;
+                        }
 
-                    console.log('[SABBOLE CHROME BOOK & PAY] Single initial click sent. Waiting for IRCTC response...');
+                        if (attempt > 0) {
+                            const waitMs = 3000 + Math.floor(Math.random() * 2001);
+                            console.log(
+                                `[SABBOLE CHROME BOOK & PAY] Retry ${attempt}/${maxRetries} waiting ${waitMs}ms.`
+                            );
 
-                    const responseStatus = await Promise.race([
-                        bookingInitPaymentResponsePromise,
-                        new Promise(resolve => setTimeout(() => resolve(null), 8000))
-                    ]);
-                    chromeBookingInitPaymentResponseResolver = null;
+                            await new Promise(resolve => setTimeout(resolve, waitMs));
 
-                    if (responseStatus !== null && responseStatus >= 400 && !page.isClosed() && page.url().includes('/nget/payment/bkgPaymentOptions')) {
-                        console.log('[SABBOLE CHROME BOOK & PAY] HTTP error detected:', responseStatus, '- checking one retry.');
-                        await new Promise(resolve => setTimeout(resolve, 1000));
-                        const retryFareApproved = await verifyChromePremiumTatkalFareLimit();
+                            if (
+                                page.isClosed() ||
+                                !page.url().includes('/nget/payment/bkgPaymentOptions')
+                            ) {
+                                console.log('[SABBOLE CHROME BOOK & PAY] Payment page left during wait. Stopping.');
+                                break;
+                            }
 
-                        if (retryFareApproved && !page.isClosed() && page.url().includes('/nget/payment/bkgPaymentOptions')) {
-                            const retryButtonBox = await page.evaluate(async () => {
+                            const retryFareApproved = await verifyChromePremiumTatkalFareLimit();
+
+                            if (!retryFareApproved) {
+                                console.log('[SABBOLE CHROME BOOK & PAY] Retry stopped: fare approval failed.');
+                                break;
+                            }
+
+                            currentButtonBox = await page.evaluate(async () => {
                                 const button = Array.from(document.querySelectorAll('button')).find(element => {
                                     const text = String(element.innerText || '').replace(/\s+/g, ' ').trim().toLowerCase();
                                     const rect = element.getBoundingClientRect();
                                     const style = getComputedStyle(element);
-                                    const visible = style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0 && rect.width > 0 && rect.height > 0;
-                                    return visible && !element.disabled && /pay\s*&\s*book|pay\s+and\s+book|book\s*&\s*pay|book\s+and\s+pay/.test(text);
+                                    const visible = style.display !== 'none' &&
+                                        style.visibility !== 'hidden' &&
+                                        Number(style.opacity) > 0 &&
+                                        rect.width > 0 &&
+                                        rect.height > 0;
+
+                                    return visible &&
+                                        !element.disabled &&
+                                        /pay\s*&\s*book|pay\s+and\s+book|book\s*&\s*pay|book\s+and\s+pay/.test(text);
                                 });
+
                                 if (!button) return null;
+
                                 const ready = await window.__sabboleEnsureVisible(button);
                                 if (!ready) return null;
+
                                 const rect = button.getBoundingClientRect();
-                                return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+
+                                return {
+                                    x: rect.x,
+                                    y: rect.y,
+                                    width: rect.width,
+                                    height: rect.height
+                                };
                             });
 
-                            if (retryButtonBox) {
-                                console.log('[SABBOLE CHROME BOOK & PAY] Performing exactly one error-triggered retry.');
-                                await page.mouse.click(retryButtonBox.x + retryButtonBox.width / 2, retryButtonBox.y + retryButtonBox.height / 2);
-                            } else {
-                                console.log('[SABBOLE CHROME BOOK & PAY] Retry skipped: button unavailable.');
+                            if (!currentButtonBox) {
+                                console.log('[SABBOLE CHROME BOOK & PAY] Retry stopped: button unavailable.');
+                                break;
                             }
-                        } else {
-                            console.log('[SABBOLE CHROME BOOK & PAY] Retry skipped: fare approval or payment page check failed.');
                         }
-                    } else {
-                        console.log('[SABBOLE CHROME BOOK & PAY] No HTTP error response detected. No retry.');
+
+                        chromeBookingInitPaymentResponseStatus = null;
+                        chromeBookingInitPaymentActiveRequest = null;
+
+                        const bookingInitPaymentResponsePromise = new Promise(resolve => {
+                            chromeBookingInitPaymentResponseResolver = resolve;
+                        });
+
+                        await page.mouse.move(
+                            currentButtonBox.x + currentButtonBox.width / 2,
+                            currentButtonBox.y + currentButtonBox.height / 2
+                        );
+
+                        await page.mouse.click(
+                            currentButtonBox.x + currentButtonBox.width / 2,
+                            currentButtonBox.y + currentButtonBox.height / 2
+                        );
+
+                        console.log(
+                            `[SABBOLE CHROME BOOK & PAY] Click attempt ${attempt + 1} sent. Waiting for response...`
+                        );
+
+                        responseStatus = await Promise.race([
+                            bookingInitPaymentResponsePromise,
+                            new Promise(resolve => setTimeout(() => resolve(null), 8000))
+                        ]);
+
+                        chromeBookingInitPaymentResponseResolver = null;
+                        chromeBookingInitPaymentActiveRequest = null;
+
+                        if (responseStatus === null) {
+                            console.log('[SABBOLE CHROME BOOK & PAY] No matching response. Stopping retries.');
+                            break;
+                        }
+
+                        if (responseStatus < 400) {
+                            console.log('[SABBOLE CHROME BOOK & PAY] Successful HTTP response. Stopping retries.');
+                            break;
+                        }
+
+                        if (
+                            page.isClosed() ||
+                            !page.url().includes('/nget/payment/bkgPaymentOptions')
+                        ) {
+                            console.log('[SABBOLE CHROME BOOK & PAY] Payment page left after error response. Stopping.');
+                            break;
+                        }
+
+                        console.log(
+                            '[SABBOLE CHROME BOOK & PAY] HTTP error detected:',
+                            responseStatus
+                        );
+
+                        if (attempt >= maxRetries) {
+                            console.log('[SABBOLE CHROME BOOK & PAY] Maximum retries reached.');
+                            break;
+                        }
+
+                        attempt++;
                     }
 
                     return true;
@@ -8053,6 +8647,10 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
     // if (process.platform !== 'darwin') app.quit();
 });
+
+
+
+
 
 
 
