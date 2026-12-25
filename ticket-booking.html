@@ -453,9 +453,9 @@ window.sabbole.onLiveBookingData(data => {
         return;
     }
 
-    // Review Page ki Seat Availability
+    // Train List aur Review Page ki Seat Availability
     if (
-        data.source === 'review' &&
+        (data.source === 'review' || data.source === 'train-list') &&
         typeof data.seatStatus === 'string' &&
         data.seatStatus.trim()
     ) {
