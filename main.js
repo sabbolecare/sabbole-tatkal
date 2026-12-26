@@ -1504,7 +1504,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
         
         // STEP 2: ????? ?????? ?? Login Button ??? ?? visible button ?? click
-                let loginClicked = 'NOT_FOUND';
+        let loginClicked = 'NOT_FOUND';
 
         // 1. LARGE SCREEN
         const largeLogin = await chromeMouseClick(
@@ -5941,9 +5941,9 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             throw error;
         }
     }
-    const chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+    // const chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
     // const chromePath = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-    // const chromePath = 'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe';
+    const chromePath = 'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe';
     if (!fs.existsSync(chromePath)) {
         releaseOwnedChromeLaunchLock();
         releaseChromeLaunchQueue(ticketId, pairWindowId);
@@ -6189,6 +6189,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             ) {
                 const request = response.request();
 
+                sendChromePairStatus('BOOKING ERROR!');
                 console.log('[SABBOLE NETWORK ERROR]', {
                     url: response.url(),
                     method: request.method(),
@@ -6335,7 +6336,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
         // });
 
-        // Mutation Listener (tumhare original Java code jaisa)
+        // // Mutation Listener (tumhare original Java code jaisa)
         // await page.evaluateOnNewDocument(() => {
         //     (function () {
         //         const observer = new MutationObserver((mutations) => {
@@ -6454,13 +6455,17 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                 };
             } catch (e) {}
         });
-        // Current page pe bhi turant apply
-        await page.evaluate(() => {
-            Object.defineProperty(navigator, 'webdriver', {
-                get: () => undefined,
-                configurable: true
+        // // Current page pe bhi turant applytry {
+        try {
+            await page.evaluateOnNewDocument(() => {
+                Object.defineProperty(navigator, 'webdriver', {
+                    get: () => undefined,
+                    configurable: true
+                });
             });
-        });
+        } catch (err) {
+            console.error('[SABBOLE STEALTH] Injection failed:', err.message);
+        }
 
 
         // =========================================
@@ -7557,10 +7562,10 @@ const startChromeReviewWatcher = () => {
                     sendChromePairStatus('PLEASE WAIT...');
 
                     console.log(
-                        '[SABBOLE CHROME BOOK & PAY] Waiting 500ms before click...'
+                        '[SABBOLE CHROME BOOK & PAY] Waiting 1s before click...'
                     );
 
-                    await new Promise(resolve => setTimeout(resolve, 500));
+                    await new Promise(resolve => setTimeout(resolve, 1000));
 
                     if (
                         page.isClosed() ||
@@ -7612,9 +7617,9 @@ const startChromeReviewWatcher = () => {
                         return false;
                     }
 
-                                        let responseStatus = null;
+                    let responseStatus = null;
                     let attempt = 0;
-                    const maxRetries = 3;
+                    const maxRetries = Infinity;
                     let currentButtonBox = clickButtonBox;
 
                     while (attempt <= maxRetries) {
