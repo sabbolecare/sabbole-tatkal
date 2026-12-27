@@ -2350,7 +2350,8 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 classCode,
                 availableClasses: classCells.map(cell =>
                     cell.querySelector('div strong')?.innerText.trim() || ''
-                )
+                ),
+                classTabs: Array.from(selectedTrain.querySelectorAll('strong')).map(el => ({ text: el.innerText.trim(), parentTag: el.parentElement?.tagName, parentClass: String(el.parentElement?.className || ''), grandparentTag: el.parentElement?.parentElement?.tagName, grandparentClass: String(el.parentElement?.parentElement?.className || ''), html: el.parentElement?.parentElement?.outerHTML.slice(0, 1800) || '' }))
             };
 
         }, {
@@ -2387,13 +2388,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         const chromeBookingTime = new Date();
         chromeBookingTime.setHours(chromeTargetHour, 0, 0, 0);
         const chromeFormattedBookingTime = chromeBookingTime.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
-        if (Date.now() < chromeBookingTime.getTime()) {
-            console.log('[SABBOLE CHROME TIME] Waiting until:', chromeFormattedBookingTime);
-            sendStatus('BOOKING WILL START AT ' + chromeFormattedBookingTime);
-            while (Date.now() < chromeBookingTime.getTime()) await new Promise(resolve => setTimeout(resolve, 100));
-        }
-        console.log('[SABBOLE CHROME TIME] Booking time reached. Starting journey.');
-        sendStatus('BOOKING PROCESSING START...');
+        // Booking-time wait will run after saved-class availability is displayed.
         // STEP 12-15: Class, DateCell and Book Now Retry Flow
 
         const savedDate = String(
@@ -2437,6 +2432,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         let lastTrainListLiveKey = '';
         let retryAttempt = 0;
         let bookingFlowFinished = false;
+        let initialBookingTimeWaitDone = false;
 
         const retryDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -2701,6 +2697,46 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             if (!dateResult.dateFound) {
                 await retryDelay(50);
+                continue;
+            }
+
+            // Before booking time, optionally select another class only for waiting.
+            if (!initialBookingTimeWaitDone && Date.now() < chromeBookingTime.getTime()) {
+                initialBookingTimeWaitDone = true;
+                await waitForLoaderHidden();
+                const otherClassBounds = await page.evaluate(async ({ trainNumber, classCode }) => {
+                    const train = Array.from(document.querySelectorAll('app-train-avl-enq')).find(item => item.querySelector('.train-heading')?.innerText.match(/\b\d{5}\b/)?.[0] === trainNumber);
+                    if (!train) return null;
+                    const savedClassPattern = new RegExp('(?:^|[^A-Z0-9])' + classCode + '(?:$|[^A-Z0-9])');
+                    const tabs = Array.from(train.querySelectorAll('li[role="tab"]'));
+                    const otherTab = tabs.find(tab => {
+                        const text = tab.innerText.trim().toUpperCase();
+                        return text.length > 0 && !savedClassPattern.test(text);
+                    }) || Array.from(train.querySelectorAll('table tr td div.pre-avl')).find(tab => {
+                        const value = tab.querySelector('div strong')?.innerText.trim().toUpperCase() || '';
+                        const rect = tab.getBoundingClientRect();
+                        const style = getComputedStyle(tab);
+                        const visible = style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+                        return visible && value.length > 0 && !savedClassPattern.test(value);
+                    });
+                    if (!otherTab) return null;
+                    otherTab.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    const rect = otherTab.getBoundingClientRect();
+                    return rect.width && rect.height ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null;
+                }, { trainNumber: savedTrainNumber, classCode: savedClassCode });
+                if (otherClassBounds) {
+                    await createChromeMouseClick(page)(otherClassBounds);
+                    await waitForLoaderHidden();
+                    console.log('[SABBOLE CHROME TIME] Another class selected only for waiting.');
+                } else {
+                    console.log('[SABBOLE CHROME TIME] No other class found. Staying on saved class.');
+                }
+                console.log('[SABBOLE CHROME TIME] Waiting until:', chromeFormattedBookingTime);
+                sendStatus('BOOKING WILL START AT ' + chromeFormattedBookingTime);
+                while (Date.now() < chromeBookingTime.getTime()) await retryDelay(100);
+                console.log('[SABBOLE CHROME TIME] Booking time reached. Restarting with saved class.');
+                sendStatus('BOOKING PROCESSING START...');
                 continue;
             }
 
@@ -4163,7 +4199,7 @@ function openTicketBookingWindow(ticketId, senderWebContents = null) {
     const workArea = screen.getPrimaryDisplay().workArea;
 
     const windowWidth = 260;
-    const windowHeight = 245;
+    const windowHeight = 222;
 
     // ??? ???? ?? ??? Pair Windows ?????
     const ticketPairs = [...ticketBookingWindows.entries()]
@@ -5752,6 +5788,20 @@ ipcMain.handle('sabbole:pair:set-quota-selection', async (event, quota) => {
     }
     return true;
 });
+ipcMain.handle('sabbole:pair:review-availability:continue', (event) => {
+    const pairEntry = [...ticketBookingWindows.entries()].find(([, entry]) => entry.window && !entry.window.isDestroyed() && entry.window.webContents === event.sender);
+    if (!pairEntry) throw new Error('Pair Window not found.');
+    const [pairWindowId] = pairEntry;
+    const session = chromeAutomationSessions.get(pairWindowId);
+    if (session?.reviewAvailabilityApprovalPending !== true || typeof session.reviewAvailabilityApprovalResolver !== 'function') throw new Error('No pending Review availability approval.');
+    const resolveApproval = session.reviewAvailabilityApprovalResolver;
+    session.reviewAvailabilityApprovalResolver = null;
+    session.reviewAvailabilityApprovalPending = false;
+    resolveApproval(true);
+    console.log('[SABBOLE] Review availability approval continued:', pairWindowId);
+    return true;
+});
+
 ipcMain.handle('sabbole:pair:premium-fare-limit:continue', (event) => {
     const pairEntry = [...ticketBookingWindows.entries()].find(([, entry]) => entry.window && !entry.window.isDestroyed() && entry.window.webContents === event.sender);
     if (!pairEntry) throw new Error('Pair Window not found.');
@@ -5911,6 +5961,18 @@ const infants = Array.isArray(input.infants)
     };
 }
 
+ipcMain.handle('sabbole:train-search', async (event, data = {}) => {
+    if (!ticketWindow || ticketWindow.isDestroyed() || event.sender !== ticketWindow.webContents) throw new Error('Unauthorized train search request.');
+    const stationList = JSON.parse(fs.readFileSync(path.join(__dirname, "stations.json"), "utf8")); if (!Array.isArray(stationList)) throw new Error("Invalid station list."); const parseStation = value => { const code = String(value || "").trim().toUpperCase(); if (!/^[A-Z0-9]{2,6}$/.test(code)) throw new Error("Enter a valid station code, e.g. PNBE."); const station = stationList.find(item => String(item.code || "").toUpperCase() === code); if (!station) throw new Error("Station code not found: " + code); return { name: String(station.name).trim(), code }; };
+    const source = parseStation(data.fromStation);
+    const destination = parseStation(data.toStation);
+    const journeyDate = String(data.journeyDate || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(journeyDate)) throw new Error('Valid journey date is required.');
+    const url = 'https://erail.in/rail/getTrains.aspx?Station_From=' + encodeURIComponent(source.code) + '&Station_To=' + encodeURIComponent(destination.code) + '&DataSource=0&Language=0&Cache=true';
+    const response = await fetch(url, { method: 'GET', headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'text/plain,*/*' } });
+    if (!response.ok) throw new Error('Train search failed. HTTP ' + response.status);
+    return { success: true, data: await response.text() };
+});
 ipcMain.handle('sabbole:tickets:list', () => {
     return readTickets().sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
 });
@@ -6379,8 +6441,30 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                         return false;
                     }).catch(error => console.error('[SABBOLE CHROME] HIGH LOAD retry dispatch failed:', error));
                 }
-                if ((response.url().includes('/eticketing/protected/mapps1/allLapAvlFareEnq/Y') && response.status() === 403) || (response.url().includes('/eticketing/protected/mapps1/bookingInitPayment/') && response.status() === 510)) {
+                if (response.url().includes('/eticketing/protected/mapps1/allLapAvlFareEnq/Y') && response.status() === 403) {
                     sendChromePairStatus('BOOKING FAILED!');
+                    response.text().then(body => {
+                        const safeText = body
+                            .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+                            .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+                            .replace(/<[^>]*>/g, ' ')
+                            .replace(/\s+/g, ' ')
+                            .trim()
+                            .slice(0, 500);
+
+                        console.error(
+                            '[SABBOLE IRCTC RESPONSE MESSAGE]',
+                            safeText || 'No readable error message'
+                        );
+                    }).catch(error => {
+                        console.error(
+                            '[SABBOLE IRCTC 403 READ ERROR]',
+                            error.message
+                        );
+                    });
+                }
+                if (response.url().includes('/eticketing/protected/mapps1/bookingInitPayment/') && response.status() === 510) {
+                    sendChromePairStatus('HIGH LOAD!');
                     response.text().then(body => {
                         const safeText = body
                             .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -7240,10 +7324,32 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                     const isRac = /\bRAC\s*\d*/i.test(liveData.seat);
                     const eligible = confirmOnly ? isAvailable : racAllowed ? isAvailable || isRac : true;
                     if (!eligible) {
-                        sendChromePairStatus("CURRENT AVAILABILITY: " + liveData.seat);
-                        clearInterval(reviewTimer);
-                        chromeReviewWatcherStarted = false;
-                        return;
+                        const session = chromeAutomationSessions.get(pairWindowId);
+                        const owner = ticketBookingWindows.get(pairWindowId);
+                        if (!session || !owner?.window || owner.window.isDestroyed() || owner.ticketId !== ticketId) {
+                            clearInterval(reviewTimer);
+                            chromeReviewWatcherStarted = false;
+                            return;
+                        }
+                        if (session.reviewAvailabilityApprovalPending) return;
+                        session.reviewAvailabilityApprovalPending = true;
+                        const approvalPromise = new Promise(resolve => {
+                            session.reviewAvailabilityApprovalResolver = resolve;
+                        });
+                        owner.window.webContents.send("sabbole:pair:review-availability", { currentAvailability: liveData.seat });
+                        sendChromePairStatus("WAITING FOR CURRENT AVAILABILITY APPROVAL");
+                        const approval = await Promise.race([
+                            approvalPromise,
+                            new Promise(resolve => setTimeout(() => resolve(false), 300000))
+                        ]);
+                        session.reviewAvailabilityApprovalResolver = null;
+                        session.reviewAvailabilityApprovalPending = false;
+                        if (!approval) {
+                            clearInterval(reviewTimer);
+                            chromeReviewWatcherStarted = false;
+                            return;
+                        }
+                        console.log("[SABBOLE CHROME REVIEW] Pair availability approval received.");
                     }
                     const buttonBox = await page.evaluate(async () => {
                         const el = Array.from(document.querySelectorAll("button.train_Search.btnDefault, button.mob-bot-btn.search_btn")).find(el => {
@@ -8336,7 +8442,9 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             profilePath,
             bookingData,
             premiumFareApprovalPending: false,
-            premiumFareApprovalResolver: null
+            premiumFareApprovalResolver: null,
+            reviewAvailabilityApprovalPending: false,
+            reviewAvailabilityApprovalResolver: null
         });
 
         // sendChromePairStatus('CHROME: PUPPETEER CONNECTED');
@@ -9472,6 +9580,20 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
     // if (process.platform !== 'darwin') app.quit();
 });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

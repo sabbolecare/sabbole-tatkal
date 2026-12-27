@@ -90,6 +90,12 @@ contextBridge.exposeInMainWorld('sabbole', {
         return () => ipcRenderer.removeListener('sabbole:pair:premium-fare-limit', listener);
     },
     continuePremiumFareLimit: () => ipcRenderer.invoke('sabbole:pair:premium-fare-limit:continue'),
+    onReviewAvailability: callback => {
+        const listener = (_event, data) => callback(data);
+        ipcRenderer.on('sabbole:pair:review-availability', listener);
+        return () => ipcRenderer.removeListener('sabbole:pair:review-availability', listener);
+    },
+    continueReviewAvailability: () => ipcRenderer.invoke('sabbole:pair:review-availability:continue'),
     onPaymentQrCode: callback => {
         const listener = (_event, data) => callback(data);
 
@@ -164,7 +170,8 @@ contextBridge.exposeInMainWorld('sabbole', {
     openSettings: () => ipcRenderer.invoke('sabbole:open-settings'),
     openHistory: () => ipcRenderer.invoke('sabbole:open-history'),
     getBookingHistory: () => ipcRenderer.invoke('sabbole:history:list'),
-    getVersion: () => ipcRenderer.invoke('sabbole:get-version')
+    getVersion: () => ipcRenderer.invoke('sabbole:get-version'),
+    searchTrains: data => ipcRenderer.invoke('sabbole:train-search', data)
 });
 
 contextBridge.exposeInMainWorld('sabboleIds', {

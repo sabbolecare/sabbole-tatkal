@@ -308,8 +308,11 @@ select:focus {
         
         <div class="fare-row">
             <strong id="quotaInfo">-</strong>
-            <strong id="seatStatus">Availability:- </strong>
-            <strong id="totalFare">FARE: -</strong>
+            <div style="display: flex;flex-direction: row;align-items: center;justify-content: center;gap:2px;">
+                <strong id="seatStatus">AVL-000</strong>
+                <strong>|</strong>
+                <strong id="totalFare">₹ 0.00/-</strong>
+            </div>
         </div>
     </div>
 </div>
@@ -361,6 +364,7 @@ select:focus {
 </div>
 
 <div id="premiumFareLimitPopup" style="display:none;position:absolute;inset:63px 0 0 0;z-index:1000001;background:rgba(0, 0, 0, 0.25);align-items:end;justify-content:center;border-radius:9px;"><div style="width:100%;padding:20px;background:#171e2b;border:1px solid #f59e0b;border-radius:10px;color:#fff;text-align:center;box-shadow:0 10px 35px rgba(0,0,0,.5);"><p style="margin:8px 0;">Current Fare: <strong id="premiumCurrentFare">-</strong></p><p style="margin:8px 0 10px;">Fare Limit: <strong id="premiumSetFare">-</strong></p><button id="premiumFareContinue" type="button" style="width:100%;padding:11px;border:0;border-radius:6px;background:#16a34a;color:white;font-weight:bold;font-size:15px;cursor:pointer;">Continue</button></div></div>
+<div id="reviewAvailabilityPopup" style="display:none;position:absolute;inset:63px 0 0 0;z-index:1000002;background:rgba(0,0,0,.25);align-items:end;justify-content:center;border-radius:9px;"><div style="width:100%;padding:20px;background:#171e2b;border:1px solid #f59e0b;border-radius:10px;color:#fff;text-align:center;box-shadow:0 10px 35px rgba(0,0,0,.5);"><p style="margin:8px 0 10px;">Current Availability: <strong id="reviewCurrentAvailability">-</strong></p><button id="reviewAvailabilityContinue" type="button" style="width:100%;padding:11px;border:0;border-radius:6px;background:#16a34a;color:white;font-weight:bold;font-size:15px;cursor:pointer;">Continue</button></div></div>
 <script>
 const $ = id => document.getElementById(id);
 
@@ -467,8 +471,7 @@ window.sabbole.onLiveBookingData(data => {
         typeof data.totalFare === 'string' &&
         data.totalFare.trim()
     ) {
-        $('totalFare').textContent =
-            'FARE: ' + data.totalFare.trim();
+        $('totalFare').textContent = data.totalFare.trim()+'/-';
     }
 
     console.log('[SABBOLE LIVE DATA] Updated:', data);
@@ -499,7 +502,7 @@ window.sabbole.onBookingResult(data => {
     $('pairStatus').style.background = '#14532d';
 
     // Total Fare
-    $('totalFare').textContent = 'FARE: ' + (data.totalAmount || '-');
+    $('totalFare').textContent = (data.totalAmount+'/-' || '₹ 0.00/-');
     console.log(
         '[SABBOLE BOOKING] PNR and Fare received:',
         data
@@ -523,7 +526,7 @@ window.sabbole.onNoSeatAvailable(data => {
     bookingResultReceived = true;
 
     // Pair Status à¤®à¥‡à¤‚ à¤¸à¤‚à¤¦à¥‡à¤¶ à¤¦à¤¿à¤–à¤¾à¤à¤
-    $('totalFare').textContent = 'FARE: -';
+    $('totalFare').textContent = '₹ 0.00/-';
 
     setStatus('No seat available!', true);
 
@@ -724,8 +727,6 @@ async function loadTicket(data) {
 
         currentTicketId = ticketId;
         bookingResultReceived = false;
-        // à¤ªà¥à¤°à¤¾à¤¨à¥‡ Booking Result à¤•à¥‹ Reset à¤•à¤°à¥‡à¤‚
-        $('totalFare').textContent = 'FARE: -';
         setPairStatus('READY - STANDBY');
         currentPairNumber = data?.pairNumber || 1;
 
@@ -973,6 +974,29 @@ document.addEventListener('DOMContentLoaded', () => {
         catch (error) { console.error('[SABBOLE] Premium fare continue failed:', error); fareContinue.disabled = false; fareContinue.textContent = 'Continue'; }
     });
 
+    const reviewAvailabilityPopup = document.getElementById('reviewAvailabilityPopup');
+    const reviewAvailabilityContinue = document.getElementById('reviewAvailabilityContinue');
+    if (window.sabbole?.onReviewAvailability) {
+        window.sabbole.onReviewAvailability(data => {
+            if (!data || !reviewAvailabilityPopup) return;
+            document.getElementById('reviewCurrentAvailability').textContent = data.currentAvailability || '-';
+            reviewAvailabilityPopup.style.display = 'flex';
+            reviewAvailabilityContinue.disabled = false;
+            reviewAvailabilityContinue.textContent = 'Continue';
+        });
+    }
+    reviewAvailabilityContinue.addEventListener('click', async () => {
+        reviewAvailabilityContinue.disabled = true;
+        reviewAvailabilityContinue.textContent = 'Please Wait...';
+        try {
+            await window.sabbole.continueReviewAvailability();
+            reviewAvailabilityPopup.style.display = 'none';
+        } catch (error) {
+            console.error('[SABBOLE] Review availability continue failed:', error);
+            reviewAvailabilityContinue.disabled = false;
+            reviewAvailabilityContinue.textContent = 'Continue';
+        }
+    });
     closeButton.addEventListener('click', () => {
         qrBox.style.display = 'none';
         qrImage.src = '';
