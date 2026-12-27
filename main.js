@@ -620,6 +620,36 @@ async function startChromePassengerSubmitObserver(page, bookingData, sendStatus)
         };
         const getToast = () => [...document.querySelectorAll('div.ui-toast-detail')].find(isVisible) || null;
         const getContinueButton = () => [...document.querySelectorAll('button.train_Search.btnDefault, button.mob-bot-btn.search_btn')].find(el => (el.innerText || '').trim().toLowerCase() === 'continue' && !el.disabled && isVisible(el)) || null;
+        let highLoadRetryBusy = false;
+        window.__sabboleChromePassengerHighLoadRetry = async () => {
+            if (highLoadRetryBusy || stopped || !isPassengerPage()) return;
+            highLoadRetryBusy = true;
+            let acquiredBusy = false;
+            try {
+                while (busy && !stopped && isPassengerPage()) await delay(100);
+                if (stopped || !isPassengerPage()) return;
+                busy = true;
+                acquiredBusy = true;
+                await window.__sabboleChromePassengerStatus('HIGH LOAD...');
+                await delay(3000 + Math.floor(Math.random() * 2001));
+                if (stopped || !isPassengerPage()) return;
+                let button = null;
+                const deadline = Date.now() + 10000;
+                while (!button && !stopped && isPassengerPage() && Date.now() < deadline) {
+                    button = getContinueButton();
+                    if (!button) await delay(150);
+                }
+                if (!button || stopped || !isPassengerPage()) return;
+                const clicked = await window.__sabboleChromeMouseClick('button.train_Search.btnDefault, button.mob-bot-btn.search_btn', 'Continue', 'exact');
+                if (clicked) console.log('[SABBOLE CHROME PASSENGER] HIGH LOAD 510 retry click dispatched.');
+                else console.warn('[SABBOLE CHROME PASSENGER] HIGH LOAD retry button click failed.');
+            } catch (error) {
+                console.error('[SABBOLE CHROME PASSENGER] HIGH LOAD retry error:', error);
+            } finally {
+                if (acquiredBusy) busy = false;
+                highLoadRetryBusy = false;
+            }
+        };
         const startObserving = () => {
             if (!stopped && observer && document.body) {
                 observer.observe(document.body, {
@@ -787,6 +817,14 @@ async function startChromePassengerSubmitObserver(page, bookingData, sendStatus)
 // Shared Chrome-only real mouse click helper
 function createChromeMouseClick(page) {
     return async function chromeMouseClick(selector, text, matchMode = 'exact') {
+        if (selector && typeof selector === 'object' && Number.isFinite(selector.x) && Number.isFinite(selector.y)) {
+            const inViewport = await page.evaluate((x, y) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight, selector.x, selector.y);
+            if (!inViewport) { console.log("[SABBOLE CHROME] Click skipped: coordinates outside viewport."); return false; }
+            await page.mouse.move(selector.x, selector.y);
+            await page.evaluate((x, y) => { if (typeof window.drawHeat === 'function') window.drawHeat(x, y); }, selector.x, selector.y);
+            await page.mouse.click(selector.x, selector.y);
+            return true;
+        }
         const bounds = await page.evaluate(async ({ selector, text, matchMode }) => {
             const elements = Array.from(document.querySelectorAll(selector));
 
@@ -877,14 +915,7 @@ async function chromeTypeInto(page, selector, value, index = 0) {
 
     if (!bounds) return false;
     console.log('[SABBOLE CHROME] Post-scroll diagnostics:', bounds.diagnostics);
-    await page.mouse.move(bounds.x, bounds.y);
-    // ===== HEAT DIKHAO =====
-    await page.evaluate((x, y) => {
-        if (typeof window.drawHeat === 'function') {
-            window.drawHeat(x, y);
-        }
-    }, bounds.x, bounds.y);
-    await page.mouse.click(bounds.x, bounds.y);
+    await createChromeMouseClick(page)({ x: bounds.x, y: bounds.y });
 
     const focusFallback = await page.evaluate(
         ({ selector, index }) => {
@@ -1046,8 +1077,7 @@ function createChromeLocator(page, selector, index = 0) {
     async function clickTarget(targetSelector = selector, targetIndex = index) {
         const point = await boundsFor(targetSelector, targetIndex);
         if (!point) return false;
-        await page.mouse.move(point.x, point.y);
-        await page.mouse.click(point.x, point.y);
+        await createChromeMouseClick(page)({ x: point.x, y: point.y });
         return true;
     }
 
@@ -1055,6 +1085,22 @@ function createChromeLocator(page, selector, index = 0) {
         click: () => clickTarget(),
 
         fill: value => chromeTypeInto(page, selector, value, index),
+
+        selectIfAvailable: async value => {
+            const elements = await page.$$(selector);
+            const el = elements[index];
+            if (!el) return true;
+            const desired = String(value);
+            const state = await el.evaluate((node, target) => {
+                if (!(node instanceof HTMLSelectElement) || node.disabled) return "skip";
+                const option = Array.from(node.options).find(item => item.value === target && !item.disabled);
+                if (!option || node.value === target) return "skip";
+                return "select";
+            }, desired);
+            if (state === "skip") return true;
+            const selected = await el.select(desired);
+            return selected.length > 0 && await el.evaluate((node, target) => node.value === target, desired);
+        },
 
         select: async value => {
             const elements = await page.$$(selector);
@@ -1066,7 +1112,7 @@ function createChromeLocator(page, selector, index = 0) {
             if (!native) {
                 throw new Error(`select() requires a native <select>: ${selector}`);
             }
-            const selected = await el.select(String(value));
+            if (await el.evaluate((node, target) => node.value === target, String(value))) return true; const selected = await el.select(String(value));
             return selected.length > 0 &&
                 await el.evaluate(node => node.value) === String(value);
         },
@@ -1075,7 +1121,7 @@ function createChromeLocator(page, selector, index = 0) {
             if (typeof desired !== 'boolean') {
                 throw new TypeError('setChecked() expects true or false.');
             }
-            const info = await page.evaluate(({ selector, index, desired: expectedChecked }) => {
+            const info = await page.evaluate(async ({ selector, index, desired: expectedChecked }) => {
                 const el = Array.from(document.querySelectorAll(selector))[index];
                 if (!el || !(el instanceof HTMLInputElement) ||
                     !['checkbox', 'radio'].includes(el.type) || el.disabled) return null;
@@ -1085,6 +1131,7 @@ function createChromeLocator(page, selector, index = 0) {
                     : el.closest('label');
                 const target = label || el;
                 target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                 const rect = target.getBoundingClientRect();
                 const style = getComputedStyle(target);
                 if (style.display === 'none' || style.visibility === 'hidden' ||
@@ -1093,8 +1140,7 @@ function createChromeLocator(page, selector, index = 0) {
             }, { selector, index, desired });
             if (!info) return false;
             if (info.already) return info.checked === desired;
-            await page.mouse.move(info.x, info.y);
-            await page.mouse.click(info.x, info.y);
+            await createChromeMouseClick(page)({ x: info.x, y: info.y });
             return page.evaluate(({ selector, index, desired: expectedChecked }) => {
                 const el = Array.from(document.querySelectorAll(selector))[index];
                 return !!el && el.checked === expectedChecked;
@@ -1103,7 +1149,7 @@ function createChromeLocator(page, selector, index = 0) {
     };
 }
 async function setChromeRadio(page, inputSelector, desiredValue) {
-    const info = await page.evaluate(({ inputSelector, desiredValue }) => {
+    const info = await page.evaluate(async ({ inputSelector, desiredValue }) => {
         const input = Array.from(document.querySelectorAll(inputSelector))
             .find(el => el.value === desiredValue);
         const radio = input?.closest('p-radiobutton')?.querySelector('div[role="radio"]');
@@ -1111,6 +1157,7 @@ async function setChromeRadio(page, inputSelector, desiredValue) {
         const selected = input.checked || radio.classList.contains('ui-state-active');
         if (selected) return { already: true, selected: true };
         radio.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const rect = radio.getBoundingClientRect();
         const style = getComputedStyle(radio);
         if (style.display === 'none' || style.visibility === 'hidden' ||
@@ -1119,8 +1166,7 @@ async function setChromeRadio(page, inputSelector, desiredValue) {
     }, { inputSelector, desiredValue });
     if (!info) return false;
     if (info.already) return true;
-    await page.mouse.move(info.x, info.y);
-    await page.mouse.click(info.x, info.y);
+    await createChromeMouseClick(page)({ x: info.x, y: info.y });
     return page.evaluate(({ inputSelector, desiredValue }) => {
         const input = Array.from(document.querySelectorAll(inputSelector))
             .find(el => el.value === desiredValue);
@@ -1197,7 +1243,14 @@ async function fillChromePassengerDetails(page, bookingData, sendStatus) {
 
         const berthValues = {
             'No Preference': '',
-            'Window Side': 'WS'
+            Lower: 'LB',
+            Middle: 'MB',
+            Upper: 'UB',
+            'Side Lower': 'SL',
+            'Side Upper': 'SU',
+            'Window Side': 'WS',
+            Cabin: '',
+            Coupe: ''
         };
 
         const genderValue =
@@ -1223,8 +1276,8 @@ async function fillChromePassengerDetails(page, bookingData, sendStatus) {
         const genderOK = await genderLocator.select(String(genderValue));
         if (!genderOK) throw new Error(`Passenger  gender selection failed. Berth selection stopped.`);
 
-        const berthOK = await berthLocator.select(String(berthValue));
-        if (!berthOK) throw new Error(`Passenger  berth selection failed.`);
+        const berthOK = await berthLocator.selectIfAvailable(String(berthValue));
+        // Berth is optional; selection failure must not stop passenger filling.
 
         const passengerResult = {
             passenger: i + 1,
@@ -1241,7 +1294,7 @@ async function fillChromePassengerDetails(page, bookingData, sendStatus) {
             passengerResult
         );
 
-        if (!nameOK || !ageOK || !genderOK || !berthOK) {
+        if (!nameOK || !ageOK || !genderOK) {
             throw new Error(
                 `Passenger ${i + 1} details incomplete. Next passenger was not added.`
             );
@@ -1275,9 +1328,9 @@ async function fillChromePassengerDetails(page, bookingData, sendStatus) {
         ticket.confirmberths ?? ticket.racallowed
     );
         const insuranceValue = String(ticket.travelInsurance || '').toLowerCase() === 'yes' ? 'true' : 'false';
-        const insurance = await setChromeRadio(page, 'p-radiobutton[formcontrolname="travelInsuranceOpted"] input', insuranceValue);
+        const insurance = ticket.travelInsurance === undefined || ticket.travelInsurance === null || ticket.travelInsurance === '' ? null : await setChromeRadio(page, 'p-radiobutton[formcontrolname="travelInsuranceOpted"] input', insuranceValue);
         const pv = String(ticket.paymentPreference || '').toUpperCase().includes('QR') ? '2' : '3';
-        const paymentCategory = await setChromeRadio(page, 'p-radiobutton[formcontrolname="paymentType"] input[name="paymentType"]', pv);
+        const paymentCategory = ticket.paymentPreference === undefined || ticket.paymentPreference === null || String(ticket.paymentPreference).trim() === '' ? null : await setChromeRadio(page, 'p-radiobutton[formcontrolname="paymentType"] input[name="paymentType"]', pv);
         const result=await page.evaluate(async ({passengers,ticket,passengerTypingResults,mobileFilled,noFood,autoUpgradation,confirmBerth,insurance,paymentCategory,pv})=>{
         const delay=ms=>new Promise(r=>setTimeout(r,ms));
         const ensureVisible = async (el) => {
@@ -1286,9 +1339,9 @@ async function fillChromePassengerDetails(page, bookingData, sendStatus) {
         };
         
         const passengerResults=passengerTypingResults;
-        const filled=passengerResults.filter(r=>r.nameOK&&r.ageOK&&r.genderOK&&r.berthOK).length;
+        const filled=passengerResults.filter(r=>r.nameOK&&r.ageOK&&r.genderOK).length;
 
-        await delay(300);
+        await delay(1000);
         const cb=[...document.querySelectorAll('button.train_Search.btnDefault,button.mob-bot-btn.search_btn')].find(x=>{
             const st=getComputedStyle(x),r=x.getBoundingClientRect(); return x.innerText.trim().toLowerCase()==='continue'&&!x.disabled&&st.display!=='none'&&st.visibility!=='hidden'&&Number(st.opacity)>0&&r.width>0&&r.height>0;});
             return {
@@ -1656,7 +1709,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             );
 
             const selectedPattern = new RegExp(
-                `(?:^|\\s-\\s)${escapedCode}(?=\\s*(?:\\(|$))`,
+                `^.+\\s-\\s${escapedCode}(?=\\s*(?:\\(|$))`,
                 'i'
             );
 
@@ -1762,9 +1815,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                         input => input.value.trim()
                     );
 
-                    const verified =
-                        selectedValue.toUpperCase() === stationCode.toUpperCase() ||
-                        selectedPattern.test(selectedValue);
+                    const verified = selectedPattern.test(selectedValue);
 
                     console.log(
                         '[SABBOLE CHROME] Station verification:',
@@ -2421,7 +2472,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             await waitForLoaderHidden();
 
-            const classResult = await page.evaluate(({
+            const classResult = await page.evaluate(async ({
                 trainNumber,
                 classCode
             }) => {
@@ -2476,6 +2527,8 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                     inline: 'center'
                 });
 
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
                 const rect = target.getBoundingClientRect();
 
                 if (!rect.width || !rect.height) {
@@ -2504,8 +2557,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             // Always click saved Class on every retry.
 
-            await page.mouse.move(classResult.x, classResult.y);
-            await page.mouse.click(classResult.x, classResult.y);
+            await createChromeMouseClick(page)({ x: classResult.x, y: classResult.y });
 
             // sendStatus(`CLASS ${savedClassCode} SELECTED`);
 
@@ -2656,7 +2708,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             await waitForLoaderHidden();
 
-            const dateBounds = await page.evaluate(({
+            const dateBounds = await page.evaluate(async ({
                 trainNumber,
                 availabilityFormattedDate
             }) => {
@@ -2699,6 +2751,8 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                     inline: 'center'
                 });
 
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
                 const rect = cell.getBoundingClientRect();
 
                 if (!rect.width || !rect.height) return null;
@@ -2718,8 +2772,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 continue;
             }
 
-            await page.mouse.move(dateBounds.x, dateBounds.y);
-            await page.mouse.click(dateBounds.x, dateBounds.y);
+            await createChromeMouseClick(page)({ x: dateBounds.x, y: dateBounds.y });
 
             await retryDelay(100);
 
@@ -2778,7 +2831,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             await waitForLoaderHidden();
 
-            const bookNowBounds = await page.evaluate(trainNumber => {
+            const bookNowBounds = await page.evaluate(async trainNumber => {
 
                 const train = Array.from(
                     document.querySelectorAll('app-train-avl-enq')
@@ -2809,6 +2862,8 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                     inline: 'center'
                 });
 
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
                 const rect = button.getBoundingClientRect();
 
                 if (!rect.width || !rect.height) return null;
@@ -2838,9 +2893,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             const urlBeforeClick = page.url();
 
-            await page.mouse.move(bookNowBounds.x, bookNowBounds.y);
-
-            await page.mouse.click(bookNowBounds.x, bookNowBounds.y);
+            await createChromeMouseClick(page)({ x: bookNowBounds.x, y: bookNowBounds.y });
 
             // sendStatus('CHROME: BOOK NOW CLICKED');
             // Immediately detect error toast after Book Now click.
@@ -6317,6 +6370,15 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                     contentType: response.headers()['content-type'] || '',
                     location: response.headers()['location'] || ''
                 });
+                if (response.url().includes('/eticketing/protected/mapps1/allLapAvlFareEnq/Y') && response.status() === 510 && page.url().includes('/nget/booking/psgninput')) {
+                    sendChromePairStatus('HIGH LOAD...');
+                    page.evaluate(() => {
+                        if (typeof window.__sabboleChromePassengerHighLoadRetry === 'function') {
+                            return window.__sabboleChromePassengerHighLoadRetry();
+                        }
+                        return false;
+                    }).catch(error => console.error('[SABBOLE CHROME] HIGH LOAD retry dispatch failed:', error));
+                }
                 if ((response.url().includes('/eticketing/protected/mapps1/allLapAvlFareEnq/Y') && response.status() === 403) || (response.url().includes('/eticketing/protected/mapps1/bookingInitPayment/') && response.status() === 510)) {
                     sendChromePairStatus('BOOKING FAILED!');
                     response.text().then(body => {
@@ -6401,12 +6463,13 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                         inline: 'center'
                     });
 
-                    await new Promise(resolve =>
-                        requestAnimationFrame(() =>
-                            requestAnimationFrame(resolve)
-                        )
-                    );
                 }
+
+                await new Promise(resolve =>
+                    requestAnimationFrame(() =>
+                        requestAnimationFrame(resolve)
+                    )
+                );
 
                 return isVisibleAndAccessible();
             };
@@ -6497,7 +6560,162 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
         // });
 
+            // HARD SCRIPT
+        // await page.evaluateOnNewDocument(() => {
+        //     // ======================
+        //     // 1. Webdriver & Automation Flags
+        //     // ======================
+        //     Object.defineProperty(navigator, 'webdriver', {
+        //         get: () => undefined,          // false se better undefined
+        //     });
 
+        //     // Chrome automation indicators
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Object;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Proxy;
+
+        //     // ======================
+        //     // 2. Plugins (realistic)
+        //     // ======================
+        //     Object.defineProperty(navigator, 'plugins', {
+        //         get: () => {
+        //             const plugins = [
+        //                 { name: 'Chrome PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+        //                 { name: 'Chromium PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+        //                 { name: 'Microsoft Edge PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+        //                 { name: 'WebKit built-in PDF', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+        //             ];
+        //             plugins.item = (index) => plugins[index] || null;
+        //             plugins.namedItem = (name) => plugins.find(p => p.name === name) || null;
+        //             plugins.refresh = () => {};
+        //             return plugins;
+        //         },
+        //     });
+
+        //     // ======================
+        //     // 3. Languages & Platform
+        //     // ======================
+        //     Object.defineProperty(navigator, 'languages', {
+        //         get: () => ['en-US', 'en'],
+        //     });
+        //     Object.defineProperty(navigator, 'language', {
+        //         get: () => 'en-US',
+        //     });
+
+        //     // ======================
+        //     // 4. Hardware & Device Info
+        //     // ======================
+        //     Object.defineProperty(navigator, 'hardwareConcurrency', {
+        //         get: () => 8,                   // common value
+        //     });
+        //     Object.defineProperty(navigator, 'deviceMemory', {
+        //         get: () => 8,
+        //     });
+        //     Object.defineProperty(navigator, 'platform', {
+        //         get: () => 'Win32',
+        //     });
+
+        //     // ======================
+        //     // 5. Chrome Runtime (important)
+        //     // ======================
+        //     window.chrome = {
+        //         runtime: {},
+        //         // kuch sites isko check karti hain
+        //     };
+
+        //     // ======================
+        //     // 6. Permissions API
+        //     // ======================
+        //     const originalQuery = window.navigator.permissions.query;
+        //     window.navigator.permissions.query = (parameters) => (
+        //         parameters.name === 'notifications'
+        //             ? Promise.resolve({ state: Notification.permission })
+        //             : originalQuery(parameters)
+        //     );
+
+        //     // ======================
+        //     // 7. WebGL Vendor Spoof
+        //     // ======================
+        //     const getParameter = WebGLRenderingContext.prototype.getParameter;
+        //     WebGLRenderingContext.prototype.getParameter = function (parameter) {
+        //         // UNMASKED_VENDOR_WEBGL
+        //         if (parameter === 37445) {
+        //             return 'Intel Inc.';
+        //         }
+        //         // UNMASKED_RENDERER_WEBGL
+        //         if (parameter === 37446) {
+        //             return 'Intel Iris OpenGL Engine';
+        //         }
+        //         return getParameter.call(this, parameter);
+        //     };
+
+        //     // ======================
+        //     // 8. Canvas Fingerprint Noise (light)
+        //     // ======================
+        //     const toDataURL = HTMLCanvasElement.prototype.toDataURL;
+        //     HTMLCanvasElement.prototype.toDataURL = function () {
+        //         const context = this.getContext('2d');
+        //         if (context) {
+        //             const imageData = context.getImageData(0, 0, this.width, this.height);
+        //             for (let i = 0; i < imageData.data.length; i += 100) {  // light noise
+        //                 imageData.data[i] = imageData.data[i] ^ 1;
+        //             }
+        //             context.putImageData(imageData, 0, 0);
+        //         }
+        //         return toDataURL.apply(this, arguments);
+        //     };
+
+        //     // ======================
+        //     // 9. Mutation Observer (improved)
+        //     // ======================
+        //     (function () {
+        //         const observer = new MutationObserver((mutations) => {
+        //             for (const mutation of mutations) {
+        //                 if (mutation.type === 'attributes') {
+        //                     if (mutation.attributeName === 'data-__webdriver_id') continue;
+
+        //                     let id = mutation.target.dataset.__webdriver_id;
+        //                     if (!id) {
+        //                         id = Math.random().toString(36).substring(2) + Date.now().toString(36);
+        //                         mutation.target.dataset.__webdriver_id = id;
+        //                     }
+
+        //                     const json = JSON.stringify({
+        //                         target: id,
+        //                         name: mutation.attributeName,
+        //                         value: mutation.target.getAttribute(mutation.attributeName),
+        //                         oldValue: mutation.oldValue,
+        //                     });
+
+        //                     if (window.__webdriver_attribute) {
+        //                         window.__webdriver_attribute(json);
+        //                     }
+        //                 }
+        //             }
+        //         });
+
+        //         observer.observe(document, {
+        //             attributes: true,
+        //             attributeOldValue: true,
+        //             characterData: true,
+        //             characterDataOldValue: true,
+        //             childList: true,
+        //             subtree: true,
+        //         });
+
+        //         console.log('%c[SABBOLE] Strong Stealth + Mutation Listener Active', 'color: lime; font-size: 13px');
+        //     })();
+        // });
+
+        // // Current page pe bhi apply karo
+        // await page.evaluate(() => {
+        //     Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+        // });
 
 
         // =========================================
@@ -6655,7 +6873,8 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                 owner.passengerCountdownActive &&
                 !isPassengerCountdown &&
                 message !== 'PLEASE WAIT...' &&
-                message !== 'NO SEAT AVAILABLE'
+                message !== 'NO SEAT AVAILABLE' &&
+                message !== 'HIGH LOAD...'
             ) return;
 
             if (message.startsWith('45s - SUBMITTING')) {
@@ -7048,7 +7267,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                         };
                     });
                     if (!buttonBox || !page.url().includes("/nget/booking/reviewBooking")) return;
-                    clearInterval(reviewTimer); chromeReviewWatcherStarted = false;
+                    clearInterval(reviewTimer);
                     await new Promise(resolve => setTimeout(resolve, 500));
 
                     if (page.isClosed() || !page.url().includes("/nget/booking/reviewBooking")) return;
@@ -7089,12 +7308,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
                     if (!freshButtonBox) return;
 
-                    await page.mouse.move(freshButtonBox.x + freshButtonBox.width / 2, freshButtonBox.y + freshButtonBox.height / 2);
-
-                    await page.mouse.click(
-                        freshButtonBox.x + freshButtonBox.width / 2,
-                        freshButtonBox.y + freshButtonBox.height / 2
-                    );
+                    await createChromeMouseClick(page)({ x: freshButtonBox.x + freshButtonBox.width / 2, y: freshButtonBox.y + freshButtonBox.height / 2 });
 
                     sendChromePairStatus("CHROME: REVIEW CONTINUE CLICKED");
                 } catch (error) { console.error("[SABBOLE CHROME] Review watcher error:", error); }
@@ -7230,18 +7444,9 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
         async function clickChromePaymentTarget(type, targetText) {
             if (!page || page.isClosed()) return false;
-
             const box = await getChromePaymentTarget(type, targetText);
-
             if (!box) return false;
-
-            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-
-            await page.mouse.click(
-                box.x + box.width / 2,
-                box.y + box.height / 2
-            );
-
+            await createChromeMouseClick(page)({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
             return true;
         }
 
@@ -7260,7 +7465,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
                 if (target) return target;
 
-                await new Promise(resolve => setTimeout(resolve, 200));
+                await new Promise(resolve => setTimeout(resolve, 500));
             }
 
             return null;
@@ -7829,15 +8034,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                             chromeBookingInitPaymentResponseResolver = resolve;
                         });
 
-                        await page.mouse.move(
-                            currentButtonBox.x + currentButtonBox.width / 2,
-                            currentButtonBox.y + currentButtonBox.height / 2
-                        );
-
-                        await page.mouse.click(
-                            currentButtonBox.x + currentButtonBox.width / 2,
-                            currentButtonBox.y + currentButtonBox.height / 2
-                        );
+                        await createChromeMouseClick(page)({ x: currentButtonBox.x + currentButtonBox.width / 2, y: currentButtonBox.y + currentButtonBox.height / 2 });
 
                         console.log(
                             `[SABBOLE CHROME BOOK & PAY] Click attempt ${attempt + 1} sent. Waiting for response...`
@@ -9275,6 +9472,9 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
     // if (process.platform !== 'darwin') app.quit();
 });
+
+
+
 
 
 
