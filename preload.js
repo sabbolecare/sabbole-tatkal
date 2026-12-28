@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+﻿const { contextBridge, ipcRenderer } = require('electron');
 // ===============================
 // SABBOLE AUTO UPDATE API
 // ===============================
@@ -54,13 +54,14 @@ contextBridge.exposeInMainWorld('sabbole', {
         paymentId
     ),
 
-    openChromeBooking: (ticketId, proxyProfileId, irctcId, paymentId) =>
+    openChromeBooking: (ticketId, proxyProfileId, irctcId, paymentId, browserType = 'chrome') =>
     ipcRenderer.invoke(
         'sabbole:open-chrome-booking',
         ticketId,
         proxyProfileId,
         irctcId,
-        paymentId
+        paymentId,
+        browserType
     ),
     cancelBooking: () =>
         ipcRenderer.invoke('sabbole:cancel-booking'),
