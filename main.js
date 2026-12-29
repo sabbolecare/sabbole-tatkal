@@ -1,4 +1,4 @@
-﻿const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu, shell } = require('electron');
+﻿const { app, BrowserWindow, ipcMain, safeStorage, dialog, Tray, Menu, shell, net } = require('electron');
 const puppeteer = require('puppeteer-core');
 const path = require('path');
 const fs = require('fs');
@@ -543,7 +543,7 @@ async function waitForChromeDebugPort(profilePath, timeout = 15000) {
             // Chrome ?? Debugging file ???? ?? ??????
         }
 
-        await new Promise(resolve => setTimeout(resolve, 200));
+        await randomDelay(175, 250);
     }
 
     throw new Error('Chrome Debugging Port not found.');
@@ -572,6 +572,8 @@ async function startChromePassengerSubmitObserver(page, bookingData, sendStatus)
         let monitorTimer = null;
         let monitoringStarted = false;
         let continueClickListener = null;
+        let lastPassengerToast = null;
+        let lastPassengerToastSignature = '';
 
         const isPassengerPage = () => location.pathname === '/nget/booking/psgninput';
 
@@ -628,18 +630,18 @@ async function startChromePassengerSubmitObserver(page, bookingData, sendStatus)
             highLoadRetryBusy = true;
             let acquiredBusy = false;
             try {
-                while (busy && !stopped && isPassengerPage()) await delay(100);
+                while (busy && !stopped && isPassengerPage()) await randomDelay(100, 150);
                 if (stopped || !isPassengerPage()) return;
                 busy = true;
                 acquiredBusy = true;
                 await window.__sabboleChromePassengerStatus('HIGH LOAD...');
-                await delay(3000 + Math.floor(Math.random() * 2001));
+                await randomDelay(3000, 5000);
                 if (stopped || !isPassengerPage()) return;
                 let button = null;
                 const deadline = Date.now() + 10000;
                 while (!button && !stopped && isPassengerPage() && Date.now() < deadline) {
                     button = getContinueButton();
-                    if (!button) await delay(150);
+                    if (!button) await randomDelay(125, 175);
                 }
                 if (!button || stopped || !isPassengerPage()) return;
                 const clicked = await window.__sabboleChromeMouseClick('button.train_Search.btnDefault, button.mob-bot-btn.search_btn', 'Continue', 'exact');
@@ -702,79 +704,45 @@ async function startChromePassengerSubmitObserver(page, bookingData, sendStatus)
                             return;
                         }
                     }
-                    await delay(300);
+                    await randomDelay(250, 350);
                     popupHandled = false;
                     return;
                 }
 
                 const toast = getToast();
-                if (!toast) return;
-                console.log('[SABBOLE CHROME PASSENGER] Error Toast detected.');
-                let closeToast = null;
-                const toastCloseButtonDeadline = Date.now() + 5000;
-                while (!closeToast && getToast() && !stopped && isPassengerPage() && Date.now() < toastCloseButtonDeadline) {
-                    closeToast = document.querySelector('a.ui-toast-close-icon');
-                    if (!closeToast) await delay(100);
-                }
-                if (stopped || !isPassengerPage()) return;
-                if (getToast() && !closeToast) {
-                    console.error('[SABBOLE CHROME PASSENGER] Toast close button not found. Retry cancelled.');
-                    stopObserver();
+                if (!toast) {
+                    lastPassengerToast = null;
+                    lastPassengerToastSignature = '';
                     return;
                 }
-                if (closeToast && getToast()) {
-                    const toastCloseClicked = await window.__sabboleChromeMouseClick('a.ui-toast-close-icon');
-                    if (!toastCloseClicked) {
-                        console.error('[SABBOLE CHROME PASSENGER] Toast close mouse click failed. Retry cancelled.');
-                        stopObserver();
-                        return;
-                    }
-                    console.log('[SABBOLE CHROME PASSENGER] Toast close mouse click dispatched.');
-                }
-                const toastCloseDeadline = Date.now() + 5000;
-                while (getToast() && !stopped && isPassengerPage() && Date.now() < toastCloseDeadline) {
-                    await delay(100);
-                }
-                if (stopped || !isPassengerPage()) return;
-                if (getToast()) {
-                    console.error('[SABBOLE CHROME PASSENGER] Toast did not close within 5 seconds. Retry cancelled safely.');
-                    stopObserver();
+                const toastSignature = (toast.innerText || '').trim();
+                if (toast === lastPassengerToast && toastSignature === lastPassengerToastSignature) return;
+                lastPassengerToast = toast;
+                lastPassengerToastSignature = toastSignature;
+                console.log('[SABBOLE PASSENGER] Error Toast detected. Retry scheduled.');
+                await window.__sabboleChromePassengerStatus('HIGH LOAD...');
+                await randomDelay(3000, 5000);
+                if (stopped || !isPassengerPage() || isReviewPage()) {
+                    if (isReviewPage()) stopObserver();
                     return;
                 }
-                if (isReviewPage()) {
-                    stopObserver();
+                let continueButton = getContinueButton();
+                const continueDeadline = Date.now() + 10000;
+                while (!continueButton && !stopped && isPassengerPage() && !isReviewPage() && Date.now() < continueDeadline) {
+                    await randomDelay(175, 250);
+                    continueButton = getContinueButton();
+                }
+                if (stopped || !isPassengerPage() || isReviewPage()) {
+                    if (isReviewPage()) stopObserver();
                     return;
                 }
-                console.log('[SABBOLE CHROME PASSENGER] Waiting for Continue button.');
-                let retryClicked = false;
-                while (!retryClicked && !stopped && isPassengerPage()) {
-                    if (getToast()) {
-                        console.log('[SABBOLE CHROME PASSENGER] Another Toast appeared before retry. Click postponed.');
-                        return;
-                    }
-                    const button = getContinueButton();
-                    if (button) {
-                        await window.__sabboleChromePassengerStatus('HIGH LOAD...');
-                        if (
-                            stopped ||
-                            !isPassengerPage() ||
-                            getToast()
-                        ) {
-                            return;
-                        }
-                        const continueClicked = await window.__sabboleChromeMouseClick('button.train_Search.btnDefault, button.mob-bot-btn.search_btn', 'Continue', 'exact');
-                        if (continueClicked) {
-                            retryClicked = true;
-                            console.log('[SABBOLE CHROME PASSENGER] Retry Continue mouse click dispatched.');
-                        } else {
-                            console.warn('[SABBOLE CHROME PASSENGER] Continue click target unavailable. Retrying safely.');
-                            await randomDelay(150, 300);
-                        }
-                    } else {
-                        await randomDelay(100, 250);
-                    }
+                if (!continueButton) {
+                    console.warn('[SABBOLE PASSENGER] Continue button not available after waiting.');
+                    return;
                 }
-
+                const continueClicked = await window.__sabboleChromeMouseClick('button.train_Search.btnDefault, button.mob-bot-btn.search_btn', 'Continue', 'exact');
+                if (continueClicked) console.log('[SABBOLE PASSENGER] Error retry Continue click dispatched.');
+                else console.warn('[SABBOLE PASSENGER] Error retry Continue click failed.');
             } catch (error) {
                 console.error(
                     '[SABBOLE CHROME PASSENGER OBSERVER]',
@@ -874,7 +842,7 @@ function createChromeMouseClick(page) {
         await page.mouse.move(bounds.x, bounds.y);
         // ===== HEAT DIKHAO =====
         await page.evaluate((x, y) => {if (typeof window.drawHeat === 'function') window.drawHeat(x, y);}, bounds.x, bounds.y);
-        await page.mouse.click(bounds.x, bounds.y);
+        await page.mouse.click(bounds.x, bounds.y, { clickCount: 1 });
 
         return true;
     };
@@ -1029,7 +997,7 @@ async function chromeTypeInto(page, selector, value, index = 0) {
         return { targetExists: !!target, targetConnected: !!target?.isConnected, activeIsTarget: document.activeElement === target, activeTag: document.activeElement?.tagName, activeType: document.activeElement?.getAttribute('type'), valueBefore: target?.value ?? '' };
     }, { selector, index }));
     await page.keyboard.type(expectedValue, { delay: 80 });
-    await new Promise(resolve => setTimeout(resolve, 300));
+    await randomDelay(250, 350);
     console.log('[SABBOLE CHROME] After keyboard.type:', await page.evaluate(({ selector, index }) => {
         const elements = Array.from(document.querySelectorAll(selector));
         const target = elements[index];
@@ -1308,7 +1276,7 @@ async function fillChromePassengerDetails(page, bookingData, sendStatus) {
     const pv = String(ticket.paymentPreference || '').toUpperCase().includes('QR') ? '2' : '3';
     const paymentCategory = ticket.paymentPreference === undefined || ticket.paymentPreference === null || String(ticket.paymentPreference).trim() === '' ? null : await setChromeRadio(page, 'p-radiobutton[formcontrolname="paymentType"] input[name="paymentType"]', pv);
     const result=await page.evaluate(async ({passengers,ticket,passengerTypingResults,mobileFilled,noFood,autoUpgradation,confirmBerth,insurance,paymentCategory,pv})=>{
-    const delay=ms=>new Promise(r=>setTimeout(r,ms));
+    const randomDelay=(min,max)=>new Promise(r=>setTimeout(r,Math.floor(Math.random()*(max-min+1))+min));
     const ensureVisible = async (el) => {
         if (!el) return false;
         return await window.__sabboleEnsureVisible(el);
@@ -1317,7 +1285,7 @@ async function fillChromePassengerDetails(page, bookingData, sendStatus) {
     const passengerResults=passengerTypingResults;
     const filled=passengerResults.filter(r=>r.nameOK&&r.ageOK&&r.genderOK).length;
 
-    await delay(1000);
+    await randomDelay(900, 1100);
     const cb=[...document.querySelectorAll('button.train_Search.btnDefault,button.mob-bot-btn.search_btn')].find(x=>{
         const st=getComputedStyle(x),r=x.getBoundingClientRect(); return x.innerText.trim().toLowerCase()==='continue'&&!x.disabled&&st.display!=='none'&&st.visibility!=='hidden'&&Number(st.opacity)>0&&r.width>0&&r.height>0;});
         return {
@@ -1490,7 +1458,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 );
 
                 if (menuOpened) {
-                    await new Promise(resolve => setTimeout(resolve, 300));
+                    await randomDelay(250, 350);
 
                     const menuLogin = await chromeMouseClick(
                         'button.search_btn',
@@ -1763,9 +1731,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                         throw new Error('Correct station suggestion not found.');
                     }
 
-                    await new Promise(resolve =>
-                        setTimeout(resolve, 200)
-                    );
+                    await randomDelay(175, 250);
 
                     const clicked = await chromeMouseClick(
                         'li[role="option"]',
@@ -1777,9 +1743,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                         throw new Error('Station suggestion click failed.');
                     }
 
-                    await new Promise(resolve =>
-                        setTimeout(resolve, 500)
-                    );
+                    await randomDelay(450, 550);
 
                     const selectedValue = await page.$eval(
                         selector,
@@ -1818,9 +1782,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                         error.message
                     );
 
-                    await new Promise(resolve =>
-                        setTimeout(resolve, 1000)
-                    );
+                    await randomDelay(900, 1100);
                 }
             }
         }
@@ -1923,9 +1885,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                     delay: 80
                 });
 
-                await new Promise(resolve =>
-                    setTimeout(resolve, 300)
-                );
+                await randomDelay(250, 350);
 
                 const dateResult = await page.$eval(
                     '#jDate',
@@ -1958,20 +1918,18 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                     error.message
                 );
 
-                await new Promise(resolve =>
-                    setTimeout(resolve, 1000)
-                );
+                await randomDelay(900, 1100);
             }
         }
 
         // Move focus away from date input to close the calendar
         await page.keyboard.press('Tab');
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await randomDelay(450, 550);
 
         console.log('[SABBOLE CHROME] Date input blurred.');
 
         await page.keyboard.press('Escape');
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await randomDelay(450, 550);
 
         const datePickerDebug = await page.evaluate(() => {
             return {
@@ -2106,7 +2064,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 throw new Error(`${dropdownId} option not selected: ${target}`);
             }
 
-            await new Promise(resolve => setTimeout(resolve, 500));
+            await randomDelay(450, 550);
 
             return selectedValue;
         }
@@ -2377,10 +2335,12 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
         let lastTrainListLiveKey = '';
         let retryAttempt = 0;
         let bookingFlowFinished = false;
+        let availabilityRetryStopped = false;
         let initialBookingTimeWaitDone = false;
         let randomClassBeforeNextRetry = false;
+        let keepCurrentClassForAvailabilityRetry = false;
 
-        const retryDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 
         const waitForLoaderHidden = () => page.waitForFunction(() => {
             const loader = document.querySelector("#loaderP");
@@ -2424,7 +2384,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             }
             await createChromeMouseClick(page)(bounds.selector, undefined, 'exact', { index: bounds.index });
             await waitForLoaderHidden();
-            await retryDelay(500);
+            await randomDelay(450, 550);
             console.log('[SABBOLE CHROME RETRY] Random other class selected before saved-class retry.');
             return true;
         };
@@ -2449,7 +2409,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 `[SABBOLE CHROME RETRY] Attempt ${retryAttempt}`
             );
 
-            if (randomClassBeforeNextRetry) {
+            if (!keepCurrentClassForAvailabilityRetry && randomClassBeforeNextRetry) {
                 randomClassBeforeNextRetry = false;
                 await selectRandomOtherClass();
             }
@@ -2533,17 +2493,19 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                     `[SABBOLE CHROME RETRY] ${classResult.error}. Retrying Class selection.`
                 );
 
-                await retryDelay(250);
+                await randomDelay(225, 300);
                 continue;
             }
 
             // Always click saved Class on every retry.
 
-            await createChromeMouseClick(page)(classResult.selector, undefined, 'exact', { index: classResult.index });
+            if (!keepCurrentClassForAvailabilityRetry) {
+                await createChromeMouseClick(page)(classResult.selector, undefined, 'exact', { index: classResult.index });
+            }
 
             // sendStatus(`CLASS ${savedClassCode} SELECTED`);
 
-            await retryDelay(500);
+            await randomDelay(450, 550);
 
             // STEP 13: Read availability and fare immediately
 
@@ -2649,7 +2611,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 console.log(
                     `[SABBOLE CHROME RETRY] ${dateResult.error}. Retrying DateCell selection.`
                 );
-                await retryDelay(250);
+                await randomDelay(225, 300);
                 continue;
             }
 
@@ -2678,9 +2640,28 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             if (!dateResult.dateFound) {
                 if (Date.now() >= chromeBookingTime.getTime()) randomClassBeforeNextRetry = true;
-                await retryDelay(250);
+                await randomDelay(225, 300);
                 continue;
             }
+
+            const seatStatus = String(dateResult.seatStatus || '').trim().toUpperCase();
+            const confirmOnly = Boolean(bookingData?.ticket?.confirmberths);
+            const racAllowed = Boolean(bookingData?.ticket?.racallowed);
+            const isAvailable = /^(?:AVAILABLE|CURR_AVBL)\b/i.test(seatStatus);
+            const isRac = /\bRAC\s*\d*/i.test(seatStatus);
+            const isBlockedStatus = /\b(?:REGRET|NOT\s+AVAILABLE)\b/i.test(seatStatus);
+            const statusEligible = confirmOnly ? isAvailable : racAllowed ? isAvailable || isRac : true;
+
+            if (isBlockedStatus || !statusEligible) {
+                keepCurrentClassForAvailabilityRetry = true;
+                bookingFlowFinished = true;
+                availabilityRetryStopped = true;
+                sendStatus?.(dateResult.seatStatus || 'UNKNOWN');
+                console.log('[SABBOLE CHROME RETRY] DateCell status not eligible. Booking retry stopped:', seatStatus || 'UNKNOWN');
+                break;
+            }
+
+            keepCurrentClassForAvailabilityRetry = false;
 
             // Before booking time, optionally select another class only for waiting.
             if (!initialBookingTimeWaitDone && Date.now() < chromeBookingTime.getTime()) {
@@ -2718,7 +2699,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 }
                 console.log('[SABBOLE CHROME TIME] Waiting until:', chromeFormattedBookingTime);
                 sendStatus('BOOKING WILL START AT ' + chromeFormattedBookingTime);
-                while (Date.now() < chromeBookingTime.getTime()) await retryDelay(100);
+                while (Date.now() < chromeBookingTime.getTime()) await randomDelay(80, 120);
                 console.log('[SABBOLE CHROME TIME] Booking time reached. Restarting with saved class.');
                 sendStatus('BOOKING PROCESSING START...');
                 continue;
@@ -2780,13 +2761,13 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             if (!dateBounds) {
                 randomClassBeforeNextRetry = true;
-                await retryDelay(250);
+                await randomDelay(225, 300);
                 continue;
             }
 
             await createChromeMouseClick(page)(dateBounds.selector, undefined, 'exact', { index: dateBounds.index });
 
-            await retryDelay(500);
+            await randomDelay(450, 550);
 
             // Verify selected-class state.
 
@@ -2831,7 +2812,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             if (!dateActivated) {
                 randomClassBeforeNextRetry = true;
-                await retryDelay(250);
+                await randomDelay(225, 300);
                 continue;
             }
 
@@ -2889,13 +2870,13 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             if (bookNowBounds?.error) {
                 randomClassBeforeNextRetry = true;
                 console.log(`[SABBOLE CHROME RETRY] ${bookNowBounds.error}. Retrying Book Now readiness.`);
-                await retryDelay(250);
+                await randomDelay(225, 300);
                 continue;
             }
 
             if (!bookNowBounds) {
                 randomClassBeforeNextRetry = true;
-                await retryDelay(250);
+                await randomDelay(225, 300);
                 continue;
             }
 
@@ -2944,7 +2925,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                     break;
                 }
 
-                await retryDelay(50);
+                await randomDelay(40, 65);
 
                 toastVisible = await checkToastVisible();
             }
@@ -2984,7 +2965,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
                 if (closeAvailable) break;
 
-                await retryDelay(50);
+                await randomDelay(40, 65);
             }
 
             if (bookingFlowFinished) {
@@ -3015,7 +2996,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
                 if (toastRemoved) break;
 
-                await retryDelay(50);
+                await randomDelay(40, 65);
             }
 
             if (bookingFlowFinished) {
@@ -3038,7 +3019,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             // Restart from Class -> DateCell -> Book Now.
         }
 
-        if (!page.isClosed() && page.url().includes('/nget/booking/train-list')) {
+        if (!availabilityRetryStopped && !page.isClosed() && page.url().includes('/nget/booking/train-list')) {
             sendStatus('TRAIN LIST PAGE LOADED');
         }
     } catch (error) {
@@ -5569,6 +5550,14 @@ ipcMain.handle('sabbole:cancel-booking', (event) => {
 
     const [pairWindowId] = currentEntry;
 
+    const session = chromeAutomationSessions.get(pairWindowId);
+    if (session) session.cancelled = true;
+    session?.stopObservers?.();
+    session?.stopPassengerCountdown?.();
+
+    currentEntry[1].passengerCountdownActive = false;
+    currentEntry[1].window.webContents.send('sabbole:pair:irctc-status', 'BOOKING CANCELLED');
+
     // Close only this Pair's Chrome
     const chromeInfo = chromeBookingProcesses.get(pairWindowId);
 
@@ -5928,6 +5917,33 @@ const infants = Array.isArray(input.infants)
     };
 }
 
+function requestErail(url, method = 'GET', body = null, timeoutMs = 15000, headers = {}) {
+    return new Promise((resolve, reject) => {
+        let finished = false;
+        let timer;
+        const finish = (error, result) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            if (error) reject(error); else resolve(result);
+        };
+        let request;
+        try {
+            request = net.request({ url, method });
+            for (const [name, value] of Object.entries(headers)) request.setHeader(name, value);
+            request.on('response', response => {
+                let responseBody = '';
+                response.on('data', chunk => { responseBody += chunk.toString(); });
+                response.on('end', () => finish(null, { statusCode: response.statusCode, body: responseBody }));
+                response.on('error', error => finish(error));
+            });
+            request.on('error', error => finish(error));
+            timer = setTimeout(() => { request.abort(); finish(new Error('eRail request timed out.')); }, timeoutMs);
+            if (body !== null) request.write(body);
+            request.end();
+        } catch (error) { finish(error); }
+    });
+}
 ipcMain.handle('sabbole:train-search', async (event, data = {}) => {
     if (!ticketWindow || ticketWindow.isDestroyed() || event.sender !== ticketWindow.webContents) throw new Error('Unauthorized train search request.');
     const stationList = JSON.parse(fs.readFileSync(path.join(__dirname, "stations.json"), "utf8"));
@@ -5947,9 +5963,45 @@ ipcMain.handle('sabbole:train-search', async (event, data = {}) => {
     const journeyDate = String(data.journeyDate || '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(journeyDate)) throw new Error('Valid journey date is required.');
     const url = 'https://erail.in/rail/getTrains.aspx?Station_From=' + encodeURIComponent(source.code) + '&Station_To=' + encodeURIComponent(destination.code) + '&DataSource=0&Language=0&Cache=true';
-    const response = await fetch(url, { method: 'GET', headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'text/plain,*/*' } });
-    if (!response.ok) throw new Error('Train search failed. HTTP ' + response.status);
-    return { success: true, data: await response.text() };
+    const response = await requestErail(url, 'GET', null, 15000, { 'User-Agent': 'Mozilla/5.0', 'Accept': 'text/plain,*/*' });
+    if (response.statusCode < 200 || response.statusCode >= 300) throw new Error('Train search failed. HTTP ' + response.statusCode);
+    return { success: true, data: response.body };
+});
+ipcMain.handle('sabbole:train-availability-cache', async (event, data = {}) => {
+    if (!ticketWindow || ticketWindow.isDestroyed() || event.sender !== ticketWindow.webContents) throw new Error('Unauthorized availability request.');
+    const train = String(data.trainNumber || '').trim();
+    const from = String(data.fromStation || '').trim().toUpperCase();
+    const to = String(data.toStation || '').trim().toUpperCase();
+    const cls = String(data.classCode || '').trim().toUpperCase();
+    const quota = String(data.quotaCode || '').trim().toUpperCase();
+    const date = String(data.journeyDate || '').trim();
+    if (!/^\d{1,5}$/.test(train)) throw new Error('Invalid train number.');
+    if (!/^[A-Z0-9]{2,6}$/.test(from) || !/^[A-Z0-9]{2,6}$/.test(to) || from === to) throw new Error('Invalid station codes.');
+    if (!['1A','2A','3A','CC','FC','SL','2S','3E','EA','EC','EV','VC','VS'].includes(cls)) throw new Error('Invalid class code.');
+    if (!['GN','TQ','PT','LD','HP','DP'].includes(quota)) throw new Error('Invalid quota code.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid journey date.');
+    const [year, month, day] = date.split('-').map(Number);
+    const checkDate = new Date(Date.UTC(year, month - 1, day));
+    if (checkDate.getUTCFullYear() !== year || checkDate.getUTCMonth() !== month - 1 || checkDate.getUTCDate() !== day) throw new Error('Invalid journey date.');
+    const dateKey = String(day).padStart(2, '0') + '-' + String(month).padStart(2, '0');
+    const availabilityKey = [train, from, to, cls, quota, dateKey].join('_');
+    const fareKey = availabilityKey + '_f';
+    try {
+        const response = await requestErail('https://s.erail.in/getvalue', 'POST', JSON.stringify({ Action: 'AVL_Data', Data: availabilityKey + '~' + fareKey + '~' }), 12000, { 'Accept': 'application/json', 'Content-Type': 'application/json' });
+        if (response.statusCode < 200 || response.statusCode >= 300) throw new Error('eRail cache request failed. HTTP ' + response.statusCode);
+        const payload = JSON.parse(response.body);
+        if (!payload || typeof payload.data !== 'string') throw new Error('Invalid eRail cache response.');
+        const records = Object.create(null);
+        const rows = payload.data.split('~');
+        for (let i = 1; i < rows.length; i++) { const parts = rows[i].split('^'); if (parts.length >= 2) records[parts[0]] = parts[1]; }
+        const availability = records[availabilityKey] || '';
+        const fareRaw = records[fareKey] || '';
+        const fareParts = fareRaw.split('_');
+        const fareAmount = fareParts.length > 8 ? Number(fareParts[8]) : NaN;
+        return { success: true, source: 'eRail cache', freshness: 'unknown', availability: availability || 'NOT IN CACHE', fare: Number.isFinite(fareAmount) && fareAmount > 0 ? fareAmount : null };
+    } catch (error) {
+        throw new Error(error.message || 'eRail cache request failed.');
+    }
 });
 ipcMain.handle('sabbole:tickets:list', () => {
     return readTickets().sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
@@ -6864,7 +6916,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         // =========================================
         // SABBOLE CLICK HEAT VISUALIZER
         // =========================================
-        await page.evaluateOnNewDocument(() => {
+        const installChromeHeatVisualizer = () => {
             const PANEL_Z = 2147483646;   // bahut high z-index
 
             window.drawHeat = function(x, y) {
@@ -6914,9 +6966,9 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
                 setTimeout(() => cursor.remove(), 100);
             };
-        });
-
-
+        };
+        await page.evaluateOnNewDocument(installChromeHeatVisualizer);
+        await page.evaluate(installChromeHeatVisualizer);
 
         await page.evaluateOnNewDocument(installChromeVisibilityHelper);
         await page.evaluate(installChromeVisibilityHelper);
@@ -6932,6 +6984,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             console.log('[SABBOLE CHROME] Booking data injected.');
         // Pair Window ??? Live Status ????? ?? Function
         const sendChromePairStatus = message => {
+            if (chromeAutomationSessions.get(pairWindowId)?.cancelled && message !== 'BOOKING CANCELLED') return;
             const owner = ticketBookingWindows.get(pairWindowId);
             if (!owner?.window || owner.window.isDestroyed()) return;
 
@@ -7543,7 +7596,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             if (!page || page.isClosed()) return false;
             const box = await getChromePaymentTarget(type, targetText);
             if (!box) return false;
-            await new Promise(resolve => setTimeout(resolve, 500));
+            await randomDelay(450, 550);
             await createChromeMouseClick(page)(box.selector, undefined, 'exact', { index: box.index });
             return true;
         }
@@ -7563,7 +7616,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
                 if (target) return target;
 
-                await new Promise(resolve => setTimeout(resolve, 500));
+                await randomDelay(450, 550);
             }
 
             return null;
@@ -7579,7 +7632,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                         const back = await getChromePaymentTarget('back', '');
                         if (!back) return false;
                         await clickChromePaymentTarget('back', '');
-                        await new Promise(resolve => setTimeout(resolve, 500));
+                        await randomDelay(450, 550);
                         navigationState.screen = 'category';
                         navigationState.category = null;
                     }
@@ -7601,14 +7654,14 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                     navigationState.screen = 'category';
                     navigationState.category = categoryName;
 
-                    await new Promise(resolve => setTimeout(resolve, 500));
+                    await randomDelay(450, 550);
 
                     // Mobile layout may require Continue
                     const continueButton = await getChromePaymentTarget('continue', '');
 
                     if (continueButton) {
                         await clickChromePaymentTarget('continue', '');
-                        await new Promise(resolve => setTimeout(resolve, 500));
+                        await randomDelay(450, 550);
                     }
 
                     navigationState.screen = 'provider';
@@ -7985,7 +8038,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                         '[SABBOLE CHROME BOOK & PAY] Waiting 1s before click...'
                     );
 
-                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    await randomDelay(900, 1100);
 
                     if (
                         page.isClosed() ||
@@ -8157,7 +8210,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
                     return true;
                 }
 
-                await new Promise(resolve => setTimeout(resolve, 1000));
+                await randomDelay(900, 1100);
             }
 
             console.log(
@@ -8188,11 +8241,11 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
                 while (Date.now() - startTime < 30000) {
                     if (page.isClosed() || !page.url().includes('/nget/payment/bkgPaymentOptions')) {
-                        await new Promise(resolve => setTimeout(resolve, 300));
+                        await randomDelay(250, 350);
                         continue;
                     }
                     if (!bookingData?.ticket) {
-                        await new Promise(resolve => setTimeout(resolve, 300));
+                        await randomDelay(250, 350);
                         continue;
                     }
                     break;
@@ -8213,7 +8266,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
 
                 sendChromePairStatus('PAYMENT PROCESSING...');
 
-                await new Promise(resolve => setTimeout(resolve, 1000));
+                await randomDelay(900, 1100);
 
                 const paymentTotalFare = await page.evaluate(() => {
                     const label = Array.from(
@@ -8378,6 +8431,7 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
             browser,
             page,
             stopObservers: stopChromeObservers,
+            stopPassengerCountdown: stopChromePassengerCountdown,
             debugPort,
             profilePath,
             bookingData,

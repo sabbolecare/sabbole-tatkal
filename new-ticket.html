@@ -301,7 +301,9 @@ button{
    <label for="journeyDate">Journey Date *</label>
    <input id="journeyDate" type="date" required>
   </div>
-  <div style="display:flex;align-items:flex-end"><button type="button" class="secondary" id="searchTrainsBtn" style="width:100%">Search Trains</button></div>
+  <div style="display:flex;align-items:flex-end">
+    <button type="button" class="secondary" id="searchTrainsBtn" style="width:100%">Search Trains</button>
+</div>
  </div>
 
  <div class="grid-3">
@@ -331,7 +333,10 @@ button{
     <option>PERSON WITH DISABILITY</option>
     <option>DUTY PASS</option>
    </select>
-   <div id="premiumFareLimitField" style="display:none;margin-top:10px"><label for="premiumTatkalMaxFare">Premium Tatkal Maximum Fare (â‚¹)</label><input id="premiumTatkalMaxFare" type="number" min="1" step="0.01" placeholder="Enter maximum fare"></div>
+   <div id="premiumFareLimitField" style="display:none;margin-top:10px">
+        <label for="premiumTatkalMaxFare">Premium Tatkal Maximum Fare (â‚¹)</label>
+        <input id="premiumTatkalMaxFare" type="number" min="1" step="0.01" placeholder="Enter maximum fare">
+    </div>
   </div>
   <div>
    <label for="travelClass">Class</label>
@@ -478,7 +483,11 @@ button{
                 <h1>Train Search Results</h1>
                 <button type="button" class="secondary" id="closeTrainSearchBtn">Close</button>
             </div>
-            <div style="display: flex;flex-direction: row;align-items: center;justify-content: space-between;gap:50px;padding: 10px 0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;flex-wrap:wrap">
+                <div style="display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap"><input style="margin:0" type="radio" name="trainQuotaRadio" value="GN"> GN</label><label style="display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap"><input style="margin:0" type="radio" name="trainQuotaRadio" value="TQ" checked> TQ</label><label style="display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap"><input style="margin:0" type="radio" name="trainQuotaRadio" value="PT"> PT</label><label style="display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap"><input style="margin:0" type="radio" name="trainQuotaRadio" value="LD"> LD</label><label style="display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap"><input style="margin:0" type="radio" name="trainQuotaRadio" value="HP"> HP</label><label style="display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap"><input style="margin:0" type="radio" name="trainQuotaRadio" value="DP"> DP</label></div>
+                <button type="button" class="primary" id="bookSelectedTrainBtn" disabled>Book</button>
+            </div>
+            <div style="display: flex;flex-direction: row;align-items: center;justify-content: space-between;gap:50px;padding:0 0 10px;">
                 <div id="trainSearchStatus" role="status"></div>
                 <div id="selectedTrainClass" style="font-weight:600"></div>
             </div>
@@ -504,9 +513,7 @@ button{
                     <tbody id="trainSearchResults"></tbody>
                 </table>
             </div>
-            <div style="display:flex;justify-content:flex-end;margin-top:18px">
-                <button type="button" class="primary" id="bookSelectedTrainBtn" disabled>Book</button>
-            </div>
+            
         </div>
     </div>
 <script>
@@ -522,68 +529,125 @@ function timeStampToDate(offset) {
 
 $("journeyDate").value = timeStampToDate(1000 * 60 * 60 * 24 * 1.5);
 $("journeyDate").min = timeStampToDate(0);
-$("journeyDate").max = timeStampToDate(1000 * 60 * 60 * 24 * 65);function setupTextInput(element, allowed) { if (!element) return; element.addEventListener('input', function() {  this.value = this.value.toUpperCase().replace(allowed, ''); });}['fromStation','toStation','boardingStation'].forEach(id => { setupTextInput($(id), /[^\p{L}\p{N}\s.'()\/&-]/gu);});setupTextInput($('trainName'), /[^\p{L}\p{N}\s.'()\/&-]/gu);setupTextInput($('preferredCoach'), /[^A-Z0-9]/g);$('trainNumber').type = 'text';$('trainNumber').inputMode = 'numeric';$('trainNumber').pattern = '[0-9]{1,12}';$('trainNumber').addEventListener('input', function() { this.value = this.value.replace(/[^0-9]/g, '');});$('mobileNumber').required = true;$('mobileNumber').inputMode = 'numeric';$('mobileNumber').pattern = '[6-9][0-9]{9}';$('mobileNumber').minLength = 10;$('mobileNumber').maxLength = 10;$('mobileNumber').placeholder = 'Enter 10-digit mobile number';$('mobileNumber').addEventListener('input', function() { this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);});$('premiumTatkalMaxFare').min = '1';$('premiumTatkalMaxFare').step = '0.01';function setupPersonInputs(container, nameClass, ageClass, minAge, maxAge) { container.addEventListener('input', function(event) {  const el = event.target;  if (el.matches(nameClass)) {   el.value = el.value.toUpperCase().replace(/[^\p{L}\s.'-]/gu, '');  }  if (el.matches(ageClass)) {   el.value = el.value.replace(/[^0-9]/g, '');   if (el.value.length > 1) el.value = el.value.replace(/^0+/, '');   if (el.value !== '' && Number(el.value) > maxAge) el.value = String(maxAge);  } });}setupPersonInputs($('passengerFields'), '.p-name', '.p-age', 6, 120);setupPersonInputs($('infantFields'), '.i-name', '.i-age', 0, 5);let selectedSearchTrain = null;
+$("journeyDate").max = timeStampToDate(1000 * 60 * 60 * 24 * 65);
+function setupTextInput(element, allowed) {
+    if (!element) return; element.addEventListener('input', function() {
+        this.value = this.value.toUpperCase().replace(allowed, '');
+    });
+}['fromStation','toStation','boardingStation'].forEach(id => {
+    setupTextInput($(id), /[^\p{L}\p{N}\s.'()\/&-]/gu);
+});
+setupTextInput($('trainName'), /[^\p{L}\p{N}\s.'()\/&-]/gu);
+setupTextInput($('preferredCoach'), /[^A-Z0-9]/g);$('trainNumber').type = 'text';$('trainNumber').inputMode = 'numeric';
+$('trainNumber').pattern = '[0-9]{1,12}';$('trainNumber').addEventListener('input', function() {
+    this.value = this.value.replace(/[^0-9]/g, '');
+});
+$('mobileNumber').required = true;$('mobileNumber').inputMode = 'numeric';
+$('mobileNumber').pattern = '[6-9][0-9]{9}';
+$('mobileNumber').minLength = 10;
+$('mobileNumber').maxLength = 10;
+$('mobileNumber').placeholder = 'Enter 10-digit mobile number';
+$('mobileNumber').addEventListener('input', function() {
+    this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);
+});
+$('premiumTatkalMaxFare').min = '1';
+$('premiumTatkalMaxFare').step = '0.01';
+function setupPersonInputs(container, nameClass, ageClass, minAge, maxAge) {
+    container.addEventListener('input', function(event) {
+        const el = event.target;  if (el.matches(nameClass)) {
+            el.value = el.value.toUpperCase().replace(/[^\p{L}\s.'-]/gu, '');
+        }
+        if (el.matches(ageClass)) {
+            el.value = el.value.replace(/[^0-9]/g, '');
+            if (el.value.length > 1) el.value = el.value.replace(/^0+/, '');
+            if (el.value !== '' && Number(el.value) > maxAge) el.value = String(maxAge);
+        }
+    });
+}
+setupPersonInputs($('passengerFields'), '.p-name', '.p-age', 6, 120);
+setupPersonInputs($('infantFields'), '.i-name', '.i-age', 0, 5);
+let selectedSearchTrain = null; const trainQuotaFormValues = { GN: "GENERAL", TQ: "TATKAL", PT: "PREMIUM TATKAL", LD: "LOWER BERTH/SR.CITIZEN", HP: "PERSON WITH DISABILITY", DP: "DUTY PASS" }; async function updateSelectedTrainAvailability() { if (!selectedSearchTrain) return; const quotaCode = document.querySelector("input[name=trainQuotaRadio]:checked")?.value || "TQ"; selectedSearchTrain.quotaCode = quotaCode; const bookButton = $("bookSelectedTrainBtn"); const requestId = (window.__sabboleAvailabilityRequestId || 0) + 1; window.__sabboleAvailabilityRequestId = requestId; bookButton.textContent = "Checking..."; try { if (!window.sabbole || typeof window.sabbole.getTrainAvailabilityCache !== "function") throw new Error("eRail cache API is unavailable."); const result = await window.sabbole.getTrainAvailabilityCache({ trainNumber: selectedSearchTrain.number, fromStation: selectedSearchTrain.fromStation, toStation: selectedSearchTrain.toStation, classCode: selectedSearchTrain.classCode, quotaCode, journeyDate: selectedSearchTrain.journeyDate }); if (requestId !== window.__sabboleAvailabilityRequestId) return; if (!result || !result.success) throw new Error("Invalid eRail cache response."); const availability = String(result.availability || "").trim(); const hasAvailability = availability && !/^(NOT IN CACHE|UNAVAILABLE|N\/A|-)$/i.test(availability); const hasFare = result.fare != null && Number.isFinite(Number(result.fare)); if (!hasAvailability && !hasFare) bookButton.textContent = "UNAVAILABLE"; else { const fare = hasFare ? "₹" + Number(result.fare).toLocaleString("en-IN") : "Fare N/A"; bookButton.textContent = (hasAvailability ? availability : "Availability N/A") + " | " + fare; } } catch (error) { if (requestId === window.__sabboleAvailabilityRequestId) bookButton.textContent = "Cache Error"; } } document.querySelectorAll("input[name=trainQuotaRadio]").forEach(radio => radio.addEventListener("change", () => updateSelectedTrainAvailability()));
 
 $("searchTrainsBtn").addEventListener("click", async () => {
- const fromStation = $("fromStation").value.trim();
- const toStation = $("toStation").value.trim();
- const journeyDate = $("journeyDate").value;
- if (!fromStation || !toStation || !journeyDate) {
-    setStatus("Please enter From Station, To Station and Journey Date.", true);
-    return;
-}
- $("trainSearchPopup").style.display = "block";
- $("trainSearchResults").replaceChildren();
- $("selectedTrainClass").textContent = "";
- $("bookSelectedTrainBtn").disabled = true;
- selectedSearchTrain = null;
- $("trainSearchStatus").textContent = "Searching trains...";
- try {
-  const result = await window.sabbole.searchTrains({ fromStation, toStation, journeyDate, quota: $("quota").value });
-  if (!result || !result.success || typeof result.data !== "string") throw new Error("No eRail train data received.");
-  const records = result.data.split("^").map(item => item.split("~"));
-  const journey = new Date(journeyDate + "T00:00:00Z");
-  const day = (journey.getUTCDay() + 6) % 7;
-  const classCodes = ["1A","2A","3A","CC","FC","SL","2S","3E","GN","EA","EC","EV","VC","VS"];
-  let count = 0;
-  records.slice(1).sort((a,b)=>{const t=f=>{const v=String(f[10]||"").trim().replace(".",":").split(":");const h=Number(v[0]),m=Number(v[1]);return v.length===2&&Number.isInteger(h)&&Number.isInteger(m)&&h>=0&&h<24&&m>=0&&m<60?h*60+m:99999;};return t(a)-t(b);}).forEach(fields => {
-   if (!fields || fields.length < 42) return;
-   const runningDays = fields[13] || "0000000";
-   if (runningDays.length < 7 || runningDays[day] !== "1") return;
-   const dateFrom = Date.parse((fields[37] || "") + "T00:00:00Z");
-   const dateTo = Date.parse((fields[38] || "") + "T00:00:00Z");
-   if (!Number.isFinite(dateFrom) || !Number.isFinite(dateTo) || journey.getTime() < dateFrom || journey.getTime() > dateTo) return;
-   const classBits = fields[21] || "";
-   const classes = classCodes.filter((code, index) => index !== 8 && classBits[index] === "1");
-  if (!classes.length) return;
-   // Keep trains even when no selectable travel class is available.
-   const train = { num: fields[0], name: fields[1], from: fields[7], to: fields[9], depart: fields[10], arrival: fields[11], travel: fields[12], runningDays, type: fields[32] };
-   const tr = document.createElement("tr");
-   [train.num, train.name, train.from, train.depart, train.to, train.arrival, train.travel, train.type].forEach(value => { const td = document.createElement("td"); td.textContent = value || "-"; tr.appendChild(td); });
-   runningDays.split("").slice(0,7).forEach(value => { const td = document.createElement("td"); td.textContent = value === "1" ? "Y" : "X"; tr.appendChild(td); });
-   const classCell = document.createElement("td");
-   if (!classes.length) { classCell.textContent = "Not Available"; classCell.style.color = "#f87171";
-   classCell.style.cursor = "not-allowed";
-   classCell.addEventListener("click", () => { selectedSearchTrain = null; $("bookSelectedTrainBtn").disabled = true;
-   $("selectedTrainClass").textContent = "Selected train has no available class."; }); }
-   classes.forEach(code => {
-    const button = document.createElement("button");
-    button.type = "button"; button.className = "secondary train-class-option"; button.textContent = code; button.style.borderRadius = "3px"; button.style.margin = "2px"; button.style.padding = "3px 6px";
-    button.addEventListener("click", () => {
-     selectedSearchTrain = { number: String(train.num || ""), name: String(train.name || ""), classCode: code, fromStation: String(train.from || "").trim(), toStation: String(train.to || "").trim(), journeyDate: $("journeyDate").value, quota: $("quota").value };
-     $("selectedTrainClass").textContent = "Selected Train: " + selectedSearchTrain.number + " - " + selectedSearchTrain.name + " ["+code+"]";
-     $("bookSelectedTrainBtn").disabled = false;
-     document.querySelectorAll(".train-class-option").forEach(item => item.style.outline = "");
-     button.style.outline = "2px solid #38bdf8";
-    });
-    classCell.appendChild(button);
-   });
-   tr.appendChild(classCell);
-   $("trainSearchResults").appendChild(tr);
-   count++;
-  });
-  $("trainSearchStatus").textContent = count ? count + " Trains Found!" : "No trains found for this date and route.";
- } catch (error) { $("trainSearchStatus").textContent = error.message || "Train search failed."; }
+    const fromStation = $("fromStation").value.trim();
+    const toStation = $("toStation").value.trim();
+    const journeyDate = $("journeyDate").value;
+    if (!fromStation || !toStation || !journeyDate) {
+        setStatus("Please enter From Station, To Station and Journey Date.", true);
+        return;
+    }
+    $("trainSearchPopup").style.display = "block";
+    $("trainSearchResults").replaceChildren();
+    $("selectedTrainClass").textContent = "";
+    $("bookSelectedTrainBtn").disabled = true; $("bookSelectedTrainBtn").textContent = "Book"; document.querySelector("input[name=trainQuotaRadio][value=TQ]").checked = true;
+    selectedSearchTrain = null;
+    window.__sabboleAvailabilityRequestId = (window.__sabboleAvailabilityRequestId || 0) + 1;
+    $("trainSearchStatus").textContent = "Searching trains...";
+    try {
+        const result = await window.sabbole.searchTrains({
+            fromStation, toStation, journeyDate
+        });
+        if (!result || !result.success || typeof result.data !== "string") throw new Error("No eRail train data received.");
+        const records = result.data.split("^").map(item => item.split("~"));
+        const journey = new Date(journeyDate + "T00:00:00Z");
+        const day = (journey.getUTCDay() + 6) % 7;
+        const classCodes = ["1A","2A","3A","CC","FC","SL","2S","3E","GN","EA","EC","EV","VC","VS"];
+        let count = 0;
+        records.slice(1).sort((a,b)=>{
+            const t=f=>{
+                const v=String(f[10]||"").trim().replace(".",":").split(":");
+                const h=Number(v[0]),m=Number(v[1]);
+                return v.length===2&&Number.isInteger(h)&&Number.isInteger(m)&&h>=0&&h<24&&m>=0&&m<60?h*60+m:99999;
+            };
+            return t(a)-t(b);
+        }).forEach(fields => {
+            if (!fields || fields.length < 42) return;
+            const runningDays = fields[13] || "0000000";
+            if (runningDays.length < 7 || runningDays[day] !== "1") return;
+            const dateFrom = Date.parse((fields[37] || "") + "T00:00:00Z");
+            const dateTo = Date.parse((fields[38] || "") + "T00:00:00Z");
+            if (!Number.isFinite(dateFrom) || !Number.isFinite(dateTo) || journey.getTime() < dateFrom || journey.getTime() > dateTo) return;
+            const classBits = fields[21] || "";
+            const classes = classCodes.filter((code, index) => index !== 8 && classBits[index] === "1");
+            if (!classes.length) return;
+            // Keep trains even when no selectable travel class is available.
+            const train = { num: fields[0], name: fields[1], from: fields[7], to: fields[9], depart: fields[10], arrival: fields[11], travel: fields[12], runningDays, type: fields[32] };
+            const tr = document.createElement("tr");
+            [train.num, train.name, train.from, train.depart, train.to, train.arrival, train.travel, train.type].forEach(value => { const td = document.createElement("td"); td.textContent = value || "-"; tr.appendChild(td); });
+            runningDays.split("").slice(0,7).forEach(value => {
+                const td = document.createElement("td");
+                td.textContent = value === "1" ? "Y" : "X"; tr.appendChild(td);
+            });
+            const classCell = document.createElement("td");
+            if (!classes.length) {
+                classCell.textContent = "Not Available"; classCell.style.color = "#f87171";
+                classCell.style.cursor = "not-allowed";
+                classCell.addEventListener("click", () => {
+                    selectedSearchTrain = null; $("bookSelectedTrainBtn").disabled = true; $("bookSelectedTrainBtn").textContent = "Book"; window.__sabboleAvailabilityRequestId = (window.__sabboleAvailabilityRequestId || 0) + 1;
+                    $("selectedTrainClass").textContent = "Selected train has no available class.";
+                });
+            }
+            classes.forEach(code => {
+                const button = document.createElement("button");
+                button.type = "button"; button.className = "secondary train-class-option"; button.textContent = code; button.style.borderRadius = "3px"; button.style.margin = "2px"; button.style.padding = "3px 6px";
+                button.addEventListener("click", () => {
+                selectedSearchTrain = { number: String(train.num || ""), name: String(train.name || ""), classCode: code, fromStation: String(train.from || "").trim(), toStation: String(train.to || "").trim(), journeyDate: $("journeyDate").value, quotaCode: document.querySelector("input[name=trainQuotaRadio]:checked")?.value || "TQ" };
+                $("selectedTrainClass").textContent = selectedSearchTrain.number + " - " + selectedSearchTrain.name + " ["+code+"]";
+                $("bookSelectedTrainBtn").disabled = false;
+                document.querySelectorAll(".train-class-option").forEach(item => item.style.outline = "");
+                button.style.outline = "2px solid #38bdf8";
+                updateSelectedTrainAvailability();
+                });
+                classCell.appendChild(button);
+            });
+            tr.appendChild(classCell);
+            $("trainSearchResults").appendChild(tr);
+            count++;
+        });
+        $("trainSearchStatus").textContent = count ? count + " Trains Found!" : "No trains found for this date and route.";
+    } catch (error) {
+        $("trainSearchStatus").textContent = error.message || "Train search failed.";
+    }
 });
 
 $("closeTrainSearchBtn").addEventListener("click", () => { $("trainSearchPopup").style.display = "none"; });
@@ -591,7 +655,7 @@ $("closeTrainSearchBtn").addEventListener("click", () => { $("trainSearchPopup")
 $("bookSelectedTrainBtn").addEventListener("click", () => {
  if (!selectedSearchTrain) return;
  $("trainNumber").value = selectedSearchTrain.number;
- $("trainName").value = selectedSearchTrain.name; $("fromStation").value = selectedSearchTrain.fromStation; $("toStation").value = selectedSearchTrain.toStation; $("journeyDate").value = selectedSearchTrain.journeyDate; $("quota").value = selectedSearchTrain.quota; updatePremiumFareVisibility();
+ $("trainName").value = selectedSearchTrain.name; $("fromStation").value = selectedSearchTrain.fromStation; $("toStation").value = selectedSearchTrain.toStation; $("journeyDate").value = selectedSearchTrain.journeyDate; $("quota").value = trainQuotaFormValues[selectedSearchTrain.quotaCode || "TQ"]; updatePremiumFareVisibility();
  const classSelect = $("travelClass");
  let option = Array.from(classSelect.options).find(item => item.value === selectedSearchTrain.classCode || item.textContent.trim().match(/\(([^)]+)\)$/)?.[1] === selectedSearchTrain.classCode);
  if (!option) { option = new Option(selectedSearchTrain.classCode + " (" + selectedSearchTrain.classCode + ")", selectedSearchTrain.classCode); classSelect.add(option); }
@@ -987,67 +1051,85 @@ async function loadTicket(id){
 
 /* SAVE OR UPDATE */
 $('ticketForm').addEventListener('submit',async e=>{
- e.preventDefault();
+    e.preventDefault();
 
- try{
-  const data=formData();
+    try{
+        const data=formData();
+        const mobile=String(data.mobileNumber||"");
+        if(!/^[6-9][0-9]{9}$/.test(mobile)){
+            setStatus("Valid 10-digit mobile number enter karein (6-9 se shuru).",true);
+            $("mobileNumber").focus();
+            return;
+        }
+        if(!/^[0-9]{1,12}$/.test(String(data.trainNumber||""))){
+            setStatus("Train Number mein sirf 1-12 digits hone chahiye.",true);
+            $("trainNumber").focus();
+            return;
+        }
+        for(let i=0;i<data.passengers.length;i++){
+            const p=data.passengers[i];if(p.age!==""&&(!Number.isInteger(Number(p.age))||Number(p.age)<6||Number(p.age)>120)){
+                setStatus("Passenger age 6 se 120 ke beech poori sankhya honi chahiye.",true);document.querySelectorAll(".p-name")[i]?.closest(".passenger-row")?.querySelector(".p-age")?.focus();
+                return;
+            }
+        }
+        for(let i=0;i<data.infants.length;i++){
+            const p=data.infants[i];if(p.age!==""&&(!Number.isInteger(Number(p.age))||Number(p.age)<0||Number(p.age)>5)){
+                setStatus("Infant age 0 se 5 ke beech poori sankhya honi chahiye.",true);document.querySelectorAll(".i-name")[i]?.closest(".infant-row")?.querySelector(".i-age")?.focus();
+                return;
+            }
+        }
+        if(data.premiumTatkalMaxFare!==""&&(!Number.isFinite(Number(data.premiumTatkalMaxFare))||Number(data.premiumTatkalMaxFare)<1)){
+            setStatus("Premium Tatkal fare kam se kam 1 rupaya hona chahiye.",true);
+            $("premiumTatkalMaxFare").focus();
+            return;
+        }
 
-  const mobile=String(data.mobileNumber||"");
-  if(!/^[6-9][0-9]{9}$/.test(mobile)){setStatus("Valid 10-digit mobile number enter karein (6-9 se shuru).",true);$("mobileNumber").focus();return;}
-  if(!/^[0-9]{1,12}$/.test(String(data.trainNumber||""))){setStatus("Train Number mein sirf 1-12 digits hone chahiye.",true);$("trainNumber").focus();return;}
-  for(let i=0;i<data.passengers.length;i++){const p=data.passengers[i];if(p.age!==""&&(!Number.isInteger(Number(p.age))||Number(p.age)<6||Number(p.age)>120)){setStatus("Passenger age 6 se 120 ke beech poori sankhya honi chahiye.",true);document.querySelectorAll(".p-name")[i]?.closest(".passenger-row")?.querySelector(".p-age")?.focus();return;}}
-  for(let i=0;i<data.infants.length;i++){const p=data.infants[i];if(p.age!==""&&(!Number.isInteger(Number(p.age))||Number(p.age)<0||Number(p.age)>5)){setStatus("Infant age 0 se 5 ke beech poori sankhya honi chahiye.",true);document.querySelectorAll(".i-name")[i]?.closest(".infant-row")?.querySelector(".i-age")?.focus();return;}}
-  if(data.premiumTatkalMaxFare!==""&&(!Number.isFinite(Number(data.premiumTatkalMaxFare))||Number(data.premiumTatkalMaxFare)<1)){setStatus("Premium Tatkal fare kam se kam 1 rupaya hona chahiye.",true);$("premiumTatkalMaxFare").focus();return;}
+        if(!data.passengerName){
+            setStatus('Passenger 1 ka naam zaroor bharein.',true);
+            document.querySelector('.p-name')?.focus();
+            return;
+        }
 
-  if(!data.passengerName){
-   setStatus('Passenger 1 ka naam zaroor bharein.',true);
-   document.querySelector('.p-name')?.focus();
-   return;
-  }
+        if(editingTicketId){
+            await window.sabboleTickets.update({...data, id:editingTicketId});
+        }else{
+            await window.sabboleTickets.save(data);
+        }
 
-  if(editingTicketId){
-   await window.sabboleTickets.update({
-    ...data,
-    id:editingTicketId
-   });
-  }else{
-   await window.sabboleTickets.save(data);
-  }
+        window.close();
 
-  window.close();
-
- }catch(error){
-  setStatus(error.message||'Ticket save nahi hua.',true);
- }
+    }catch(error){
+    setStatus(error.message||'Ticket save nahi hua.',true);
+    }
 });
 
 /* CLEAR FORM */
 $('resetBtn').addEventListener('click',()=>{
- if(editingTicketId){
-  loadTicket(editingTicketId);
- }else{
-  $('ticketForm').reset();
-  updatePremiumFareVisibility();
-    loadPaymentPreferences();
-  $('passengerFields').innerHTML='';
-  $('infantFields').innerHTML='';
+    if(editingTicketId){
+        loadTicket(editingTicketId);
+    }else{
+        $('ticketForm').reset();
+        updatePremiumFareVisibility();
+            loadPaymentPreferences();
+        $('passengerFields').innerHTML='';
+        $('infantFields').innerHTML='';
 
-  passengerCount=0;
-  infantCount=0;
+        passengerCount=0;
+        infantCount=0;
 
-  addPassenger();
+        addPassenger();
 
-  setStatus('Form cleared.');
- }
+        setStatus('Form cleared.');
+    }
 });
 
 /* ADD BUTTONS */
 $('addPassengerBtn').addEventListener('click',()=>{
- addPassenger();
+    addPassenger();
 });
 
 $('addInfantBtn').addEventListener('click',()=>{
- addInfant();
+    addInfant();
 });
 
 /* INITIAL ROW */
@@ -1094,6 +1176,3 @@ cnforrac.forEach(b => {
 
 </body>
 </html>
-
-
-

@@ -172,7 +172,8 @@ contextBridge.exposeInMainWorld('sabbole', {
     openHistory: () => ipcRenderer.invoke('sabbole:open-history'),
     getBookingHistory: () => ipcRenderer.invoke('sabbole:history:list'),
     getVersion: () => ipcRenderer.invoke('sabbole:get-version'),
-    searchTrains: data => ipcRenderer.invoke('sabbole:train-search', data)
+    searchTrains: data => ipcRenderer.invoke('sabbole:train-search', data),
+    getTrainAvailabilityCache: data => ipcRenderer.invoke('sabbole:train-availability-cache', data)
 });
 
 contextBridge.exposeInMainWorld('sabboleIds', {
