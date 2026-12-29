@@ -2424,6 +2424,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             }
             await createChromeMouseClick(page)(bounds.selector, undefined, 'exact', { index: bounds.index });
             await waitForLoaderHidden();
+            await retryDelay(500);
             console.log('[SABBOLE CHROME RETRY] Random other class selected before saved-class retry.');
             return true;
         };
@@ -2532,7 +2533,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                     `[SABBOLE CHROME RETRY] ${classResult.error}. Retrying Class selection.`
                 );
 
-                await retryDelay(50);
+                await retryDelay(250);
                 continue;
             }
 
@@ -2648,7 +2649,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 console.log(
                     `[SABBOLE CHROME RETRY] ${dateResult.error}. Retrying DateCell selection.`
                 );
-                await retryDelay(50);
+                await retryDelay(250);
                 continue;
             }
 
@@ -2677,7 +2678,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             if (!dateResult.dateFound) {
                 if (Date.now() >= chromeBookingTime.getTime()) randomClassBeforeNextRetry = true;
-                await retryDelay(50);
+                await retryDelay(250);
                 continue;
             }
 
@@ -2717,7 +2718,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
                 }
                 console.log('[SABBOLE CHROME TIME] Waiting until:', chromeFormattedBookingTime);
                 sendStatus('BOOKING WILL START AT ' + chromeFormattedBookingTime);
-                while (Date.now() < chromeBookingTime.getTime()) await retryDelay(50);
+                while (Date.now() < chromeBookingTime.getTime()) await retryDelay(100);
                 console.log('[SABBOLE CHROME TIME] Booking time reached. Restarting with saved class.');
                 sendStatus('BOOKING PROCESSING START...');
                 continue;
@@ -2779,7 +2780,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             if (!dateBounds) {
                 randomClassBeforeNextRetry = true;
-                await retryDelay(50);
+                await retryDelay(250);
                 continue;
             }
 
@@ -2830,7 +2831,7 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
 
             if (!dateActivated) {
                 randomClassBeforeNextRetry = true;
-                await retryDelay(50);
+                await retryDelay(250);
                 continue;
             }
 
@@ -2888,13 +2889,13 @@ async function startChromeIrctcLoginFlow(page, bookingData, sendStatus, onJourne
             if (bookNowBounds?.error) {
                 randomClassBeforeNextRetry = true;
                 console.log(`[SABBOLE CHROME RETRY] ${bookNowBounds.error}. Retrying Book Now readiness.`);
-                await retryDelay(50);
+                await retryDelay(250);
                 continue;
             }
 
             if (!bookNowBounds) {
                 randomClassBeforeNextRetry = true;
-                await retryDelay(50);
+                await retryDelay(250);
                 continue;
             }
 
@@ -6628,236 +6629,236 @@ ipcMain.handle('sabbole:open-chrome-booking', async (event, ticketId, proxyProfi
         // });
 
             // HARD SCRIPT
-        await page.evaluateOnNewDocument(() => {
-            // ======================
-            // 1. Webdriver & Automation Flags
-            // ======================
-            Object.defineProperty(navigator, 'webdriver', {
-                get: () => undefined,          // false se better undefined
-            });
+        // await page.evaluateOnNewDocument(() => {
+        //     // ======================
+        //     // 1. Webdriver & Automation Flags
+        //     // ======================
+        //     Object.defineProperty(navigator, 'webdriver', {
+        //         get: () => undefined,          // false se better undefined
+        //     });
 
-            // Chrome automation indicators
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Object;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Proxy;
+        //     // Chrome automation indicators
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Object;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Proxy;
 
-            // ======================
-            // 2. Plugins (realistic)
-            // ======================
-            Object.defineProperty(navigator, 'plugins', {
-                get: () => {
-                    const plugins = [
-                        { name: 'Chrome PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
-                        { name: 'Chromium PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
-                        { name: 'Microsoft Edge PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
-                        { name: 'WebKit built-in PDF', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
-                    ];
-                    plugins.item = (index) => plugins[index] || null;
-                    plugins.namedItem = (name) => plugins.find(p => p.name === name) || null;
-                    plugins.refresh = () => {};
-                    return plugins;
-                },
-            });
+        //     // ======================
+        //     // 2. Plugins (realistic)
+        //     // ======================
+        //     Object.defineProperty(navigator, 'plugins', {
+        //         get: () => {
+        //             const plugins = [
+        //                 { name: 'Chrome PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+        //                 { name: 'Chromium PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+        //                 { name: 'Microsoft Edge PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+        //                 { name: 'WebKit built-in PDF', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+        //             ];
+        //             plugins.item = (index) => plugins[index] || null;
+        //             plugins.namedItem = (name) => plugins.find(p => p.name === name) || null;
+        //             plugins.refresh = () => {};
+        //             return plugins;
+        //         },
+        //     });
 
-            // ======================
-            // 3. Languages & Platform
-            // ======================
-            Object.defineProperty(navigator, 'languages', {
-                get: () => ['en-US', 'en'],
-            });
-            Object.defineProperty(navigator, 'language', {
-                get: () => 'en-US',
-            });
+        //     // ======================
+        //     // 3. Languages & Platform
+        //     // ======================
+        //     Object.defineProperty(navigator, 'languages', {
+        //         get: () => ['en-US', 'en'],
+        //     });
+        //     Object.defineProperty(navigator, 'language', {
+        //         get: () => 'en-US',
+        //     });
 
-            // ======================
-            // 4. Hardware & Device Info
-            // ======================
-            Object.defineProperty(navigator, 'hardwareConcurrency', {
-                get: () => 8,                   // common value
-            });
-            Object.defineProperty(navigator, 'deviceMemory', {
-                get: () => 8,
-            });
-            Object.defineProperty(navigator, 'platform', {
-                get: () => 'Win32',
-            });
+        //     // ======================
+        //     // 4. Hardware & Device Info
+        //     // ======================
+        //     Object.defineProperty(navigator, 'hardwareConcurrency', {
+        //         get: () => 8,                   // common value
+        //     });
+        //     Object.defineProperty(navigator, 'deviceMemory', {
+        //         get: () => 8,
+        //     });
+        //     Object.defineProperty(navigator, 'platform', {
+        //         get: () => 'Win32',
+        //     });
 
-            // ======================
-            // 5. Chrome Runtime (important)
-            // ======================
-            window.chrome = {
-                runtime: {},
-                // kuch sites isko check karti hain
-            };
+        //     // ======================
+        //     // 5. Chrome Runtime (important)
+        //     // ======================
+        //     window.chrome = {
+        //         runtime: {},
+        //         // kuch sites isko check karti hain
+        //     };
 
-            // ======================
-            // 6. Permissions API
-            // ======================
-            const originalQuery = window.navigator.permissions.query;
-            window.navigator.permissions.query = (parameters) => (
-                parameters.name === 'notifications'
-                    ? Promise.resolve({ state: Notification.permission })
-                    : originalQuery(parameters)
-            );
+        //     // ======================
+        //     // 6. Permissions API
+        //     // ======================
+        //     const originalQuery = window.navigator.permissions.query;
+        //     window.navigator.permissions.query = (parameters) => (
+        //         parameters.name === 'notifications'
+        //             ? Promise.resolve({ state: Notification.permission })
+        //             : originalQuery(parameters)
+        //     );
 
-            // ======================
-            // 7. WebGL Vendor Spoof
-            // ======================
-            const getParameter = WebGLRenderingContext.prototype.getParameter;
-            WebGLRenderingContext.prototype.getParameter = function (parameter) {
-                // UNMASKED_VENDOR_WEBGL
-                if (parameter === 37445) {
-                    return 'Intel Inc.';
-                }
-                // UNMASKED_RENDERER_WEBGL
-                if (parameter === 37446) {
-                    return 'Intel Iris OpenGL Engine';
-                }
-                return getParameter.call(this, parameter);
-            };
+        //     // ======================
+        //     // 7. WebGL Vendor Spoof
+        //     // ======================
+        //     const getParameter = WebGLRenderingContext.prototype.getParameter;
+        //     WebGLRenderingContext.prototype.getParameter = function (parameter) {
+        //         // UNMASKED_VENDOR_WEBGL
+        //         if (parameter === 37445) {
+        //             return 'Intel Inc.';
+        //         }
+        //         // UNMASKED_RENDERER_WEBGL
+        //         if (parameter === 37446) {
+        //             return 'Intel Iris OpenGL Engine';
+        //         }
+        //         return getParameter.call(this, parameter);
+        //     };
 
-            // ======================
-            // 8. Canvas Fingerprint Noise (light)
-            // ======================
-            const toDataURL = HTMLCanvasElement.prototype.toDataURL;
-            HTMLCanvasElement.prototype.toDataURL = function () {
-                const context = this.getContext('2d');
-                if (context) {
-                    const imageData = context.getImageData(0, 0, this.width, this.height);
-                    for (let i = 0; i < imageData.data.length; i += 100) {  // light noise
-                        imageData.data[i] = imageData.data[i] ^ 1;
-                    }
-                    context.putImageData(imageData, 0, 0);
-                }
-                return toDataURL.apply(this, arguments);
-            };
+        //     // ======================
+        //     // 8. Canvas Fingerprint Noise (light)
+        //     // ======================
+        //     const toDataURL = HTMLCanvasElement.prototype.toDataURL;
+        //     HTMLCanvasElement.prototype.toDataURL = function () {
+        //         const context = this.getContext('2d');
+        //         if (context) {
+        //             const imageData = context.getImageData(0, 0, this.width, this.height);
+        //             for (let i = 0; i < imageData.data.length; i += 100) {  // light noise
+        //                 imageData.data[i] = imageData.data[i] ^ 1;
+        //             }
+        //             context.putImageData(imageData, 0, 0);
+        //         }
+        //         return toDataURL.apply(this, arguments);
+        //     };
 
-            // ======================
-            // 9. Mutation Observer (improved)
-            // ======================
-            (function () {
-                const observer = new MutationObserver((mutations) => {
-                    for (const mutation of mutations) {
-                        if (mutation.type === 'attributes') {
-                            if (mutation.attributeName === 'data-__webdriver_id') continue;
+        //     // ======================
+        //     // 9. Mutation Observer (improved)
+        //     // ======================
+        //     (function () {
+        //         const observer = new MutationObserver((mutations) => {
+        //             for (const mutation of mutations) {
+        //                 if (mutation.type === 'attributes') {
+        //                     if (mutation.attributeName === 'data-__webdriver_id') continue;
 
-                            let id = mutation.target.dataset.__webdriver_id;
-                            if (!id) {
-                                id = Math.random().toString(36).substring(2) + Date.now().toString(36);
-                                mutation.target.dataset.__webdriver_id = id;
-                            }
+        //                     let id = mutation.target.dataset.__webdriver_id;
+        //                     if (!id) {
+        //                         id = Math.random().toString(36).substring(2) + Date.now().toString(36);
+        //                         mutation.target.dataset.__webdriver_id = id;
+        //                     }
 
-                            const json = JSON.stringify({
-                                target: id,
-                                name: mutation.attributeName,
-                                value: mutation.target.getAttribute(mutation.attributeName),
-                                oldValue: mutation.oldValue,
-                            });
+        //                     const json = JSON.stringify({
+        //                         target: id,
+        //                         name: mutation.attributeName,
+        //                         value: mutation.target.getAttribute(mutation.attributeName),
+        //                         oldValue: mutation.oldValue,
+        //                     });
 
-                            if (window.__webdriver_attribute) {
-                                window.__webdriver_attribute(json);
-                            }
-                        }
-                    }
-                });
+        //                     if (window.__webdriver_attribute) {
+        //                         window.__webdriver_attribute(json);
+        //                     }
+        //                 }
+        //             }
+        //         });
 
-                observer.observe(document, {
-                    attributes: true,
-                    attributeOldValue: true,
-                    characterData: true,
-                    characterDataOldValue: true,
-                    childList: true,
-                    subtree: true,
-                });
+        //         observer.observe(document, {
+        //             attributes: true,
+        //             attributeOldValue: true,
+        //             characterData: true,
+        //             characterDataOldValue: true,
+        //             childList: true,
+        //             subtree: true,
+        //         });
 
-                console.log('%c[SABBOLE] Strong Stealth + Mutation Listener Active', 'color: lime; font-size: 13px');
-            })();
-        });
+        //         console.log('%c[SABBOLE] Strong Stealth + Mutation Listener Active', 'color: lime; font-size: 13px');
+        //     })();
+        // });
 
-        // Current page pe bhi apply karo
-        await page.evaluate(() => {
-            Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
-            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
-        });
+        // // Current page pe bhi apply karo
+        // await page.evaluate(() => {
+        //     Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+        //     delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+        // });
 
 
         // =========================================
         // SABBOLE STEALTH INJECTION
         // =========================================
-        // await page.evaluateOnNewDocument(() => {
-        //     // 1. webdriver
-        //     Object.defineProperty(navigator, 'webdriver', {
-        //         get: () => undefined,
-        //         configurable: true
-        //     });
+        await page.evaluateOnNewDocument(() => {
+            // 1. webdriver
+            Object.defineProperty(navigator, 'webdriver', {
+                get: () => undefined,
+                configurable: true
+            });
 
-        //     // 2. automation leftovers
-        //     const automationKeys = [
-        //         '__webdriver', 'webdriver', '__webdriver_evaluate', '__webdriver_script',
-        //         '__webdriver_unwrapped', 'callPhantom', '_phantom', '__nightmare',
-        //         '_selenium', 'domAutomation', 'domAutomationController',
-        //         'cdc_adoQpoasnfa76pfcZLmcfl_Array',
-        //         'cdc_adoQpoasnfa76pfcZLmcfl_Promise',
-        //         'cdc_adoQpoasnfa76pfcZLmcfl_Symbol'
-        //     ];
-        //     automationKeys.forEach(key => {
-        //         try { delete window[key]; } catch (e) {}
-        //         try { delete navigator[key]; } catch (e) {}
-        //     });
+            // 2. automation leftovers
+            const automationKeys = [
+                '__webdriver', 'webdriver', '__webdriver_evaluate', '__webdriver_script',
+                '__webdriver_unwrapped', 'callPhantom', '_phantom', '__nightmare',
+                '_selenium', 'domAutomation', 'domAutomationController',
+                'cdc_adoQpoasnfa76pfcZLmcfl_Array',
+                'cdc_adoQpoasnfa76pfcZLmcfl_Promise',
+                'cdc_adoQpoasnfa76pfcZLmcfl_Symbol'
+            ];
+            automationKeys.forEach(key => {
+                try { delete window[key]; } catch (e) {}
+                try { delete navigator[key]; } catch (e) {}
+            });
 
-        //     // 3. plugins
-        //     Object.defineProperty(navigator, 'plugins', {
-        //         get: () => {
-        //             const plugins = [
-        //                 { name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
-        //                 { name: 'Chrome PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: '' },
-        //                 { name: 'Native Client', filename: 'internal-nacl-plugin', description: '' }
-        //             ];
-        //             plugins.item = (i) => plugins[i] || null;
-        //             plugins.namedItem = (name) => plugins.find(p => p.name === name) || null;
-        //             plugins.refresh = () => {};
-        //             return plugins;
-        //         },
-        //         configurable: true
-        //     });
+            // 3. plugins
+            Object.defineProperty(navigator, 'plugins', {
+                get: () => {
+                    const plugins = [
+                        { name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+                        { name: 'Chrome PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: '' },
+                        { name: 'Native Client', filename: 'internal-nacl-plugin', description: '' }
+                    ];
+                    plugins.item = (i) => plugins[i] || null;
+                    plugins.namedItem = (name) => plugins.find(p => p.name === name) || null;
+                    plugins.refresh = () => {};
+                    return plugins;
+                },
+                configurable: true
+            });
 
-        //     // 4. languages
-        //     Object.defineProperty(navigator, 'languages', {
-        //         get: () => ['en-US', 'en'],
-        //         configurable: true
-        //     });
+            // 4. languages
+            Object.defineProperty(navigator, 'languages', {
+                get: () => ['en-US', 'en'],
+                configurable: true
+            });
 
-        //     // 5. deviceMemory
-        //     Object.defineProperty(navigator, 'deviceMemory', {
-        //         get: () => 8,
-        //         configurable: true
-        //     });
+            // 5. deviceMemory
+            Object.defineProperty(navigator, 'deviceMemory', {
+                get: () => 8,
+                configurable: true
+            });
 
-        //     // 6. WebGL spoof
-        //     try {
-        //         const getParameter = WebGLRenderingContext.prototype.getParameter;
-        //         WebGLRenderingContext.prototype.getParameter = function (parameter) {
-        //             if (parameter === 37445) return 'Google Inc. (Intel)';
-        //             if (parameter === 37446) return 'ANGLE (Intel, Intel(R) HD Graphics 5500 (0x00001616) Direct3D11 vs_5_0 ps_5_0, D3D11)';
-        //             return getParameter.call(this, parameter);
-        //         };
-        //     } catch (e) {}
-        // });
-        // // // Current page pe bhi turant applytry {
-        // try {
-        //     await page.evaluateOnNewDocument(() => {
-        //         Object.defineProperty(navigator, 'webdriver', {
-        //             get: () => undefined,
-        //             configurable: true
-        //         });
-        //     });
-        // } catch (err) {
-        //     console.error('[SABBOLE STEALTH] Injection failed:', err.message);
-        // }
+            // 6. WebGL spoof
+            try {
+                const getParameter = WebGLRenderingContext.prototype.getParameter;
+                WebGLRenderingContext.prototype.getParameter = function (parameter) {
+                    if (parameter === 37445) return 'Google Inc. (Intel)';
+                    if (parameter === 37446) return 'ANGLE (Intel, Intel(R) HD Graphics 5500 (0x00001616) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+                    return getParameter.call(this, parameter);
+                };
+            } catch (e) {}
+        });
+        // // Current page pe bhi turant applytry {
+        try {
+            await page.evaluateOnNewDocument(() => {
+                Object.defineProperty(navigator, 'webdriver', {
+                    get: () => undefined,
+                    configurable: true
+                });
+            });
+        } catch (err) {
+            console.error('[SABBOLE STEALTH] Injection failed:', err.message);
+        }
 
 
         // =========================================
