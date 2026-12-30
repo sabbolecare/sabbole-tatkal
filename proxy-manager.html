@@ -335,7 +335,7 @@ $('tableWrap').innerHTML = `
             </td>
 
             <td>
-                <span class="${p.lastStatus === 'Working' ? 'working' : p.lastStatus === 'Failed' ? 'failed' : 'muted'}">
+                <span class="${p.lastStatus === 'Working' ? 'working' : p.lastStatus === 'Not Working' ? 'failed' : 'muted'}">
                     ${esc(p.lastStatus || 'Not Tested')}
                 </span>
             </td>

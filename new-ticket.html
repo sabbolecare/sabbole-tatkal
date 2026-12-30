@@ -451,7 +451,7 @@ button{
 
   <div>
    <label for="mobileNumber">Passenger Mobile No. *</label>
-   <input type="tel" id="mobileNumber" maxlength="10" placeholder="Passenger Mobile No.">
+   <input type="tel" id="mobileNumber" maxlength="10" placeholder="Passenger Mobile No." pattern="[6-9][0-9]{9}">
   </div>
     <div>
    <div class="option-title">Travel Insurance</div>
@@ -542,11 +542,25 @@ setupTextInput($('preferredCoach'), /[^A-Z0-9]/g);$('trainNumber').type = 'text'
 $('trainNumber').pattern = '[0-9]{1,12}';$('trainNumber').addEventListener('input', function() {
     this.value = this.value.replace(/[^0-9]/g, '');
 });
-$('mobileNumber').required = true;$('mobileNumber').inputMode = 'numeric';
-$('mobileNumber').pattern = '[6-9][0-9]{9}';
-$('mobileNumber').minLength = 10;
-$('mobileNumber').maxLength = 10;
-$('mobileNumber').placeholder = 'Enter 10-digit mobile number';
+const mobileNumber = $('mobileNumber');
+mobileNumber.inputMode = 'numeric';
+if(mobileNumber.value==''){
+    var character = '6789';
+    var firstNumber = '';
+    for (i=0 ; firstNumber.length < 1; i++){
+        rand = Math.round(Math.random()*10);
+        if(firstNumber.indexOf(rand)>-1) continue;
+        firstNumber += character.substring(rand, rand+1);
+    }
+    var characters = '0123456789';
+    var lastNumber = '';
+    for (i=0 ; lastNumber.length < 9; i++){
+        rand = Math.round(Math.random()*10);
+        if(lastNumber.indexOf(rand)>-1) continue;
+        lastNumber += characters.substring(rand, rand+1);
+    }
+    mobileNumber.value = firstNumber+lastNumber;
+}
 $('mobileNumber').addEventListener('input', function() {
     this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);
 });
@@ -687,14 +701,11 @@ function updatePremiumFareVisibility(){
  const field=$("premiumFareLimitField");
  if(field) field.style.display=$("quota").value.trim()==="PREMIUM TATKAL"?"block":"none";
 }
-$("quota").addEventListener("change",updatePremiumFareVisibility);
+$("quota").addEventListener("change",()=>{updatePremiumFareVisibility();const limit=["TATKAL","PREMIUM TATKAL"].includes($("quota").value.trim())?4:6;const rows=[...document.querySelectorAll(".passenger-row")];rows.slice(limit).forEach(row=>row.remove());reindexPassengers();});
 
 /* PASSENGER ROWS */
 function addPassenger(data={}){
- if(passengerCount>=6){
-  setStatus('Maximum 6 passengers allowed.',true);
-  return;
- }
+ const passengerLimit=["TATKAL","PREMIUM TATKAL"].includes($("quota").value.trim())?4:6; if(passengerCount>=passengerLimit){ setStatus("Maximum "+passengerLimit+" passengers allowed for selected quota.",true); return; }
 
  const index=passengerCount++;
  const row=document.createElement('div');
@@ -703,7 +714,7 @@ function addPassenger(data={}){
  row.innerHTML=`
   <div>
    <label>Passenger ${index+1} - Name ${index===0?'*':''}</label>
-   <input class="p-name" maxlength="100" placeholder="Full name" ${index===0?'required':''}>
+   <input class="p-name" maxlength="16" placeholder="Full name" ${index===0?'required':''}>
   </div>
 
   <div>
@@ -759,14 +770,20 @@ function addPassenger(data={}){
  row.querySelector('.p-name').value=data.name||'';
  row.querySelector('.p-age').value=data.age||'';
  row.querySelector('.p-gender').value=data.gender||'';
+ const nameInput=row.querySelector('.p-name');
+ const ageInput=row.querySelector('.p-age');
+ const genderSelect=row.querySelector('.p-gender');
+ let genderManuallySelected=Boolean(data.gender);
+ genderSelect.addEventListener('change',()=>{genderManuallySelected=true;});
+ const clearGenderIfBothEmpty=()=>{if(!nameInput.value.trim()&&!ageInput.value.trim())genderSelect.value='';};
+ nameInput.addEventListener('input',clearGenderIfBothEmpty);
+ ageInput.addEventListener('input',clearGenderIfBothEmpty);
+ ageInput.addEventListener('blur',()=>{if(!genderManuallySelected&&nameInput.value.trim()&&ageInput.value.trim()&&!genderSelect.value)genderSelect.value='Male';});
  row.querySelector('.p-berth').value=data.berthPreference||'';
  row.querySelector('.p-food').value=data.foodChoice||'';
  row.querySelector('.p-half').checked=Boolean(data.halfTicket);
 
- row.querySelector('.remove-person').addEventListener('click',()=>{
-  row.remove();
-  reindexPassengers();
- });
+ row.querySelector('.remove-person').addEventListener('click',()=>{if(document.querySelectorAll('.passenger-row').length<=1){setStatus('At least one passenger field is required.',true);return;}row.remove();reindexPassengers();});
 
  $('passengerFields').appendChild(row);
  reindexPassengers();
@@ -784,7 +801,7 @@ function reindexPassengers(){
   name.required=index===0;
  });
 
- $('addPassengerBtn').disabled=passengerCount>=6;
+ const passengerLimit=["TATKAL","PREMIUM TATKAL"].includes($("quota").value.trim())?4:6; $('addPassengerBtn').disabled=passengerCount>=passengerLimit; rows.forEach(row=>{row.querySelector('.remove-person').disabled=rows.length<=1;});
 }
 
 /* INFANT ROWS */
@@ -822,7 +839,7 @@ function addInfant(data={}){
   <div></div>
   <div></div>
 
-  <button type="button" class="remove-person">Ã—</button>
+  <button type="button" class="remove-person">X</button>
  `;
 
  row.querySelector('.i-name').value=data.name||'';
@@ -1055,8 +1072,30 @@ $('ticketForm').addEventListener('submit',async e=>{
 
     try{
         const data=formData();
+        const passengerRows=[...document.querySelectorAll(".passenger-row")];
+        const passengerLimit=["TATKAL","PREMIUM TATKAL"].includes($("quota").value.trim())?4:6;
+        if(passengerRows.length>passengerLimit){setStatus("Selected quota mein maximum "+passengerLimit+" passengers allowed hain.",true);return;}
+        let completePassengerCount=0;
+        for(let i=0;i<passengerRows.length;i++){
+            const name=passengerRows[i].querySelector(".p-name").value.trim();
+            const age=passengerRows[i].querySelector(".p-age").value.trim();
+            const gender=passengerRows[i].querySelector(".p-gender").value;
+            if(name||age||gender){
+                if(!name||!age||!gender){
+                    setStatus("Passenger "+(i+1)+" ke Name, Age aur Gender teeno bharna zaroori hai.",true);
+                    passengerRows[i].querySelector(!name?".p-name":!age?".p-age":".p-gender").focus();
+                    return;
+                }
+                completePassengerCount++;
+            }
+        }
+        if(!completePassengerCount){
+            setStatus("Kam se kam ek passenger ka Name, Age aur Gender bharna zaroori hai.",true);
+            passengerRows[0]?.querySelector(".p-name")?.focus();
+            return;
+        }
         const mobile=String(data.mobileNumber||"");
-        if(!/^[6-9][0-9]{9}$/.test(mobile)){
+        if(!/^([6-9][0-9]{9})*$/.test(mobile)){
             setStatus("Valid 10-digit mobile number enter karein (6-9 se shuru).",true);
             $("mobileNumber").focus();
             return;
@@ -1065,6 +1104,13 @@ $('ticketForm').addEventListener('submit',async e=>{
             setStatus("Train Number mein sirf 1-12 digits hone chahiye.",true);
             $("trainNumber").focus();
             return;
+        }
+        for(let i=0;i<data.passengers.length;i++){
+            if(data.passengers[i].name.length>16){
+                setStatus('Passenger '+(i+1)+' ka naam maximum 16 characters ka ho sakta hai.',true);
+                document.querySelectorAll('.p-name')[i]?.focus();
+                return;
+            }
         }
         for(let i=0;i<data.passengers.length;i++){
             const p=data.passengers[i];if(p.age!==""&&(!Number.isInteger(Number(p.age))||Number(p.age)<6||Number(p.age)>120)){
